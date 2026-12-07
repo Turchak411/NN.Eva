@@ -174,7 +174,13 @@ RProp, ParallelRProp и ГА обучают *отдельные* объекты 
    - цель `0` и любой ответ `≠ 0`: деление на ноль → `∞` → «не совпало». Для классификации с метками 0/1 метрика теряет смысл;
    - цель `0` и ответ `0`: `NaN > 1.02` ложно → «совпало»;
    - отрицательные значения: цель `-0.5`, ответ `0.5` → отношение `-1` → «совпало».
-3. Тем же коммитом удалён публичный метод `ServiceEvaNN.CalculateStatistic` и изменена сигнатура `CheckDatasetsVectorsSimilarity`. Это ломающее изменение при росте версии 1.0.3.4 → 1.0.3.5 (см. 14.4).
+3. Тем же коммитом удалены или изменены 12 публичных членов — ломающее изменение при росте версии 1.0.3.4 → 1.0.3.5 (см. 14.4):
+   - `ServiceEvaNN`: удалён `CalculateStatistic(TrainingConfiguration)`, `CheckDatasetsVectorsSimilarity(string)` заменён перегрузкой с `TrainingConfiguration`;
+   - `FileManager.LoadTrainingDataset(string)` удалён;
+   - `DatasetChecker`: `CheckInputDataset`, `CheckOutputDataset`, `CheckTrainingSetsCounts` и `DoSimilarityGraphicReport` вместо путей к файлам принимают `TrainingConfiguration`;
+   - `NetworksTeacher`: `PrintLearningStatistic` стал закрытым, `CheckDatasets`, `CheckSingleDataset` и `CheckDatasetsVectorsSimilarity` принимают `TrainingConfiguration`, а в `TrainNet` на место третьего параметра `unsafeTrainingMode` встал `printLearnStatistic`. Старый вызов `TrainNet(config, n, true)` компилируется, но значит другое.
+
+   **Решение:** в 1.x восстановлены методы фасада `ServiceEvaNN` и нужные им `FileManager.LoadTrainingDataset` и `DatasetChecker.DoSimilarityGraphicReport(string, string)`. Остальное исправляется в 2.0 — см. [IMPROVEMENTS.md, 5.5](IMPROVEMENTS.md#55-совместимость-с-1x).
 
 **Что сделать:** при пустой валидационной выборке считать по обучающей или явно сообщать «нет данных». Сравнивать по абсолютному допуску, а для классификации — по `argmax` или порогу 0,5:
 
