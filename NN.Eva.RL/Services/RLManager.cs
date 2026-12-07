@@ -2,7 +2,6 @@
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
-using System.Threading;
 using NN.Eva.Core;
 using NN.Eva.Core.Database;
 using NN.Eva.Models;
@@ -290,14 +289,15 @@ namespace NN.Eva.RL.Services
                     SafeTrainingMode = !unsafeTrainingMode
                 };
 
-                // Iteration multithreading train:
+                // Training by parts of iterations:
                 for (int j = 0; j < trainingConfigs.Count; j++)
                 {
                     netSubTeacher.TrainingConfiguration = trainingConfigs[j];
 
-                    Thread thread = new Thread(netSubTeacher.Train);
-                    thread.Start();
-                    Wait(thread);
+                    // Training runs in the calling thread: an exception goes to the catch-block below
+                    // instead of terminating the whole process (as it does in a separate Thread),
+                    // and no CPU core is spent on waiting for a thread:
+                    netSubTeacher.Train();
 
                     if (!netSubTeacher.LastTrainingSuccess)
                     {
@@ -323,17 +323,6 @@ namespace NN.Eva.RL.Services
             catch (Exception ex)
             {
                 Logger.LogError(ErrorType.TrainError, ex);
-            }
-        }
-
-        private void Wait(Thread thread)
-        {
-            while (true)
-            {
-                if (!thread.IsAlive)
-                {
-                    break;
-                }
             }
         }
 
