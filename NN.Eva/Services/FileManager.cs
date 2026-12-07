@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using NN.Eva.Models;
 using NN.Eva.Services.WeightsGenerator;
 
@@ -11,20 +10,34 @@ namespace NN.Eva.Services
     public static class FileManager
     {
         /// <summary>
-        /// Path of default memory
+        /// Name of the clear memory file of the last network created by CheckMemoryIntegrity
         /// </summary>
+        [Obsolete("Global state: it is overwritten by every created network. The library does not use it anymore: every network keeps its own memory folder. It will be removed in 2.0.")]
         public static string DefaultMemoryFilePath;
 
         /// <summary>
-        /// Path of a memory folder
+        /// Memory folder of the last network created by CheckMemoryIntegrity
         /// </summary>
+        [Obsolete("Global state: it is overwritten by every created network. The library does not use it anymore: every network keeps its own memory folder. It will be removed in 2.0.")]
         public static string MemoryFolderPath;
 
         /// <summary>
-        /// Culture of numbers in memory and dataset files (decimal comma).
-        /// Created once: creating a CultureInfo for every number was a noticeable part of loading time
+        /// Memory location of the last network created by CheckMemoryIntegrity.
+        /// Used only by the public members of previous versions that do not get a memory folder
         /// </summary>
-        private static readonly CultureInfo FileNumberCulture = CultureInfo.GetCultureInfo("ru-RU");
+        /// <exception cref="InvalidOperationException">No memory folder was set by CheckMemoryIntegrity</exception>
+        internal static MemoryLocation GetGlobalMemoryLocation()
+        {
+#pragma warning disable CS0618 // The global fields are read only for compatibility
+            if (string.IsNullOrWhiteSpace(MemoryFolderPath))
+            {
+                throw new InvalidOperationException("Memory folder is not set: create a network (CheckMemoryIntegrity) first.");
+            }
+
+            return new MemoryLocation(MemoryFolderPath,
+                                      string.IsNullOrWhiteSpace(DefaultMemoryFilePath) ? MemoryLocation.DefaultClearMemoryFileName : DefaultMemoryFilePath);
+#pragma warning restore CS0618
+        }
 
         /// <summary>
         /// Chack for correct memory at all
@@ -33,39 +46,50 @@ namespace NN.Eva.Services
         /// <param name="memoryFolderPath"></param>
         /// <param name="defaultMemoryFilePath"></param>
         /// <returns>State of memory integrity</returns>
-        public static bool CheckMemoryIntegrity(NetworkStructure netStructure = null, string memoryFolderPath = "Memory", string defaultMemoryFilePath = "memoryClear.txt")
+        public static bool CheckMemoryIntegrity(NetworkStructure netStructure = null, string memoryFolderPath = MemoryLocation.DefaultFolderPath, string defaultMemoryFilePath = MemoryLocation.DefaultClearMemoryFileName)
         {
-            if (memoryFolderPath == "" || defaultMemoryFilePath == "")
+            if (string.IsNullOrWhiteSpace(memoryFolderPath) || string.IsNullOrWhiteSpace(defaultMemoryFilePath))
             {
                 return false;
             }
 
+            // Kept for code that still reads the global fields; the library itself does not:
+#pragma warning disable CS0618
             DefaultMemoryFilePath = defaultMemoryFilePath;
             MemoryFolderPath = memoryFolderPath;
+#pragma warning restore CS0618
 
+            return CheckMemoryIntegrity(new MemoryLocation(memoryFolderPath, defaultMemoryFilePath), netStructure);
+        }
+
+        /// <summary>
+        /// Checking the clear memory in the memory folder; it is generated if it does not exist
+        /// </summary>
+        internal static bool CheckMemoryIntegrity(MemoryLocation memoryLocation, NetworkStructure netStructure)
+        {
             // Check for existing memory folder:
-            if (!Directory.Exists(MemoryFolderPath))
+            if (!Directory.Exists(memoryLocation.FolderPath))
             {
-                Directory.CreateDirectory(MemoryFolderPath);
+                Directory.CreateDirectory(memoryLocation.FolderPath);
             }
 
             // Запуск процесса генерации памяти в случае ее отсутствия:
-            if (!File.Exists(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath))
+            if (!File.Exists(memoryLocation.ClearMemoryFilePath))
             {
                 Logger.LogError(ErrorType.MemoryMissing);
 
-                Directory.CreateDirectory(MemoryFolderPath + "//.clear");
+                Directory.CreateDirectory(memoryLocation.ClearMemoryFolderPath);
 
                 Console.WriteLine("Start generating process...");
                 ServiceWeightsGenerator weightsGenerator = new ServiceWeightsGenerator();
 
                 if (netStructure != null)
                 {
-                    weightsGenerator.GenerateMemory(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath, netStructure.InputVectorLength, netStructure.NeuronsByLayers);
+                    weightsGenerator.GenerateMemory(memoryLocation.ClearMemoryFilePath, netStructure.InputVectorLength, netStructure.NeuronsByLayers);
                 }
                 else
                 {
-                    weightsGenerator.GenerateMemory(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath);
+                    weightsGenerator.GenerateMemory(memoryLocation.ClearMemoryFilePath);
                 }
 
                 return true;
@@ -74,8 +98,8 @@ namespace NN.Eva.Services
             {
                 // Дополнительная проверка, если файл памяти существует, но не подходит по структуре
                 MemoryChecker memoryChecker = new MemoryChecker();
-                
-                if (!memoryChecker.IsValid(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath, netStructure))
+
+                if (!memoryChecker.IsValid(memoryLocation.ClearMemoryFilePath, netStructure))
                 {
                     Logger.LogError(ErrorType.MemoryInitializeError);
                     return false;
@@ -88,19 +112,31 @@ namespace NN.Eva.Services
         /// <summary>
         /// Checking memory for equaling to checked
         /// </summary>
-        /// <param name="memoryPathToCheck"></param>
+        /// <param name="memoryPathToCheck">Memory file in the memory folder of the last created network</param>
         /// <returns></returns>
         public static bool IsMemoryEqualsDefault(string memoryPathToCheck)
         {
-            FileInfo fileDefaultMemory = new FileInfo(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath);
-            FileInfo fileToCheck = new FileInfo(MemoryFolderPath + "//" + memoryPathToCheck);
+            MemoryLocation memoryLocation = GetGlobalMemoryLocation();
+
+            return IsMemoryEqualsDefault(memoryLocation, memoryLocation.GetFilePath(memoryPathToCheck));
+        }
+
+        /// <summary>
+        /// Checking the size of a memory file against the clear memory of the memory folder
+        /// </summary>
+        /// <param name="memoryLocation"></param>
+        /// <param name="memoryFilePath">Full path of the memory file to check</param>
+        internal static bool IsMemoryEqualsDefault(MemoryLocation memoryLocation, string memoryFilePath)
+        {
+            FileInfo fileDefaultMemory = new FileInfo(memoryLocation.ClearMemoryFilePath);
+            FileInfo fileToCheck = new FileInfo(memoryFilePath);
 
             // Возвращает false, если вес проверяемого файла памяти отличается от файла с чистой памятью больше чем на 50%
             return Math.Abs(fileDefaultMemory.Length - fileToCheck.Length) < fileDefaultMemory.Length * 0.5;
         }
 
         /// <summary>
-        /// Loading network's clear memory
+        /// Loading network's clear memory (from the memory folder of the last created network)
         /// </summary>
         /// <param name="layerNumber"></param>
         /// <param name="neuronNumber"></param>
@@ -109,11 +145,11 @@ namespace NN.Eva.Services
         /// <returns></returns>
         public static double[] LoadMemory(int layerNumber, int neuronNumber, ref double offsetValue, ref double offsetWeight)
         {
-            return LoadNeuronMemory(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath, layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
+            return LoadNeuronMemory(GetGlobalMemoryLocation().ClearMemoryFilePath, layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
         }
 
         /// <summary>
-        /// Loading network's exists memory from memory-file
+        /// Loading network's exists memory from memory-file (in the memory folder of the last created network)
         /// </summary>
         /// <param name="layerNumber"></param>
         /// <param name="neuronNumber"></param>
@@ -123,7 +159,7 @@ namespace NN.Eva.Services
         /// <returns></returns>
         public static double[] LoadMemory(int layerNumber, int neuronNumber, string memoryPath, ref double offsetValue, ref double offsetWeight)
         {
-            return LoadNeuronMemory(GetNetworkMemoryPath(memoryPath), layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
+            return LoadNeuronMemory(GetNetworkMemoryPath(GetGlobalMemoryLocation(), memoryPath), layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
         }
 
         /// <summary>
@@ -144,8 +180,8 @@ namespace NN.Eva.Services
                     {
                         string[] readedLine = line.Split(' ');
 
-                        offsetValue = double.Parse(readedLine[2], FileNumberCulture);
-                        offsetWeight = double.Parse(readedLine[3], FileNumberCulture);
+                        offsetValue = FileNumberFormat.Parse(readedLine[2]);
+                        offsetWeight = FileNumberFormat.Parse(readedLine[3]);
                         return GetWeights(readedLine);
                     }
                 }
@@ -160,7 +196,7 @@ namespace NN.Eva.Services
 
             for (int i = 0; i < weights.Length; i++)
             {
-                weights[i] = double.Parse(readedLine[i + 4], FileNumberCulture);
+                weights[i] = FileNumberFormat.Parse(readedLine[i + 4]);
             }
 
             return weights;
@@ -170,34 +206,51 @@ namespace NN.Eva.Services
         /// Path of the network's memory file in the memory folder.
         /// The file is created from the clear memory if it does not exist yet
         /// </summary>
-        private static string GetNetworkMemoryPath(string memoryPath)
+        private static string GetNetworkMemoryPath(MemoryLocation memoryLocation, string memoryPath)
         {
-            string fullMemoryPath = MemoryFolderPath + "//" + memoryPath;
+            string fullMemoryPath = memoryLocation.GetFilePath(memoryPath);
 
             // Создание памяти для отдельного класса в случае отсутствия таковой:
             if (!File.Exists(fullMemoryPath))
             {
-                File.Copy(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath, fullMemoryPath);
+                File.Copy(memoryLocation.ClearMemoryFilePath, fullMemoryPath);
             }
 
             return fullMemoryPath;
         }
 
         /// <summary>
-        /// Reading the network's clear memory in one pass
+        /// Reading the clear memory of the last created network in one pass
         /// </summary>
         internal static NetworkMemory ReadClearMemory()
         {
-            return ReadMemoryFile(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath);
+            return ReadClearMemory(GetGlobalMemoryLocation());
+        }
+
+        /// <summary>
+        /// Reading the clear memory of the memory folder in one pass
+        /// </summary>
+        internal static NetworkMemory ReadClearMemory(MemoryLocation memoryLocation)
+        {
+            return ReadMemoryFile(memoryLocation.ClearMemoryFilePath);
+        }
+
+        /// <summary>
+        /// Reading the memory of the last created network in one pass
+        /// (the file is created from the clear memory if it does not exist yet)
+        /// </summary>
+        internal static NetworkMemory ReadNetworkMemory(string memoryPath)
+        {
+            return ReadNetworkMemory(GetGlobalMemoryLocation(), memoryPath);
         }
 
         /// <summary>
         /// Reading the network's memory from the memory folder in one pass
         /// (the file is created from the clear memory if it does not exist yet)
         /// </summary>
-        internal static NetworkMemory ReadNetworkMemory(string memoryPath)
+        internal static NetworkMemory ReadNetworkMemory(MemoryLocation memoryLocation, string memoryPath)
         {
-            return ReadMemoryFile(GetNetworkMemoryPath(memoryPath));
+            return ReadMemoryFile(GetNetworkMemoryPath(memoryLocation, memoryPath));
         }
 
         /// <summary>
@@ -224,8 +277,8 @@ namespace NN.Eva.Services
                     if (readedLine.Length < 4 ||
                         !TryParseIndex(readedLine[0], "layer_", out int layerNumber) ||
                         !TryParseIndex(readedLine[1], "neuron_", out int neuronNumber) ||
-                        !double.TryParse(readedLine[2], NumberStyles.Float, FileNumberCulture, out double offsetValue) ||
-                        !double.TryParse(readedLine[3], NumberStyles.Float, FileNumberCulture, out double offsetWeight))
+                        !FileNumberFormat.TryParse(readedLine[2], out double offsetValue) ||
+                        !FileNumberFormat.TryParse(readedLine[3], out double offsetWeight))
                     {
                         throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong format of a neuron's memory!");
                     }
@@ -234,7 +287,7 @@ namespace NN.Eva.Services
 
                     for (int i = 0; i < weights.Length; i++)
                     {
-                        if (!double.TryParse(readedLine[i + 4], NumberStyles.Float, FileNumberCulture, out weights[i]))
+                        if (!FileNumberFormat.TryParse(readedLine[i + 4], out weights[i]))
                         {
                             throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong weight value \"{readedLine[i + 4]}\"!");
                         }
@@ -306,15 +359,47 @@ namespace NN.Eva.Services
             // Запись мета данных в начало файла памяти:
             using (StreamWriter fileWriter = new StreamWriter(path))
             {
-                fileWriter.Write(networkStructure.InputVectorLength);
-
-                for (int i = 0; i < networkStructure.NeuronsByLayers.Length; i++)
-                {
-                    fileWriter.Write(" " + networkStructure.NeuronsByLayers[i]);
-                }
-
-                fileWriter.WriteLine();
+                WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
             }
+        }
+
+        /// <summary>
+        /// Writing the first line of a memory file: input vector length and neurons count of every layer
+        /// </summary>
+        internal static void WriteNetworkMetadata(TextWriter fileWriter, int inputVectorLength, int[] neuronsByLayers)
+        {
+            fileWriter.Write(inputVectorLength.ToString(CultureInfo.InvariantCulture));
+
+            for (int i = 0; i < neuronsByLayers.Length; i++)
+            {
+                fileWriter.Write(' ');
+                fileWriter.Write(neuronsByLayers[i].ToString(CultureInfo.InvariantCulture));
+            }
+
+            fileWriter.WriteLine();
+        }
+
+        /// <summary>
+        /// Writing the beginning of a neuron's line: "layer_N neuron_M offsetValue offsetWeight"
+        /// (weights are written after it by WriteMemoryValue, then the line is ended)
+        /// </summary>
+        internal static void WriteNeuronMetadata(TextWriter fileWriter, int layerNumber, int neuronNumber, double offsetValue, double offsetWeight)
+        {
+            fileWriter.Write("layer_");
+            fileWriter.Write(layerNumber.ToString(CultureInfo.InvariantCulture));
+            fileWriter.Write(" neuron_");
+            fileWriter.Write(neuronNumber.ToString(CultureInfo.InvariantCulture));
+            WriteMemoryValue(fileWriter, offsetValue);
+            WriteMemoryValue(fileWriter, offsetWeight);
+        }
+
+        /// <summary>
+        /// Writing a number of a memory file, preceded by a space
+        /// </summary>
+        internal static void WriteMemoryValue(TextWriter fileWriter, double value)
+        {
+            fileWriter.Write(' ');
+            fileWriter.Write(FileNumberFormat.Format(value));
         }
 
         /// <summary>
@@ -328,16 +413,14 @@ namespace NN.Eva.Services
         {
             using (StreamWriter fileWriter = new StreamWriter(path, true))
             {
-                fileWriter.Write("layer_{0} neuron_{1} {2} {3}", layerNumber, neuronNumber, 
-                                                                 offsetValue.ToString().Replace('.', ','),
-                                                                 offsetWeight.ToString().Replace('.', ','));
+                WriteNeuronMetadata(fileWriter, layerNumber, neuronNumber, offsetValue, offsetWeight);
 
                 for (int i = 0; i < weights.Length; i++)
                 {
-                    fileWriter.Write(" " + weights[i].ToString().Replace('.',','));
+                    WriteMemoryValue(fileWriter, weights[i]);
                 }
 
-                fileWriter.WriteLine("");
+                fileWriter.WriteLine();
             }
         }
 
@@ -360,50 +443,43 @@ namespace NN.Eva.Services
 
         /// <summary>
         /// Saving memory from network's weights and structure
+        /// to memory.txt in the memory folder of the last created network
         /// </summary>
         /// <param name="weights"></param>
         /// <param name="networkStructure"></param>
         public static void SaveMemoryFromWeightsAndStructure(List<double> weights, NetworkStructure networkStructure)
         {
-            WriteNetworkMetadata(networkStructure, MemoryFolderPath + "//memory.txt");
+            SaveMemoryFromWeightsAndStructure(weights, networkStructure, GetGlobalMemoryLocation().NetworkMemoryFilePath);
+        }
+
+        /// <summary>
+        /// Saving memory from network's weights and structure
+        /// </summary>
+        /// <param name="weights"></param>
+        /// <param name="networkStructure"></param>
+        /// <param name="destinationMemoryFilePath">Memory-file to create or overwrite</param>
+        public static void SaveMemoryFromWeightsAndStructure(List<double> weights, NetworkStructure networkStructure, string destinationMemoryFilePath)
+        {
             int index = 0;
 
             double offsetValue = 0.5;
             double offsetWeight = -1;
 
-            using (StreamWriter fileWriter = new StreamWriter(MemoryFolderPath + "//memory.txt", true))
+            using (StreamWriter fileWriter = new StreamWriter(destinationMemoryFilePath))
             {
-                // Save the first layer:
-                for (int i = 0; i < networkStructure.NeuronsByLayers[0]; i++)
+                WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
+
+                for (int i = 0; i < networkStructure.NeuronsByLayers.Length; i++)
                 {
-                    fileWriter.Write("layer_0 neuron_{0} {1} {2}",
-                                                        i,
-                                                        offsetValue.ToString().Replace('.', ','),
-                                                        offsetWeight.ToString().Replace('.', ','));
+                    int inputsCount = i == 0 ? networkStructure.InputVectorLength : networkStructure.NeuronsByLayers[i - 1];
 
-                    for (int k = 0; k < networkStructure.InputVectorLength; k++)
-                    {
-                        fileWriter.Write(" " + weights[index].ToString().Replace('.', ','));
-                        index++;
-                    }
-
-                    fileWriter.WriteLine();
-                }
-
-                // Save the other layers:
-                for (int i = 1; i < networkStructure.NeuronsByLayers.Length; i++)
-                {
                     for (int k = 0; k < networkStructure.NeuronsByLayers[i]; k++)
                     {
-                        fileWriter.Write("layer_{0} neuron_{1} {2} {3}",
-                                                                        i,
-                                                                        k,
-                                                                        offsetValue.ToString().Replace('.', ','),
-                                                                        offsetWeight.ToString().Replace('.', ','));
+                        WriteNeuronMetadata(fileWriter, i, k, offsetValue, offsetWeight);
 
-                        for (int j = 0; j < networkStructure.NeuronsByLayers[i - 1]; j++)
+                        for (int j = 0; j < inputsCount; j++)
                         {
-                            fileWriter.Write(" " + weights[index].ToString().Replace('.', ','));
+                            WriteMemoryValue(fileWriter, weights[index]);
                             index++;
                         }
 
@@ -430,7 +506,7 @@ namespace NN.Eva.Services
 
                         for (int i = 4; i < readedLine.Length; i++)
                         {
-                            memoryWeights.Add(double.Parse(readedLine[i], FileNumberCulture));
+                            memoryWeights.Add(FileNumberFormat.Parse(readedLine[i]));
                         }
                     }
                 }
@@ -452,12 +528,14 @@ namespace NN.Eva.Services
         {
             if (!File.Exists(filePath))
             {
-                Logger.LogError(ErrorType.SetMissing, filePath + "is missing!");
+                Logger.LogError(ErrorType.SetMissing, filePath + " is missing!");
                 return null;
             }
 
             var vectors = new List<TrainObject>();
-            using (StreamReader fileReader = new StreamReader(filePath, Encoding.Default))
+
+            // UTF-8 (or the encoding of the BOM) on every platform: Encoding.Default is ANSI on .NET Framework, but UTF-8 on .NET Core:
+            using (StreamReader fileReader = new StreamReader(filePath))
             {
                 while (!fileReader.EndOfStream)
                 {
@@ -470,7 +548,7 @@ namespace NN.Eva.Services
 
                     for (int i = 0; i < readedData.Length - 1 - additionalSpaceIndex; i++)
                     {
-                        inputVector[i] = double.Parse(readedData[i + 1], FileNumberCulture);
+                        inputVector[i] = FileNumberFormat.Parse(readedData[i + 1]);
                     }
 
                     vectors.Add(new TrainObject(readedData[0], inputVector));
@@ -541,7 +619,7 @@ namespace NN.Eva.Services
 
                     for (int i = 0; i < readedLine.Length; i++)
                     {
-                        set[i] = double.Parse(readedLine[i], FileNumberCulture);
+                        set[i] = FileNumberFormat.Parse(readedLine[i]);
                     }
 
                     sets.Add(set);

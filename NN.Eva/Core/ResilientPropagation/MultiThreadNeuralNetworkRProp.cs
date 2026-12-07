@@ -27,6 +27,11 @@ namespace NN.Eva.Core.ResilientPropagation
         {
         }
 
+        internal MultiThreadNeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure, NetworkMemory memory) : base(
+            function, networkStructure, memory)
+        {
+        }
+
         /// <summary>
         /// Train network
         /// </summary>

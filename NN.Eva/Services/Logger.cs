@@ -7,9 +7,9 @@ namespace NN.Eva.Services
 {
     public static class Logger
     {
-        private static string TrainLogsDirectoryName { get; set; } = ".logs\\trainingLogs";
+        private static string TrainLogsDirectoryName { get; set; } = Path.Combine(".logs", "trainingLogs");
 
-        private static string ErrorLogsDirectoryName { get; set; } = ".logs\\errorLogs";
+        private static string ErrorLogsDirectoryName { get; set; } = Path.Combine(".logs", "errorLogs");
 
         public static void LogTrainingResults(int testPassed, int testFailed, TrainingConfiguration trainConfig, string elapsedTime)
         {
@@ -20,7 +20,7 @@ namespace NN.Eva.Services
             }
 
             // Save log:
-            using (StreamWriter fileWriter = new StreamWriter(TrainLogsDirectoryName + "/" + trainConfig.EndIteration + ".txt"))
+            using (StreamWriter fileWriter = new StreamWriter(Path.Combine(TrainLogsDirectoryName, trainConfig.EndIteration + ".txt")))
             {
                 fileWriter.WriteLine("Test passed: " + testPassed);
                 fileWriter.WriteLine("Test failed: " + testFailed);
@@ -73,6 +73,11 @@ namespace NN.Eva.Services
             WriteLog(GetWarningTextByType(warningType));
         }
 
+        public static void LogWarning(WarningType warningType, string warningText)
+        {
+            WriteLog(GetWarningTextByType(warningType), warningText);
+        }
+
         public static void LogError(ErrorType errorType, Exception ex)
         {
             WriteLog(GetErrorTextByType(errorType), ex.Message);
@@ -91,6 +96,9 @@ namespace NN.Eva.Services
             {
                 case WarningType.UsingUnsafeTrainingMode:
                     warningText = "You are using unsafe training mode! Make sure that your input-vectors lengths are equals with Network's ones!";
+                    break;
+                case WarningType.TrainingMemoryFolderIgnored:
+                    warningText = "TrainingConfiguration.MemoryFolder differs from the network's memory folder and is ignored: the network's memory is loaded from and saved to the folder passed to CreateNetwork!";
                     break;
                 default:
                     warningText = "";
@@ -173,12 +181,12 @@ namespace NN.Eva.Services
             // Save log:
             try
             {
-                using (StreamWriter fileWriter = new StreamWriter(ErrorLogsDirectoryName + "/"
-                                                                                          + DateTime.Now.Day + "_"
+                using (StreamWriter fileWriter = new StreamWriter(Path.Combine(ErrorLogsDirectoryName,
+                                                                                          DateTime.Now.Day + "_"
                                                                                           + DateTime.Now.Month + "_"
                                                                                           + DateTime.Now.Year + "_"
                                                                                           + DateTime.Now.Ticks +
-                                                                                          ".txt"))
+                                                                                          ".txt")))
                 {
                     fileWriter.WriteLine("\nTime: " + DateTime.Now);
                     fileWriter.WriteLine("System error text: " + systemErrorText);

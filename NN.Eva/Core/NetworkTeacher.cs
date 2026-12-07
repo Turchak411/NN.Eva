@@ -36,13 +36,29 @@ namespace NN.Eva.Core
         /// </summary>
         public List<TrainObject> TestVectors { get; set; }
 
+        /// <summary>
+        /// Memory folder of this network: its memory is loaded from and saved there
+        /// </summary>
+        internal MemoryLocation MemoryLocation { get; }
+
+        /// <summary>
+        /// Teacher of the network from the memory folder of the last created network (FileManager.MemoryFolderPath)
+        /// </summary>
+        /// <param name="networkStructure"></param>
         public NetworksTeacher(NetworkStructure networkStructure)
+            : this(networkStructure, FileManager.GetGlobalMemoryLocation()) { }
+
+        /// <summary>
+        /// Teacher of the network from the memory folder
+        /// </summary>
+        internal NetworksTeacher(NetworkStructure networkStructure, MemoryLocation memoryLocation)
         {
             _networkStructure = networkStructure;
+            MemoryLocation = memoryLocation;
 
             _memoryChecker = new MemoryChecker();
 
-            if (!_memoryChecker.IsValid(FileManager.MemoryFolderPath + "//.clear//memoryClear.txt", networkStructure))
+            if (!_memoryChecker.IsValid(MemoryLocation.ClearMemoryFilePath, networkStructure))
             {
                 Logger.LogError(ErrorType.MemoryInitializeError);
                 return;
@@ -51,7 +67,7 @@ namespace NN.Eva.Core
             try
             {
                 // Ицициализация сети по одинаковому шаблону:
-                _net = new NeuralNetwork(networkStructure.NeuronsByLayers, "memory.txt", networkStructure.Alpha);
+                _net = LoadNetwork();
             }
             catch (Exception ex)
             {
@@ -234,18 +250,22 @@ namespace NN.Eva.Core
         /// <summary>
         /// Checking network's memory validity
         /// </summary>
-        /// <param name="memoryFolder"></param>
+        /// <param name="memoryFolder">Folder with memory.txt to check; null - the network's memory folder</param>
         /// <returns></returns>
-        public bool CheckMemory(string memoryFolder = "Memory")
+        public bool CheckMemory(string memoryFolder = null)
         {
             bool isValid = true;
 
             Console.WriteLine("Start memory cheсking...");
 
+            string memoryFilePath = memoryFolder == null
+                ? MemoryLocation.NetworkMemoryFilePath
+                : Path.Combine(memoryFolder, MemoryLocation.NetworkMemoryFileName);
+
             bool isCurrentNetMemoryValid = _networkStructure == null ?
-                _memoryChecker.IsFileNotCorrupted(memoryFolder + "//memory.txt")
-                : _memoryChecker.IsValid(memoryFolder + "//memory.txt", _networkStructure) &&
-                  FileManager.IsMemoryEqualsDefault("memory.txt");
+                _memoryChecker.IsFileNotCorrupted(memoryFilePath)
+                : _memoryChecker.IsValid(memoryFilePath, _networkStructure) &&
+                  FileManager.IsMemoryEqualsDefault(MemoryLocation, memoryFilePath);
 
             if (isCurrentNetMemoryValid)
             {
@@ -453,7 +473,8 @@ namespace NN.Eva.Core
                     TrainingConfiguration = trainingConfig,
                     InputDatasets = inputDataSets_training.ToArray(),
                     OutputDatasets = outputDataSets_training.ToArray(),
-                    SafeTrainingMode = !unsafeTrainingMode
+                    SafeTrainingMode = !unsafeTrainingMode,
+                    MemoryLocation = MemoryLocation
                 };
 
                 // Training by parts of iterations:
@@ -528,10 +549,20 @@ namespace NN.Eva.Core
                 case TrainingAlgorithmType.BProp:
                     return netSubTeacher.Network;
                 // RProp, ParallelRProp and GeneticAlg train their own network objects
-                // and save the result to memory.txt, so the trained memory is loaded from there:
+                // and save the result to memory.txt of the network's memory folder, so the trained memory is loaded from there:
                 default:
-                    return new NeuralNetwork(_networkStructure.NeuronsByLayers, "memory.txt", _networkStructure.Alpha);
+                    return LoadNetwork();
             }
+        }
+
+        /// <summary>
+        /// Loading the network from memory.txt of its memory folder
+        /// (the file is created from the clear memory if it does not exist yet)
+        /// </summary>
+        private NeuralNetwork LoadNetwork()
+        {
+            return new NeuralNetwork(FileManager.ReadNetworkMemory(MemoryLocation, MemoryLocation.NetworkMemoryFileName),
+                                     _networkStructure.NeuronsByLayers, _networkStructure.Alpha);
         }
 
         private List<TrainingConfiguration> InitializeTrainingSubConfigs(TrainingConfiguration trainingConfig, int iterationsToPause)
@@ -595,13 +626,15 @@ namespace NN.Eva.Core
             DatabaseConfig dbConfig = null, string networkStructureInfo = "no information")
         {
             // Check for existing main backups-directory:
-            if (!Directory.Exists(memoryFolder + "//" + backupsDirectoryName))
+            string backupsDirectoryPath = Path.Combine(memoryFolder, backupsDirectoryName);
+
+            if (!Directory.Exists(backupsDirectoryPath))
             {
-                Directory.CreateDirectory(memoryFolder + "//" + backupsDirectoryName);
+                Directory.CreateDirectory(backupsDirectoryPath);
             }
 
             // Creating path of backuped memory:
-            string backupedMemoryFoldersPath = $"{memoryFolder}//{backupsDirectoryName}//{DateTime.Now.Day}_{DateTime.Now.Month}_{DateTime.Now.Year}_{DateTime.Now.Ticks}_{Iteration}";
+            string backupedMemoryFoldersPath = Path.Combine(backupsDirectoryPath, $"{DateTime.Now.Day}_{DateTime.Now.Month}_{DateTime.Now.Year}_{DateTime.Now.Ticks}_{Iteration}");
 
             // Check for already-existing sub-directory (trainCount-named):
             if (!Directory.Exists(backupedMemoryFoldersPath))
@@ -610,21 +643,10 @@ namespace NN.Eva.Core
             }
 
             // Saving memory:
-            _net.SaveMemory(backupedMemoryFoldersPath + "//memory.txt", _networkStructure);
+            _net.SaveMemory(Path.Combine(backupedMemoryFoldersPath, MemoryLocation.NetworkMemoryFileName), _networkStructure);
 
             // Parsing userID:
-            string[] memoryFolderPathArray = memoryFolder.Split('/');
-            Guid userId = Guid.Empty;
-
-            for (int i = 0; i < memoryFolderPathArray.Length; i++)
-            {
-                try
-                {
-                    userId = Guid.Parse(memoryFolder.Split('/')[i]);
-                    break;
-                }
-                catch { }
-            }
+            Guid userId = ParseUserId(memoryFolder);
 
             // Saving memory to database:
             if (dbConfig != null)
@@ -635,6 +657,23 @@ namespace NN.Eva.Core
             }
 
             Console.WriteLine("Memory backuped!");
+        }
+
+        /// <summary>
+        /// The first folder of the path named as a Guid ("Users/{userId}/Memory"), or Guid.Empty.
+        /// Both separators are accepted: '\' is a separator on Windows only, but users write it in paths there
+        /// </summary>
+        internal static Guid ParseUserId(string memoryFolder)
+        {
+            foreach (string folderName in memoryFolder.Split('/', '\\'))
+            {
+                if (Guid.TryParse(folderName, out Guid userId))
+                {
+                    return userId;
+                }
+            }
+
+            return Guid.Empty;
         }
 
         private void SavingMemoryToDB(DatabaseConfig dbConfig, string networkStructure, Guid userId)

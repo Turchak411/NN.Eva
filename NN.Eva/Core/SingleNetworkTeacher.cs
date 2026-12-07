@@ -27,6 +27,14 @@ namespace NN.Eva.Core
         /// </summary>
         public bool SafeTrainingMode { get; set;} = true;
 
+        /// <summary>
+        /// Memory folder of the network: every algorithm loads and saves memory.txt there.
+        /// Null - the memory folder of the last created network (FileManager.MemoryFolderPath), as in previous versions
+        /// </summary>
+        internal MemoryLocation MemoryLocation { get; set; }
+
+        private MemoryLocation NetworkMemoryLocation => MemoryLocation ?? FileManager.GetGlobalMemoryLocation();
+
         private int Iteration = 0;
 
         /// <summary>
@@ -63,7 +71,7 @@ namespace NN.Eva.Core
                 // В общем случае - сохранение памяти сети:
                 case TrainingAlgorithmType.BProp:
                 default:
-                    Network.SaveMemory(TrainingConfiguration.MemoryFolder + "//memory.txt", NetworkStructure);
+                    Network.SaveMemory(NetworkMemoryLocation.NetworkMemoryFilePath, NetworkStructure);
                     break;
             }
         }
@@ -190,7 +198,10 @@ namespace NN.Eva.Core
 
         private void TrainingRProp()
         {
-            var neuralNetworkRProp = new NeuralNetworkRProp(new ActivationSigmoid {Alpha = NetworkStructure.Alpha}, NetworkStructure);
+            MemoryLocation memoryLocation = NetworkMemoryLocation;
+
+            var neuralNetworkRProp = new NeuralNetworkRProp(new ActivationSigmoid {Alpha = NetworkStructure.Alpha}, NetworkStructure,
+                                                            FileManager.ReadNetworkMemory(memoryLocation, MemoryLocation.NetworkMemoryFileName));
 
             var inputSets = InputDatasets;
             var outputSets = OutputDatasets;
@@ -203,7 +214,7 @@ namespace NN.Eva.Core
                 iteration++;
             }
 
-            neuralNetworkRProp.SaveMemory(FileManager.MemoryFolderPath + "\\memory.txt", NetworkStructure);
+            neuralNetworkRProp.SaveMemory(memoryLocation.NetworkMemoryFilePath, NetworkStructure);
 
             // Запись события об успешном обучении:
             LastTrainingSuccess = true;
@@ -212,7 +223,10 @@ namespace NN.Eva.Core
 
         private void ParallelTrainingRProp()
         {
-            var neuralNetworkRProp = new MultiThreadNeuralNetworkRProp(new ActivationSigmoid {Alpha = NetworkStructure.Alpha}, NetworkStructure);
+            MemoryLocation memoryLocation = NetworkMemoryLocation;
+
+            var neuralNetworkRProp = new MultiThreadNeuralNetworkRProp(new ActivationSigmoid {Alpha = NetworkStructure.Alpha}, NetworkStructure,
+                                                                       FileManager.ReadNetworkMemory(memoryLocation, MemoryLocation.NetworkMemoryFileName));
 
             var inputSets = InputDatasets.ToArray();
             var outputSets = OutputDatasets.ToArray();
@@ -232,7 +246,7 @@ namespace NN.Eva.Core
                 iteration++;
             }
 
-            neuralNetworkRProp.SaveMemory(FileManager.MemoryFolderPath + "\\memory.txt", NetworkStructure);
+            neuralNetworkRProp.SaveMemory(memoryLocation.NetworkMemoryFilePath, NetworkStructure);
 
             // Запись события об успешном обучении:
             LastTrainingSuccess = true;
@@ -253,7 +267,7 @@ namespace NN.Eva.Core
 
             geneticAlgTeacher.StartTraining(TrainingConfiguration.EndIteration - TrainingConfiguration.StartIteration,
                                             unsafeMode,
-                                            TrainingConfiguration.MemoryFolder + "//memory.txt");
+                                            NetworkMemoryLocation.NetworkMemoryFilePath);
 
             // Запись события об успешном обучении:
             LastTrainingSuccess = true;

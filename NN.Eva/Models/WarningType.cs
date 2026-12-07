@@ -3,6 +3,7 @@ namespace NN.Eva.Models
 {
     public enum WarningType
     {
-        UsingUnsafeTrainingMode
+        UsingUnsafeTrainingMode,
+        TrainingMemoryFolderIgnored
     }
 }

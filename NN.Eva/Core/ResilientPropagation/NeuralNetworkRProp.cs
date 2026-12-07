@@ -32,12 +32,18 @@ namespace NN.Eva.Core.ResilientPropagation
         protected double[][] ThresholdsPreviousDerivatives;
 
 
+        /// <summary>
+        /// Network from memory.txt in the memory folder of the last created network
+        /// </summary>
         public NeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure)
+            : this(function, networkStructure, FileManager.ReadNetworkMemory(MemoryLocation.NetworkMemoryFileName)) { }
+
+        /// <summary>
+        /// Network from already loaded memory (the memory file is read once for all layers)
+        /// </summary>
+        internal NeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure, NetworkMemory memory)
         {
             Layers = new LayerRProp[networkStructure.NeuronsByLayers.Length];
-
-            // The memory file is read once for all layers:
-            NetworkMemory memory = FileManager.ReadNetworkMemory("memory.txt");
 
             for (int i = 0; i < Layers.Length; i++)
             {

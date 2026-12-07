@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="NN.Eva.NUnitTest" />
+    <InternalsVisibleTo Include="NN.Eva.RL" />
   </ItemGroup>
 
   <!--

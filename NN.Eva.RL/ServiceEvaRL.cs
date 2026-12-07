@@ -30,7 +30,7 @@ namespace NN.Eva.RL
             {
                 try
                 {
-                    _RLManager = new RLManager(networkStructure, configModel, trainingConfiguration);
+                    _RLManager = new RLManager(networkStructure, configModel, trainingConfiguration, new MemoryLocation(trainingConfiguration.MemoryFolder));
                 }
                 catch
                 {
@@ -62,7 +62,7 @@ namespace NN.Eva.RL
             {
                 try
                 {
-                    _RLManager = new RLManager(networkStructure, configModel);
+                    _RLManager = new RLManager(networkStructure, configModel, new MemoryLocation(memoryFolder));
                 }
                 catch
                 {

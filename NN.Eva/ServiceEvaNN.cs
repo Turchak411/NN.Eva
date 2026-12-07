@@ -16,7 +16,8 @@ namespace NN.Eva
         /// <summary>
         /// Creating FeedForward - Neural Network
         /// </summary>
-        /// <param name="memoryFolderName">Folder with Network's memory</param>
+        /// <param name="memoryFolderName">Folder with Network's memory: the network is loaded from and saved to it.
+        /// Every ServiceEvaNN keeps its own folder, so several networks can work in one process</param>
         /// <param name="networkStructure">Network's structure</param>
         /// <param name="testDatasetPath">Filepath to dataset to test memory</param>
         /// <returns>Returns success result of network creating</returns>
@@ -30,7 +31,7 @@ namespace NN.Eva
             {
                 try
                 {
-                    _networkTeacher = new NetworksTeacher(networkStructure);
+                    _networkTeacher = new NetworksTeacher(networkStructure, new MemoryLocation(memoryFolderName));
                 }
                 catch
                 {
@@ -83,7 +84,14 @@ namespace NN.Eva
                 Logger.LogWarning(WarningType.UsingUnsafeTrainingMode);
             }
 
-            trainingConfiguration.MemoryFolder = trainingConfiguration.MemoryFolder == "" ? "Memory" : trainingConfiguration.MemoryFolder;
+            // The network's memory folder is the one passed to CreateNetwork. Before, BProp saved memory
+            // to TrainingConfiguration.MemoryFolder while the network was reloaded from the other folder:
+            if (!string.IsNullOrWhiteSpace(trainingConfiguration.MemoryFolder) &&
+                !_networkTeacher.MemoryLocation.IsSameFolder(trainingConfiguration.MemoryFolder))
+            {
+                Logger.LogWarning(WarningType.TrainingMemoryFolderIgnored,
+                    $"TrainingConfiguration.MemoryFolder: \"{trainingConfiguration.MemoryFolder}\", network's memory folder: \"{_networkTeacher.MemoryLocation.FolderPath}\".");
+            }
 
             // Set the process priority class:
             Process thisProc = Process.GetCurrentProcess();
@@ -91,7 +99,7 @@ namespace NN.Eva
 
             // The datasets are read once: the same rows are checked and then trained on
             // (before, the files were read and split three times by the checks and once more by the training):
-            if (!_networkTeacher.CheckMemory(trainingConfiguration.MemoryFolder) ||
+            if (!_networkTeacher.CheckMemory() ||
                 !FileManager.TryLoadTrainingDatasets(trainingConfiguration, out var inputSets, out var outputSets) ||
                 !_networkTeacher.CheckDatasets(trainingConfiguration, _networkStructure, inputSets, outputSets))
             {

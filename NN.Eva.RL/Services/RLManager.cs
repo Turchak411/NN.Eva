@@ -41,41 +41,51 @@ namespace NN.Eva.RL.Services
         /// </summary>
         public int IterationsDone { get; private set; } = 0;
 
+        /// <summary>
+        /// Memory folder of this agent: its memory is loaded from and saved there
+        /// </summary>
+        private readonly MemoryLocation _memoryLocation;
+
+        /// <summary>
+        /// Agent from the memory folder of the last created network (FileManager.MemoryFolderPath)
+        /// </summary>
         public RLManager(NetworkStructure networkStructure, RLConfigModelTraining configModel, TrainingConfigurationLite trainingConfiguration)
+            : this(networkStructure, configModel, trainingConfiguration, FileManager.GetGlobalMemoryLocation()) { }
+
+        /// <summary>
+        /// Agent from the memory folder of the last created network (FileManager.MemoryFolderPath)
+        /// </summary>
+        public RLManager(NetworkStructure networkStructure, RLConfigModel RLConfigModel)
+            : this(networkStructure, RLConfigModel, FileManager.GetGlobalMemoryLocation()) { }
+
+        internal RLManager(NetworkStructure networkStructure, RLConfigModelTraining configModel, TrainingConfigurationLite trainingConfiguration, MemoryLocation memoryLocation)
         {
             _networkStructure = networkStructure;
             _trainingConfiguration = trainingConfiguration;
             _configModel = configModel;
+            _memoryLocation = memoryLocation;
 
             _memoryChecker = new MemoryChecker();
             _datasetGenerator = new DatasetGenerator();
 
-            if (!_memoryChecker.IsValid(FileManager.MemoryFolderPath + "//.clear//memoryClear.txt", networkStructure))
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError);
-                return;
-            }
-
-            try
-            {
-                // Ицициализация сети по одинаковому шаблону:
-                _net = new NeuralNetwork(networkStructure.NeuronsByLayers, "memory.txt", networkStructure.Alpha);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError, ex);
-            }
+            InitializeNetwork();
         }
 
-        public RLManager(NetworkStructure networkStructure, RLConfigModel RLConfigModel)
+        internal RLManager(NetworkStructure networkStructure, RLConfigModel RLConfigModel, MemoryLocation memoryLocation)
         {
             _networkStructure = networkStructure;
             _configModel = new RLConfigModelTraining(RLConfigModel);
+            _memoryLocation = memoryLocation;
 
             _memoryChecker = new MemoryChecker();
             _datasetGenerator = new DatasetGenerator();
 
-            if (!_memoryChecker.IsValid(FileManager.MemoryFolderPath + "//.clear//memoryClear.txt", networkStructure))
+            InitializeNetwork();
+        }
+
+        private void InitializeNetwork()
+        {
+            if (!_memoryChecker.IsValid(_memoryLocation.ClearMemoryFilePath, _networkStructure))
             {
                 Logger.LogError(ErrorType.MemoryInitializeError);
                 return;
@@ -84,7 +94,8 @@ namespace NN.Eva.RL.Services
             try
             {
                 // Ицициализация сети по одинаковому шаблону:
-                _net = new NeuralNetwork(networkStructure.NeuronsByLayers, "memory.txt", networkStructure.Alpha);
+                _net = new NeuralNetwork(FileManager.ReadNetworkMemory(_memoryLocation, MemoryLocation.NetworkMemoryFileName),
+                                         _networkStructure.NeuronsByLayers, _networkStructure.Alpha);
             }
             catch (Exception ex)
             {
@@ -234,7 +245,7 @@ namespace NN.Eva.RL.Services
             _configModel.FantomTail = new List<RLTail>();
 
             // Save memory:
-            _net.SaveMemory(_trainingConfiguration.MemoryFolder + "//memory.txt", _networkStructure);
+            _net.SaveMemory(_memoryLocation.NetworkMemoryFilePath, _networkStructure);
 
             Console.WriteLine("Correcting success for Agent's memory!");
         }
@@ -286,7 +297,8 @@ namespace NN.Eva.RL.Services
                     },
                     InputDatasets = inputDataSets.ToArray(),
                     OutputDatasets = outputDataSets.ToArray(),
-                    SafeTrainingMode = !unsafeTrainingMode
+                    SafeTrainingMode = !unsafeTrainingMode,
+                    MemoryLocation = _memoryLocation
                 };
 
                 // Training by parts of iterations:
@@ -383,10 +395,12 @@ namespace NN.Eva.RL.Services
 
             Console.WriteLine("Start memory cheсking...");
 
+            string memoryFilePath = _memoryLocation.NetworkMemoryFilePath;
+
             bool isCurrentNetMemoryValid = _networkStructure == null ?
-                _memoryChecker.IsFileNotCorrupted(_trainingConfiguration.MemoryFolder + "//memory.txt")
-                : _memoryChecker.IsValid(_trainingConfiguration.MemoryFolder + "//memory.txt", _networkStructure) &&
-                  FileManager.IsMemoryEqualsDefault("memory.txt");
+                _memoryChecker.IsFileNotCorrupted(memoryFilePath)
+                : _memoryChecker.IsValid(memoryFilePath, _networkStructure) &&
+                  FileManager.IsMemoryEqualsDefault(_memoryLocation, memoryFilePath);
 
             if (isCurrentNetMemoryValid)
             {
@@ -420,13 +434,15 @@ namespace NN.Eva.RL.Services
             DatabaseConfig dbConfig = null, string networkStructureInfo = "no information")
         {
             // Check for existing main backups-directory:
-            if (!Directory.Exists(memoryFolder + "//" + backupsDirectoryName))
+            string backupsDirectoryPath = Path.Combine(memoryFolder, backupsDirectoryName);
+
+            if (!Directory.Exists(backupsDirectoryPath))
             {
-                Directory.CreateDirectory(memoryFolder + "//" + backupsDirectoryName);
+                Directory.CreateDirectory(backupsDirectoryPath);
             }
 
             // Creating path of backuped memory:
-            string backupedMemoryFoldersPath = $"{memoryFolder}//{backupsDirectoryName}//{DateTime.Now.Day}_{DateTime.Now.Month}_{DateTime.Now.Year}_{DateTime.Now.Ticks}_{IterationsDone}";
+            string backupedMemoryFoldersPath = Path.Combine(backupsDirectoryPath, $"{DateTime.Now.Day}_{DateTime.Now.Month}_{DateTime.Now.Year}_{DateTime.Now.Ticks}_{IterationsDone}");
 
             // Check for already-existing sub-directory (trainCount-named):
             if (!Directory.Exists(backupedMemoryFoldersPath))
@@ -435,21 +451,10 @@ namespace NN.Eva.RL.Services
             }
 
             // Saving memory:
-            _net.SaveMemory(backupedMemoryFoldersPath + "//memory.txt", _networkStructure);
+            _net.SaveMemory(Path.Combine(backupedMemoryFoldersPath, MemoryLocation.NetworkMemoryFileName), _networkStructure);
 
             // Parsing userID:
-            string[] memoryFolderPathArray = memoryFolder.Split('/');
-            Guid userId = Guid.Empty;
-
-            for (int i = 0; i < memoryFolderPathArray.Length; i++)
-            {
-                try
-                {
-                    userId = Guid.Parse(memoryFolder.Split('/')[i]);
-                    break;
-                }
-                catch { }
-            }
+            Guid userId = NetworksTeacher.ParseUserId(memoryFolder);
 
             // Saving memory to database:
             if (dbConfig != null)

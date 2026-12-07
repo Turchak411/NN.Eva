@@ -65,12 +65,12 @@ namespace NN.Eva.Services
                 string[] readedLine = fileReader.ReadLine().Split(' ');
 
                 NetworkStructure networkStructure = new NetworkStructure();
-                networkStructure.InputVectorLength = Int32.Parse(readedLine[0]);
+                networkStructure.InputVectorLength = FileNumberFormat.ParseInt(readedLine[0]);
                 networkStructure.NeuronsByLayers = new int[readedLine.Length - 1];
 
                 for (int i = 1; i < readedLine.Length; i++)
                 {
-                    networkStructure.NeuronsByLayers[i - 1] = Int32.Parse(readedLine[i]);
+                    networkStructure.NeuronsByLayers[i - 1] = FileNumberFormat.ParseInt(readedLine[i]);
                 }
 
                 return networkStructure;

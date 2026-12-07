@@ -14,7 +14,10 @@ namespace NN.Eva.Models
         public int EndIteration { get; set; }
 
         /// <summary>
-        /// Memory folder
+        /// Memory folder.
+        /// ServiceEvaRL.CreateAgent: folder of the agent's memory.
+        /// ServiceEvaNN.Train: not used, the network's memory folder is the one passed to CreateNetwork
+        /// (a different folder here is reported by a warning)
         /// </summary>
         public string MemoryFolder { get; set; }
     }

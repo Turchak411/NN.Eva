@@ -24,6 +24,12 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
         #endregion
 
+        /// <summary>
+        /// Training: the population is created from the memory file, the best network is saved to the same file
+        /// </summary>
+        /// <param name="iterationCount"></param>
+        /// <param name="unsafeMode"></param>
+        /// <param name="memoryPath">Full path of the network's memory file</param>
         public void StartTraining(int iterationCount, bool unsafeMode, string memoryPath)
         {
             int networkChromosomesCount = 10;
@@ -103,8 +109,8 @@ namespace NN.Eva.Core.GeneticAlgorithm
             } 
             while (currentIteration < iterationCount); // && fitnessFuncValues.Average(x => x.Value) > 0.00001);
 
-            // Saving the best network:
-            CreateNetworkMemoryFileByWeightsVector(actualGeneration[0]);
+            // Saving the best network to the memory file it was loaded from:
+            CreateNetworkMemoryFileByWeightsVector(actualGeneration[0], memoryPath);
         }
 
         /// <summary>
@@ -350,9 +356,10 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// Creating network memory by chromosome
         /// </summary>
         /// <param name="networksWeightsVector"></param>
-        private void CreateNetworkMemoryFileByWeightsVector(List<double> networksWeightsVector)
+        /// <param name="memoryPath"></param>
+        private void CreateNetworkMemoryFileByWeightsVector(List<double> networksWeightsVector, string memoryPath)
         {
-            FileManager.SaveMemoryFromWeightsAndStructure(networksWeightsVector, NetworkStructure);
+            FileManager.SaveMemoryFromWeightsAndStructure(networksWeightsVector, NetworkStructure, memoryPath);
         }
     }
 }

@@ -76,23 +76,14 @@ namespace NN.Eva.Services.WeightsGenerator
             using (StreamWriter fileWriter = new StreamWriter(filePath))
             {
                 // Writing metadata of network:
-                fileWriter.Write(inputVectorLength);
-
-                for (int i = 0; i < netScheme.Length; i++)
-                {
-                    fileWriter.Write(" " + netScheme[i]);
-                }
-
-                fileWriter.WriteLine();
+                FileManager.WriteNetworkMetadata(fileWriter, inputVectorLength, netScheme);
 
                 // Writing memory:
                 for (int i = 0; i < netScheme.Length; i++)
                 {
                     for (int k = 0; k < netScheme[i]; k++)
                     {
-                        fileWriter.Write("layer_{0} neuron_{1} {2} {3}", i, k,
-                                                                    offsetValue.ToString().Replace('.', ','),
-                                                                    offsetWeight.ToString().Replace('.', ','));
+                        FileManager.WriteNeuronMetadata(fileWriter, i, k, offsetValue, offsetWeight);
 
                         if (i == 0)
                         {
@@ -125,7 +116,7 @@ namespace NN.Eva.Services.WeightsGenerator
         {
             for (int i = 0; i < valuesRowLength; i++)
             {
-                fileWriter.Write(" " + GenerateValue(rnd).ToString().Replace('.', ','));
+                FileManager.WriteMemoryValue(fileWriter, GenerateValue(rnd));
             }
 
             fileWriter.WriteLine();
