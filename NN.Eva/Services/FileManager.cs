@@ -387,6 +387,16 @@ namespace NN.Eva.Services
             return SplitTrainingSets(inputSetFull, outputSetFull, validationSetSizePercent);
         }
 
+        /// <summary>
+        /// Loading all rows of a dataset file
+        /// </summary>
+        /// <param name="path"></param>
+        /// <returns></returns>
+        public static List<double[]> LoadTrainingDataset(string path)
+        {
+            return LoadTrainingSets(path);
+        }
+
         private static List<double[]> LoadTrainingSets(string path)
         {
             var sets = new List<double[]>();

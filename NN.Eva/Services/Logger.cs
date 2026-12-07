@@ -24,7 +24,14 @@ namespace NN.Eva.Services
             {
                 fileWriter.WriteLine("Test passed: " + testPassed);
                 fileWriter.WriteLine("Test failed: " + testFailed);
-                fileWriter.WriteLine("Percent learned: {0:f2}", (double)testPassed * 100 / (testPassed + testFailed));
+                if (testPassed + testFailed > 0)
+                {
+                    fileWriter.WriteLine("Percent learned: {0:f2}", (double)testPassed * 100 / (testPassed + testFailed));
+                }
+                else
+                {
+                    fileWriter.WriteLine("Percent learned: no data");
+                }
                 
                 // Writing additional training data:
                 fileWriter.WriteLine("\n============================\n");

@@ -123,6 +123,36 @@ namespace NN.Eva
         }
 
         /// <summary>
+        /// Calculating and printing learning statistic on all rows of the datasets from the training configuration
+        /// </summary>
+        /// <param name="trainingConfig"></param>
+        public void CalculateStatistic(TrainingConfiguration trainingConfig)
+        {
+            if (_networkTeacher == null)
+            {
+                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Calculate statistic failed!");
+                return;
+            }
+
+            _networkTeacher.CalculateStatistic(trainingConfig);
+        }
+
+        /// <summary>
+        /// Checking datasets vector similarity
+        /// </summary>
+        /// <param name="inputDatasetFilename">Input dataset file</param>
+        public void CheckDatasetsVectorsSimilarity(string inputDatasetFilename)
+        {
+            if (_networkTeacher == null)
+            {
+                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Checking datasets vectors similarity failed!");
+                return;
+            }
+
+            _networkTeacher.CheckDatasetsVectorsSimilarity(inputDatasetFilename);
+        }
+
+        /// <summary>
         /// Checking datasets vector similarity
         /// </summary>
         /// <param name="trainConfig"></param>

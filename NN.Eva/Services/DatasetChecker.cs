@@ -95,13 +95,14 @@ namespace NN.Eva.Services
 
         public void DoSimilarityGraphicReport(TrainingConfiguration trainConfig, string reportFilename)
         {
-            // Calculate all distances for input set:
-            (var inputSets_training, var inputSets_validation, var outputSets_training, var outputSets_validation) = FileManager.LoadTrainingDatasetData(trainConfig.InputDatasetFilename, trainConfig.OutputDatasetFilename, trainConfig.ValidationSetSize);
-            List<double> avgDistances = new List<double>();
+            DoSimilarityGraphicReport(trainConfig.InputDatasetFilename, reportFilename);
+        }
 
-            // Merge training and validationSets:
-            var inputSets = (List<double[]>)inputSets_training.Concat(inputSets_validation).ToList();
-            var outputSets = (List<double[]>)outputSets_training.Concat(outputSets_validation).ToList();
+        public void DoSimilarityGraphicReport(string inputSetFilepath, string reportFilename)
+        {
+            // Only input vectors are compared, so the whole input file is loaded in its own order:
+            List<double[]> inputSets = FileManager.LoadTrainingDataset(inputSetFilepath);
+            List<double> avgDistances = new List<double>();
 
             for (int i = 0; i < inputSets.Count; i++)
             {

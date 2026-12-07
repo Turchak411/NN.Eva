@@ -111,33 +111,61 @@ namespace NN.Eva.Core
             return ConsoleColor.Gray;
         }
 
-        private void PrintLearningStatistic(TrainingConfiguration trainingConfig, List<double[]> inputValidationSets, List<double[]> outputValidationSets, bool withLogging = false, string elapsedTime = "")
+        /// <summary>
+        /// Calculating learning statistic on all rows of the datasets from the training configuration
+        /// </summary>
+        /// <param name="trainingConfig"></param>
+        public void CalculateStatistic(TrainingConfiguration trainingConfig)
         {
-            Console.WriteLine("Start calculating statistic...");
+            List<double[]> inputDataSets;
+            List<double[]> outputDataSets;
 
-            // Loading memory:
             try
             {
-                _net = new NeuralNetwork(_networkStructure.NeuronsByLayers, "memory.txt", _networkStructure.Alpha);
+                inputDataSets = FileManager.LoadTrainingDataset(trainingConfig.InputDatasetFilename);
+                outputDataSets = FileManager.LoadTrainingDataset(trainingConfig.OutputDatasetFilename);
             }
             catch (Exception ex)
             {
-                Logger.LogError(ErrorType.MemoryInitializeError, ex);
+                Logger.LogError(ErrorType.SetMissing, ex);
+                return;
             }
+
+            PrintLearningStatistic(trainingConfig, inputDataSets, outputDataSets, true);
+        }
+
+        /// <summary>
+        /// Printing the share of correct answers of the current network (the same network that Handle() uses)
+        /// </summary>
+        private void PrintLearningStatistic(TrainingConfiguration trainingConfig, List<double[]> inputSets, List<double[]> outputSets, bool withLogging = false, string elapsedTime = "")
+        {
+            Console.WriteLine("Start calculating statistic...");
+
+            if (inputSets.Count == 0)
+            {
+                Console.WriteLine("There is no data to calculate statistic!");
+                return;
+            }
+
+            bool isClassification = IsClassificationSet(outputSets);
+
+            Console.WriteLine(isClassification
+                ? "All targets are 0 or 1: an answer is correct if it is on the right side of " + ClassificationThreshold
+                : "An answer is correct if its relative error is at most " + RegressionRelativeTolerance * 100 + "%");
 
             // Testing:
             int testPassed = 0;
             int testFailed = 0;
 
-            for (int i = 0; i < inputValidationSets.Count; i++)
+            for (int i = 0; i < inputSets.Count; i++)
             {
                 // Получение ответа:
                 string handlingErrorText = "";
-                double[] netResult = _net.Handle(inputValidationSets[i], ref handlingErrorText);
+                double[] netResult = _net.Handle(inputSets[i], ref handlingErrorText);
 
                 if (netResult != null)
                 {
-                    if (IsVectorsRoughlyEquals(outputValidationSets[i], netResult, 0.02))
+                    if (IsAnswerCorrect(outputSets[i], netResult, isClassification))
                     {
                         testPassed++;
                     }
@@ -159,24 +187,47 @@ namespace NN.Eva.Core
                 Logger.LogTrainingResults(testPassed, testFailed, trainingConfig, elapsedTime);
             }
 
+            // inputSets is not empty here, so the sum is not zero:
             Console.WriteLine("Test passed: {0}\nTest failed: {1}\nPercent learned: {2:f2}", testPassed,
                                                                                              testFailed,
                                                                                              (double)testPassed * 100 / (testPassed + testFailed));
         }
 
-        private bool IsVectorsRoughlyEquals(double[] sourceVector0, double[] controlVector1, double equalsPercent)
+        /// <summary>
+        /// Answer above this value means class 1 (when all targets are 0 or 1)
+        /// </summary>
+        private const double ClassificationThreshold = 0.5;
+
+        /// <summary>
+        /// Maximal relative error of a correct answer for other targets (2%)
+        /// </summary>
+        private const double RegressionRelativeTolerance = 0.02;
+
+        private static bool IsClassificationSet(List<double[]> outputSets)
         {
-            // Возвращение неравенства, если длины векторов не совпадают
-            if(sourceVector0.Length != controlVector1.Length)
+            return outputSets.TrueForAll(set => Array.TrueForAll(set, value => value == 0.0 || value == 1.0));
+        }
+
+        /// <summary>
+        /// Checking the answer of the network:
+        /// classification - every output is on the right side of the threshold;
+        /// regression - every output differs from the target by at most 2% of the target's absolute value
+        /// (no division, so zero and negative targets are handled correctly)
+        /// </summary>
+        private static bool IsAnswerCorrect(double[] expected, double[] actual, bool isClassification)
+        {
+            if (expected.Length != actual.Length)
             {
                 return false;
             }
 
-            for(int i = 0; i < sourceVector0.Length; i++)
+            for (int i = 0; i < expected.Length; i++)
             {
-                var vectorsDiv = controlVector1[i] > sourceVector0[i] ? controlVector1[i] / sourceVector0[i] : sourceVector0[i] / controlVector1[i];
+                bool isCorrect = isClassification
+                    ? (actual[i] >= ClassificationThreshold) == (expected[i] == 1.0)
+                    : Math.Abs(expected[i] - actual[i]) <= RegressionRelativeTolerance * Math.Abs(expected[i]);
 
-                if (vectorsDiv > 1.0 + equalsPercent)
+                if (!isCorrect)
                 {
                     return false;
                 }
@@ -287,6 +338,11 @@ namespace NN.Eva.Core
 
         public void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig)
         {
+            CheckDatasetsVectorsSimilarity(trainConfig.InputDatasetFilename);
+        }
+
+        public void CheckDatasetsVectorsSimilarity(string inputDatasetFilename)
+        {
             Console.WriteLine("Starting dataset's vectors similarity...");
 
             DatasetChecker datasetChecker = new DatasetChecker();
@@ -295,7 +351,7 @@ namespace NN.Eva.Core
             {
                 string reportName = "report_dataset_" + DateTime.Now.Ticks;
 
-                datasetChecker.DoSimilarityGraphicReport(trainConfig, reportName);
+                datasetChecker.DoSimilarityGraphicReport(inputDatasetFilename, reportName);
 
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine("Report created successfully!\nFilename: " + reportName + ".zip");
@@ -378,6 +434,10 @@ namespace NN.Eva.Core
                         return;
                     }
 
+                    // Taking the trained network, so the test below and Handle() use it:
+                    _net = GetTrainedNetwork(trainingConfig.TrainingAlgorithmType, netSubTeacher);
+                    netSubTeacher.Network = _net;
+
                     if (j != trainingConfigs.Count - 1)
                     {
                         Console.WriteLine("Iterations already finished: " + iterationsToPause * (j + 1));
@@ -391,22 +451,6 @@ namespace NN.Eva.Core
                     CommonTest(true);
                 }
 
-                // Проведение завершающих операций после обучения модели:
-                switch (trainingConfig.TrainingAlgorithmType)
-                {
-                    // В случае обучения по генетическому алгоритму - загрузка памяти из файла:
-                    case TrainingAlgorithmType.GeneticAlg:
-                    case TrainingAlgorithmType.RProp:
-                        // Загрузка только что сохраненной памяти:
-                        _net = new NeuralNetwork(_networkStructure.NeuronsByLayers, "memory.txt", _networkStructure.Alpha);
-                        break;
-                    // В общем случае - получение данных обученной сети от "подучителя":
-                    case TrainingAlgorithmType.BProp:
-                    default:
-                        _net = netSubTeacher.Network;
-                        break;
-                }
-
                 Console.WriteLine("Training success!");
 
                 // Stopping timer and print spend time in [HH:MM:SS]:
@@ -418,13 +462,38 @@ namespace NN.Eva.Core
 
                 if(printLearnStatistic)
                 {
-                    PrintLearningStatistic(trainingConfig, inputDataSets_validation, outputDataSets_validation, true, elapsedTime);
+                    if (inputDataSets_validation.Count > 0)
+                    {
+                        PrintLearningStatistic(trainingConfig, inputDataSets_validation, outputDataSets_validation, true, elapsedTime);
+                    }
+                    else
+                    {
+                        Console.WriteLine("Validation set is empty (ValidationSetSize = 0): statistic is calculated on the training set.");
+                        PrintLearningStatistic(trainingConfig, inputDataSets_training, outputDataSets_training, true, elapsedTime);
+                    }
                 }
             }
             catch (Exception ex)
             {
                 stopWatch.Stop();
                 Logger.LogError(ErrorType.TrainError, ex);
+            }
+        }
+
+        /// <summary>
+        /// Getting the network trained by the sub-teacher
+        /// </summary>
+        private NeuralNetwork GetTrainedNetwork(TrainingAlgorithmType algorithm, SingleNetworkTeacher netSubTeacher)
+        {
+            switch (algorithm)
+            {
+                // BProp trains the network object itself:
+                case TrainingAlgorithmType.BProp:
+                    return netSubTeacher.Network;
+                // RProp, ParallelRProp and GeneticAlg train their own network objects
+                // and save the result to memory.txt, so the trained memory is loaded from there:
+                default:
+                    return new NeuralNetwork(_networkStructure.NeuronsByLayers, "memory.txt", _networkStructure.Alpha);
             }
         }
 

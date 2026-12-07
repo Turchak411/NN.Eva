@@ -204,6 +204,61 @@ namespace NN.Eva.NUnitTest
             Assert.AreEqual(1.0, result3[0], tolerance);
         }
 
+        /// <summary>
+        /// Handle() must use the trained network right after Train(), without printing statistic
+        /// (statistic used to reload the network from disk and hid that ParallelRProp left the untrained one)
+        /// </summary>
+        [Test]
+        public void TestParallelRPropHandleWithoutStatistic()
+        {
+            // Arrange:
+            ServiceEvaNN serviceEvaNN = new ServiceEvaNN();
+
+            NetworkStructure netStructure = new NetworkStructure
+            {
+                InputVectorLength = 2,
+                NeuronsByLayers = new[] { 23, 15, 1 }
+            };
+
+            TrainingConfiguration trainConfig = new TrainingConfiguration
+            {
+                TrainingAlgorithmType = TrainingAlgorithmType.ParallelRProp,
+                StartIteration = 0,
+                EndIteration = 50,
+                InputDatasetFilename = "TrainingSetsTest//inputSets.txt",
+                OutputDatasetFilename = "TrainingSetsTest//outputSets.txt",
+                MemoryFolder = "MemoryParallelRPropNoStatistic"
+            };
+
+            if (!Directory.Exists("TrainingSetsTest"))
+            {
+                Directory.CreateDirectory("TrainingSetsTest");
+                CreateDataSets(trainConfig);
+            }
+
+            if (File.Exists(trainConfig.MemoryFolder + "//memory.txt"))
+            {
+                File.Delete(trainConfig.MemoryFolder + "//memory.txt");
+            }
+
+            bool creatingSucceed = serviceEvaNN.CreateNetwork(trainConfig.MemoryFolder, netStructure);
+            Assert.IsTrue(creatingSucceed);
+
+            // Act:
+            serviceEvaNN.Train(trainConfig,
+                false,
+                ProcessPriorityClass.Normal,
+                true);
+
+            // Asserts:
+            double tolerance = 0.15;
+
+            Assert.AreEqual(0.0, serviceEvaNN.Handle(new double[] { 0, 0 })[0], tolerance);
+            Assert.AreEqual(0.0, serviceEvaNN.Handle(new double[] { 0, 1 })[0], tolerance);
+            Assert.AreEqual(0.0, serviceEvaNN.Handle(new double[] { 1, 0 })[0], tolerance);
+            Assert.AreEqual(1.0, serviceEvaNN.Handle(new double[] { 1, 1 })[0], tolerance);
+        }
+
         [Test]
         public void TestGeneticAlg()
         {
