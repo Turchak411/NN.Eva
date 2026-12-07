@@ -28,13 +28,19 @@ namespace NN.Eva.Core.Database
         /// <param name="networkStructure"></param>
         public void InsertNetwork(Guid id, Guid userId, int iterations, string networkStructure)
         {
-            string savingDate = DateTime.Now.Year + "-" + DateTime.Now.Month + "-" + DateTime.Now.Day + " " +
-                                        +DateTime.Now.Hour + ":" + DateTime.Now.Minute + ":" + DateTime.Now.Second;
+            DateTime now = DateTime.Now;
+            DateTime savingDate = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second);
 
-            string query = $"INSERT INTO {DatabaseConfiguration.Database}.networks VALUES(\'{id}\',\'{userId}\',\'{savingDate}\'," +
-                           $"\'{networkStructure}\',\'{iterations}\');";
+            // Values are passed as parameters and never become part of the SQL text.
+            // The database is selected by the connection string.
+            const string query = "INSERT INTO networks VALUES(@id, @userId, @savingDate, @networkStructure, @iterations)";
 
-            InsertInTable(query, "networks");
+            InsertInTable(query, "networks",
+                          new MySqlParameter("@id", id.ToString()),
+                          new MySqlParameter("@userId", userId.ToString()),
+                          new MySqlParameter("@savingDate", savingDate),
+                          new MySqlParameter("@networkStructure", networkStructure),
+                          new MySqlParameter("@iterations", iterations));
         }
 
         /// <summary>
@@ -46,11 +52,13 @@ namespace NN.Eva.Core.Database
         /// <param name="number"></param>
         public void InsertLayer(Guid id, Guid userId, Guid networkId, int number)
         {
-            string query =
-                $"INSERT INTO {DatabaseConfiguration.Database}.layers " +
-                $"VALUES(\'{id}\',\'{userId}\',\'{networkId}\','{number}');";
+            const string query = "INSERT INTO layers VALUES(@id, @userId, @networkId, @number)";
 
-            InsertInTable(query, "layers");
+            InsertInTable(query, "layers",
+                          new MySqlParameter("@id", id.ToString()),
+                          new MySqlParameter("@userId", userId.ToString()),
+                          new MySqlParameter("@networkId", networkId.ToString()),
+                          new MySqlParameter("@number", number));
         }
 
         /// <summary>
@@ -64,11 +72,15 @@ namespace NN.Eva.Core.Database
         /// <param name="offsetWeight"></param>
         public void InsertNeuron(Guid id, Guid userId, Guid layerId, int number, double offsetValue, double offsetWeight)
         {
-            string query = $"INSERT INTO {DatabaseConfiguration.Database}.neurons " +
-                           $"VALUES(\'{id}\',\'{userId}\',\'{layerId}\','{number}'," +
-                           $"'{offsetValue.ToString().Replace(',', '.')}','{offsetWeight.ToString().Replace(',', '.')}');";
+            const string query = "INSERT INTO neurons VALUES(@id, @userId, @layerId, @number, @offsetValue, @offsetWeight)";
 
-            InsertInTable(query, "neurons");
+            InsertInTable(query, "neurons",
+                          new MySqlParameter("@id", id.ToString()),
+                          new MySqlParameter("@userId", userId.ToString()),
+                          new MySqlParameter("@layerId", layerId.ToString()),
+                          new MySqlParameter("@number", number),
+                          new MySqlParameter("@offsetValue", offsetValue),
+                          new MySqlParameter("@offsetWeight", offsetWeight));
         }
 
         /// <summary>
@@ -80,19 +92,23 @@ namespace NN.Eva.Core.Database
         /// <param name="value"></param>
         public void InsertWeight(Guid neuronId, Guid userId, int number, double value)
         {
-            string query = $"INSERT INTO {DatabaseConfiguration.Database}.weights " +
-                           $"VALUES(\'{Guid.NewGuid()}\',\'{userId}\'," +
-                           $"\'{neuronId}\',\'{number}\',\'{value.ToString().Replace(',', '.')}\');";
+            const string query = "INSERT INTO weights VALUES(@id, @userId, @neuronId, @number, @value)";
 
-            InsertInTable(query, "weights");        
+            InsertInTable(query, "weights",
+                          new MySqlParameter("@id", Guid.NewGuid().ToString()),
+                          new MySqlParameter("@userId", userId.ToString()),
+                          new MySqlParameter("@neuronId", neuronId.ToString()),
+                          new MySqlParameter("@number", number),
+                          new MySqlParameter("@value", value));
         }
 
         /// <summary>
         /// Executing insert-query
         /// </summary>
-        /// <param name="query"></param>
+        /// <param name="query">Parameterized query text</param>
         /// <param name="tableName"></param>
-        private void InsertInTable(string query, string tableName)
+        /// <param name="parameters">Query parameters</param>
+        private void InsertInTable(string query, string tableName, params MySqlParameter[] parameters)
         {
             // Connection to Database:
             MySqlConnection connection = null;
@@ -113,8 +129,11 @@ namespace NN.Eva.Core.Database
                 {
                     connection.Open();
                     
-                    var command = new MySqlCommand(query, connection);
-                    command.ExecuteNonQuery();
+                    using (var command = new MySqlCommand(query, connection))
+                    {
+                        command.Parameters.AddRange(parameters);
+                        command.ExecuteNonQuery();
+                    }
 
                     connection.Close();
                 }

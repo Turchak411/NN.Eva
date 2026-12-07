@@ -22,7 +22,7 @@ namespace NN.Eva.Core.Database
 
         public List<Guid> GetLayerIDList(Guid networkID)
         {
-            string query = "SELECT * FROM " + DatabaseConfiguration.Database + ".layers WHERE networkId = '" + networkID + "'  ORDER BY number";
+            const string query = "SELECT * FROM layers WHERE networkId = @id ORDER BY number";
 
             MySqlConnection connection = GetNewDBConnection();
 
@@ -33,6 +33,7 @@ namespace NN.Eva.Core.Database
                 connection.Open();
 
                 var command = new MySqlCommand(query, connection);
+                command.Parameters.AddWithValue("@id", networkID.ToString());
 
                 using (MySqlDataReader reader = command.ExecuteReader())
                 {
@@ -52,7 +53,7 @@ namespace NN.Eva.Core.Database
 
         public List<Guid> GetNeuronsIDList(Guid layerID)
         {
-            string query = "SELECT * FROM " + DatabaseConfiguration.Database + ".neurons WHERE networkId = '" + layerID + "' ORDER BY numberInLayer";
+            const string query = "SELECT * FROM neurons WHERE networkId = @id ORDER BY numberInLayer";
 
             MySqlConnection connection = GetNewDBConnection();
 
@@ -63,6 +64,7 @@ namespace NN.Eva.Core.Database
                 connection.Open();
 
                 var command = new MySqlCommand(query, connection);
+                command.Parameters.AddWithValue("@id", layerID.ToString());
 
                 using (MySqlDataReader reader = command.ExecuteReader())
                 {
@@ -82,7 +84,7 @@ namespace NN.Eva.Core.Database
 
         public List<double> GetWeightsList(Guid neuronID)
         {
-            string query = "SELECT * FROM " + DatabaseConfiguration.Database + ".neurons WHERE networkId = '" + neuronID + "' ORDER BY numberInNeuron";
+            const string query = "SELECT * FROM neurons WHERE networkId = @id ORDER BY numberInNeuron";
 
             MySqlConnection connection = GetNewDBConnection();
 
@@ -93,6 +95,7 @@ namespace NN.Eva.Core.Database
                 connection.Open();
 
                 var command = new MySqlCommand(query, connection);
+                command.Parameters.AddWithValue("@id", neuronID.ToString());
 
                 using (MySqlDataReader reader = command.ExecuteReader())
                 {

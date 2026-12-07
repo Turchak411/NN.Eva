@@ -43,11 +43,14 @@ namespace NN.Eva.Core.Database
         {
             try
             {
-                string query = "DELETE FROM " + DatabaseConfiguration.Database + "." + tableName + " WHERE (`" + rowIdName + "` = '" + id + "');";
+                // tableName and rowIdName are constants from this class, never user input;
+                // the id value is passed as a parameter:
+                string query = "DELETE FROM `" + tableName + "` WHERE `" + rowIdName + "` = @id";
 
                 MySqlConnection connection = GetNewDBConnection();
 
                 var command = new MySqlCommand(query, connection);
+                command.Parameters.AddWithValue("@id", id.ToString());
                 command.ExecuteNonQuery();
             }
             catch (Exception ex)
