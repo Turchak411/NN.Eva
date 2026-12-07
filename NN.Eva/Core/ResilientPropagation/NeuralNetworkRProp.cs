@@ -273,7 +273,9 @@ namespace NN.Eva.Core.ResilientPropagation
             else if (change < 0)
             {
                 layerThresholdUpdates[index] = Math.Max(layerThresholdUpdates[index] * EtaMinus, DeltaMin);
-                layerThresholdDerivatives[index] = 0;
+                // Forget the previous derivative (as for weights), so the next epoch makes a step
+                // in the direction of the new gradient sign:
+                layerPreviousThresholdDerivatives[index] = 0;
             }
             else if (change == 0)
             {

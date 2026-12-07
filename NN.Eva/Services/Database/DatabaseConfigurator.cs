@@ -1,4 +1,4 @@
-using MySql.Data.MySqlClient;
+﻿using MySql.Data.MySqlClient;
 using NN.Eva.Models.Database;
 
 namespace NN.Eva.Services.Database
