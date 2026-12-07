@@ -160,16 +160,16 @@ namespace NN.Eva.Core
             }
         }
 
+        /// <summary>
+        /// Deleting weights of this neuron from database.
+        /// The neuron row itself is deleted together with its layer (see Layer.DBMemoryAbort).
+        /// </summary>
+        /// <param name="layerId">Not used, kept for compatibility</param>
+        /// <param name="dbDeleter"></param>
         public void DBMemoryAbort(Guid layerId, DBDeleter dbDeleter)
         {
-            // Aborting saving of neurons:
-            for (int i = 0; i < _weights.Length; i++)
-            {
-                dbDeleter.DeleteFromTableWeights(Id);
-            }
-
-            // Aborting saving of layer:
-            dbDeleter.DeleteFromTableNeurons(layerId);
+            // One query deletes all weights of the neuron:
+            dbDeleter.DeleteFromTableWeights(Id);
         }
 
         #endregion

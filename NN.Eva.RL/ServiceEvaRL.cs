@@ -188,10 +188,10 @@ namespace NN.Eva.RL
         }
 
         /// <summary>
-        /// Aborting agent's memory from database
+        /// Deleting the last database backup of agent's memory made by BackupMemory
         /// </summary>
         /// <param name="dbConfig"></param>
-        /// <returns>State of operation success</returns>
+        /// <returns>State of operation success: false if there is no backup to delete or deleting failed</returns>
         public bool DBMemoryAbort(DatabaseConfig dbConfig)
         {
             if (_RLManager == null)
@@ -217,8 +217,8 @@ namespace NN.Eva.RL
         /// </summary>
         /// <param name="dbConfig"></param>
         /// <param name="networkID"></param>
-        /// <param name="destinationMemoryFilePath"></param>
-        /// <returns></returns>
+        /// <param name="destinationMemoryFilePath">Memory-file to create or overwrite</param>
+        /// <returns>State of operation success: false if the network is not found, its data is inconsistent or loading failed</returns>
         public bool DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
             if (_RLManager == null)

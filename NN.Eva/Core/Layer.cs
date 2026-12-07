@@ -186,16 +186,22 @@ namespace NN.Eva.Core
             }
         }
 
+        /// <summary>
+        /// Deleting weights and neurons of this layer from database.
+        /// The layer row itself is deleted together with the network (see DBDeleter.DeleteNetwork).
+        /// </summary>
+        /// <param name="networkId">Not used, kept for compatibility</param>
+        /// <param name="dbDeleter"></param>
         public void DBMemoryAbort(Guid networkId, DBDeleter dbDeleter)
         {
-            // Aborting saving of neurons:
+            // Deleting weights of each neuron:
             foreach (Neuron neuron in _neuronList)
             {
                 neuron.DBMemoryAbort(Id, dbDeleter);
             }
 
-            // Aborting saving of layer:
-            dbDeleter.DeleteFromTableLayers(networkId);
+            // Deleting all neurons of the layer with one query:
+            dbDeleter.DeleteFromTableNeurons(Id);
         }
 
         #endregion

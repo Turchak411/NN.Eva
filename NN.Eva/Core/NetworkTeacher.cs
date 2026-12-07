@@ -22,6 +22,12 @@ namespace NN.Eva.Core
         private MemoryChecker _memoryChecker;
 
         /// <summary>
+        /// Id of the network saved by the last database backup (the network object
+        /// and its Id are recreated after training, so the Id has to be remembered)
+        /// </summary>
+        private Guid? _lastDBBackupNetworkId;
+
+        /// <summary>
         /// Global current iterations
         /// </summary>
         public int Iteration { get; set; } = 0;
@@ -542,6 +548,9 @@ namespace NN.Eva.Core
             {
                 DBInserter dbInserter = new DBInserter(dbConfig);
 
+                // Remembering the id first, so even a partially saved backup can be aborted:
+                _lastDBBackupNetworkId = _net.Id;
+
                 // Saving networks info:
                 _net.SaveMemoryToDB(Iteration, networkStructure, userId, dbInserter);
                 Console.WriteLine("Networks memory backuped to database successfully!");
@@ -554,23 +563,30 @@ namespace NN.Eva.Core
         }
 
         /// <summary>
-        /// Deleting network's memory from database
+        /// Deleting the last database backup of the network
         /// </summary>
         /// <param name="dbConfig"></param>
+        /// <exception cref="InvalidOperationException">No database backup was made</exception>
         public void DBMemoryAbort(DatabaseConfig dbConfig)
         {
+            if (_lastDBBackupNetworkId == null)
+            {
+                Logger.LogError(ErrorType.DBDeleteError, "There is no database backup of the network to abort!");
+                throw new InvalidOperationException("There is no database backup of the network to abort.");
+            }
+
             try
             {
-                DBDeleter dbDeleter = new DBDeleter(dbConfig);
+                new DBDeleter(dbConfig).DeleteNetwork(_lastDBBackupNetworkId.Value);
+                _lastDBBackupNetworkId = null;
 
-                // Aborting saving network's info:
-                _net.DBMemoryAbort(dbDeleter);
-                    Console.WriteLine("Another network's memory backup aborted successfully!");
+                Console.WriteLine("Another network's memory backup aborted successfully!");
             }
             catch (Exception ex)
             {
                 Logger.LogError(ErrorType.DBDeleteError, "DB Memory backup aborting error!\n" + ex);
                 Console.WriteLine($" {DateTime.Now } DB Memory backup aborting error!\n {ex}");
+                throw;
             }
         }
 
@@ -584,54 +600,13 @@ namespace NN.Eva.Core
         {
             try
             {
-                DBSelector dbSelector = new DBSelector(dbConfig);
-
-                // Creating the general string list of memory:
-                List<string> memoryInTextList = new List<string>();
-
-                // Getting all layers ids' ordered by own number in network:
-                List<Guid> layersIDList = dbSelector.GetLayerIDList(networkID);
-
-                // As parallel fill the metadata of network:
-                NetworkStructure networkStructure = new NetworkStructure();
-                networkStructure.NeuronsByLayers = new int[layersIDList.Count];
-
-                for(int i = 0; i < layersIDList.Count; i++)
-                {
-                    List<Guid> neuronsIDList = dbSelector.GetNeuronsIDList(layersIDList[i]);
-
-                    // Fillin the metadata of count of neurons on current layer:
-                    networkStructure.NeuronsByLayers[i] = neuronsIDList.Count;
-
-                    for(int k = 0; k < neuronsIDList.Count; k++)
-                    {
-                        List<double> weightList = dbSelector.GetWeightsList(neuronsIDList[k]);
-
-                        // Adding memory neuron data to text list:
-                        string neuronDataText = $"layer_{i} neuron_{k} ";
-
-                        for(int j = 0; j < weightList.Count; j++)
-                        {
-                            neuronDataText += weightList[j];
-                        }
-
-                        memoryInTextList.Add(neuronDataText);
-
-                        // Fillin metadata of inputVectorLength of network:
-                        if (i == 0 && k == 0)
-                        {
-                            networkStructure.InputVectorLength = weightList.Count;
-                        }
-                    }
-                }
-
-                // Saving memory from textList:
-                FileManager.SaveMemoryFromModel(networkStructure, memoryInTextList, destinationMemoryFilePath);
+                new DBSelector(dbConfig).LoadMemoryToFile(networkID, destinationMemoryFilePath);
             }
             catch (Exception ex)
             {
                 Logger.LogError(ErrorType.DBMemoryLoadError, "DB Memory loading error!\n" + ex);
                 Console.WriteLine($" {DateTime.Now } DB Memory loading error!\n {ex}");
+                throw;
             }
         }
 

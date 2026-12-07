@@ -1,9 +1,9 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using MySql.Data.MySqlClient;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.Models.Database;
-using NN.Eva.Services.Database;
 
 namespace NN.Eva.Core.Database
 {
@@ -17,6 +17,38 @@ namespace NN.Eva.Core.Database
         public DBDeleter(DatabaseConfig databaseConfiguration)
         {
             DatabaseConfiguration = databaseConfiguration;
+        }
+
+        /// <summary>
+        /// Deleting the whole network (weights, neurons, layers and the network row) in one transaction.
+        /// Layers and neurons are found in the database, so in-memory ids of the current network objects are not needed.
+        /// </summary>
+        /// <param name="networkId">Id of the network in table "networks"</param>
+        /// <remarks>On error the transaction is rolled back when disposed and the exception is rethrown.</remarks>
+        public void DeleteNetwork(Guid networkId)
+        {
+            using (MySqlConnection connection = DBSelector.OpenConnection(DatabaseConfiguration))
+            using (MySqlTransaction transaction = connection.BeginTransaction())
+            {
+                List<Guid> layerIds = DBSelector.SelectIDs(connection, transaction, DBSelector.LayersByNetworkQuery, networkId);
+
+                foreach (Guid layerId in layerIds)
+                {
+                    List<Guid> neuronIds = DBSelector.SelectIDs(connection, transaction, DBSelector.NeuronsByLayerQuery, layerId);
+
+                    foreach (Guid neuronId in neuronIds)
+                    {
+                        Delete(connection, transaction, "weights", "neuronId", neuronId);
+                    }
+
+                    Delete(connection, transaction, "neurons", "layerId", layerId);
+                }
+
+                Delete(connection, transaction, "layers", "networkId", networkId);
+                Delete(connection, transaction, "networks", "id", networkId);
+
+                transaction.Commit();
+            }
         }
 
         public void DeleteFromTableNetworks(Guid id)
@@ -43,39 +75,29 @@ namespace NN.Eva.Core.Database
         {
             try
             {
-                // tableName and rowIdName are constants from this class, never user input;
-                // the id value is passed as a parameter:
-                string query = "DELETE FROM `" + tableName + "` WHERE `" + rowIdName + "` = @id";
-
-                MySqlConnection connection = GetNewDBConnection();
-
-                var command = new MySqlCommand(query, connection);
-                command.Parameters.AddWithValue("@id", id.ToString());
-                command.ExecuteNonQuery();
+                using (MySqlConnection connection = DBSelector.OpenConnection(DatabaseConfiguration))
+                {
+                    Delete(connection, null, tableName, rowIdName, id);
+                }
             }
             catch (Exception ex)
             {
                 Logger.LogError(ErrorType.DBDeleteError, "Delete-error in table \"" + tableName + "\"!\nID: " + id + "\n" + ex);
+                throw;
             }
         }
 
-        private MySqlConnection GetNewDBConnection()
+        private static void Delete(MySqlConnection connection, MySqlTransaction transaction, string tableName, string rowIdName, Guid id)
         {
-            MySqlConnection connection = null;
+            // tableName and rowIdName are constants from this class, never user input;
+            // the id value is passed as a parameter:
+            string query = "DELETE FROM `" + tableName + "` WHERE `" + rowIdName + "` = @id";
 
-            try
+            using (var command = new MySqlCommand(query, connection, transaction))
             {
-                var dbConfigurator = new DatabaseConfigurator();
-
-                connection = new MySqlConnection(dbConfigurator.ReturnDatabaseConnection(DatabaseConfiguration));
+                command.Parameters.AddWithValue("@id", id.ToString());
+                command.ExecuteNonQuery();
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"{DateTime.Now }\nException: {ex}");
-                Logger.LogError(ErrorType.DBConnectionError, ex);
-            }
-
-            return connection;
         }
     }
 }

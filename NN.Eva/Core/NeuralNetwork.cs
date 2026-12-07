@@ -162,14 +162,8 @@ namespace NN.Eva.Core
 
         public void DBMemoryAbort(DBDeleter dbDeleter)
         {
-            // Aborting saving of layers:
-            foreach (Layer layer in _layerList)
-            {
-                layer.DBMemoryAbort(Id, dbDeleter);
-            }
-
-            // Aborting saving of network:
-            dbDeleter.DeleteFromTableNetworks(Id);
+            // Deleting weights, neurons, layers and the network row in one transaction:
+            dbDeleter.DeleteNetwork(Id);
         }
 
         #endregion
