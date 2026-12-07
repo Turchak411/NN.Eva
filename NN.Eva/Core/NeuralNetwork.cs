@@ -14,36 +14,31 @@ namespace NN.Eva.Core
 
         protected NeuralNetwork() { }
 
+        /// <summary>
+        /// Network from the clear memory
+        /// </summary>
         public NeuralNetwork(int[] neuronsNumberByLayers, double alpha)
-        {
-            List<Layer> layerList = new List<Layer>();
+            : this(FileManager.ReadClearMemory(), neuronsNumberByLayers, alpha) { }
 
-            Layer firstLayer = new Layer(neuronsNumberByLayers[0], 0, alpha);
-            layerList.Add(firstLayer);
-
-            for (int i = 1; i < neuronsNumberByLayers.Length; i++)
-            {
-                Layer layer = new Layer(neuronsNumberByLayers[i], i, alpha);
-                layerList.Add(layer);
-            }
-
-            _layerList = layerList.ToArray();
-        }
-
+        /// <summary>
+        /// Network from the memory file in the memory folder
+        /// (the file is created from the clear memory if it does not exist yet)
+        /// </summary>
         public NeuralNetwork(int[] neuronsNumberByLayers, string memoryPath, double alpha)
+            : this(FileManager.ReadNetworkMemory(memoryPath), neuronsNumberByLayers, alpha) { }
+
+        /// <summary>
+        /// Network from already loaded memory: the memory file is read once,
+        /// not once per neuron as before
+        /// </summary>
+        internal NeuralNetwork(NetworkMemory memory, int[] neuronsNumberByLayers, double alpha)
         {
-            List<Layer> layerList = new List<Layer>();
+            _layerList = new Layer[neuronsNumberByLayers.Length];
 
-            Layer firstLayer = new Layer(neuronsNumberByLayers[0], 0, memoryPath, alpha);
-            layerList.Add(firstLayer);
-
-            for (int i = 1; i < neuronsNumberByLayers.Length; i++)
+            for (int i = 0; i < neuronsNumberByLayers.Length; i++)
             {
-                Layer layer = new Layer(neuronsNumberByLayers[i], i, memoryPath, alpha);
-                layerList.Add(layer);
+                _layerList[i] = new Layer(memory, neuronsNumberByLayers[i], i, alpha);
             }
-
-            _layerList = layerList.ToArray();
         }
 
         #region Handling

@@ -13,11 +13,14 @@ namespace NN.Eva.Services
     {
         public bool CheckInputDataset(ref string errorMessage, TrainingConfiguration trainConfig, NetworkStructure networkStructure)
         {
-            (var inputSets_training, var inputSets_validation, var outputSets_training, var outputSets_validation) = FileManager.LoadTrainingDatasetData(trainConfig.InputDatasetFilename, trainConfig.OutputDatasetFilename, trainConfig.ValidationSetSize);
+            return CheckInputDataset(ref errorMessage, FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename), networkStructure);
+        }
 
-            // Merge training and validationSets:
-            var dataset = (List<double[]>)inputSets_training.Concat(inputSets_validation).ToList();
-
+        /// <summary>
+        /// Checking already loaded input dataset (all rows)
+        /// </summary>
+        internal bool CheckInputDataset(ref string errorMessage, List<double[]> dataset, NetworkStructure networkStructure)
+        {
             if (dataset.Count == 0)
             {
                 errorMessage += "Input dataset is empty!\n";
@@ -43,11 +46,14 @@ namespace NN.Eva.Services
 
         public bool CheckOutputDataset(ref string errorMessage, TrainingConfiguration trainConfig, NetworkStructure networkStructure)
         {
-            (var inputSets_training, var inputSets_validation, var outputSets_training, var outputSets_validation) = FileManager.LoadTrainingDatasetData(trainConfig.InputDatasetFilename, trainConfig.OutputDatasetFilename, trainConfig.ValidationSetSize);
+            return CheckOutputDataset(ref errorMessage, FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename), networkStructure);
+        }
 
-            // Merge training and validationSets:
-            var dataset = (List<double[]>)outputSets_training.Concat(outputSets_validation).ToList();
-
+        /// <summary>
+        /// Checking already loaded output dataset (all rows)
+        /// </summary>
+        internal bool CheckOutputDataset(ref string errorMessage, List<double[]> dataset, NetworkStructure networkStructure)
+        {
             if (dataset.Count == 0)
             {
                 errorMessage += "Output dataset is empty!\n";
@@ -73,17 +79,21 @@ namespace NN.Eva.Services
 
         public bool CheckTrainingSetsCounts(ref string errorMessage, TrainingConfiguration trainConfig)
         {
-            (var inputSets_training, var inputSets_validation, var outputSets_training, var outputSets_validation) = FileManager.LoadTrainingDatasetData(trainConfig.InputDatasetFilename, trainConfig.OutputDatasetFilename, trainConfig.ValidationSetSize);
+            return CheckTrainingSetsCounts(ref errorMessage,
+                                           FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename),
+                                           FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename));
+        }
 
-            // Merge training and validationSets:
-            var inputSets = (List<double[]>)inputSets_training.Concat(inputSets_validation).ToList();
-            var outputSets = (List<double[]>)outputSets_training.Concat(outputSets_validation).ToList();
-
+        /// <summary>
+        /// Checking rows counts of already loaded datasets
+        /// </summary>
+        internal bool CheckTrainingSetsCounts(ref string errorMessage, List<double[]> inputSets, List<double[]> outputSets)
+        {
             if (inputSets.Count != outputSets.Count)
             {
                 errorMessage += $"-----------------------------------------\n" +
                                 $"Training dataset's rows count does not equals!\n" +
-                                $"Output dataset has: { inputSets.Count } rows.\n" +
+                                $"Input dataset has: { inputSets.Count } rows.\n" +
                                 $"Output dataset has: { outputSets.Count } rows.\n" +
                                 $"-----------------------------------------\n";
                 return false;

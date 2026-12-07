@@ -89,14 +89,17 @@ namespace NN.Eva
             Process thisProc = Process.GetCurrentProcess();
             thisProc.PriorityClass = processPriorityClass;
 
-            if (_networkTeacher.CheckMemory(trainingConfiguration.MemoryFolder) && _networkTeacher.CheckDatasets(trainingConfiguration, _networkStructure))
-            {
-                _networkTeacher.TrainNet(trainingConfiguration, iterationsToPause, printLearnStatistic, unsafeTrainingMode);
-            }
-            else
+            // The datasets are read once: the same rows are checked and then trained on
+            // (before, the files were read and split three times by the checks and once more by the training):
+            if (!_networkTeacher.CheckMemory(trainingConfiguration.MemoryFolder) ||
+                !FileManager.TryLoadTrainingDatasets(trainingConfiguration, out var inputSets, out var outputSets) ||
+                !_networkTeacher.CheckDatasets(trainingConfiguration, _networkStructure, inputSets, outputSets))
             {
                 Console.WriteLine("Training failed!");
+                return;
             }
+
+            _networkTeacher.TrainNet(trainingConfiguration, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
         }
 
         /// <summary>

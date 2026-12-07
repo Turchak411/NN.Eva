@@ -117,17 +117,8 @@ namespace NN.Eva.Core
         /// <param name="trainingConfig"></param>
         public void CalculateStatistic(TrainingConfiguration trainingConfig)
         {
-            List<double[]> inputDataSets;
-            List<double[]> outputDataSets;
-
-            try
+            if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputDataSets, out List<double[]> outputDataSets))
             {
-                inputDataSets = FileManager.LoadTrainingDataset(trainingConfig.InputDatasetFilename);
-                outputDataSets = FileManager.LoadTrainingDataset(trainingConfig.OutputDatasetFilename);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.SetMissing, ex);
                 return;
             }
 
@@ -279,12 +270,25 @@ namespace NN.Eva.Core
 
         public bool CheckDatasets(TrainingConfiguration trainConfig, NetworkStructure networkStructure)
         {
+            if (!FileManager.TryLoadTrainingDatasets(trainConfig, out List<double[]> inputSets, out List<double[]> outputSets))
+            {
+                return false;
+            }
+
+            return CheckDatasets(trainConfig, networkStructure, inputSets, outputSets);
+        }
+
+        /// <summary>
+        /// Checking already loaded datasets (all rows): the files are not read again
+        /// </summary>
+        internal bool CheckDatasets(TrainingConfiguration trainConfig, NetworkStructure networkStructure, List<double[]> inputSets, List<double[]> outputSets)
+        {
             Console.WriteLine("Start datasets cheсking...");
 
             DatasetChecker datasetChecker = new DatasetChecker();
 
             string errorMessage = "";
-            bool isDatasetsRowsCountEquals = datasetChecker.CheckTrainingSetsCounts(ref errorMessage, trainConfig);
+            bool isDatasetsRowsCountEquals = datasetChecker.CheckTrainingSetsCounts(ref errorMessage, inputSets, outputSets);
 
             if (isDatasetsRowsCountEquals)
             {
@@ -300,23 +304,40 @@ namespace NN.Eva.Core
 
             Console.ForegroundColor = ConsoleColor.Gray;
 
-            return CheckSingleDataset(trainConfig, datasetChecker, networkStructure, true) &&
-                   CheckSingleDataset(trainConfig, datasetChecker, networkStructure, false) && isDatasetsRowsCountEquals;
+            return CheckSingleDataset(trainConfig.InputDatasetFilename, inputSets, datasetChecker, networkStructure, true) &&
+                   CheckSingleDataset(trainConfig.OutputDatasetFilename, outputSets, datasetChecker, networkStructure, false) && isDatasetsRowsCountEquals;
         }
 
         public bool CheckSingleDataset(TrainingConfiguration trainConfig, DatasetChecker datasetChecker, NetworkStructure networkStructure, bool isItInputDataset)
         {
-            bool isValid = true;
-
             var datasetFilename = isItInputDataset ? trainConfig.InputDatasetFilename : trainConfig.OutputDatasetFilename;
+
+            List<double[]> dataset;
+
+            try
+            {
+                dataset = FileManager.LoadTrainingDataset(datasetFilename);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ErrorType.SetMissing, ex);
+                return false;
+            }
+
+            return CheckSingleDataset(datasetFilename, dataset, datasetChecker, networkStructure, isItInputDataset);
+        }
+
+        private bool CheckSingleDataset(string datasetFilename, List<double[]> dataset, DatasetChecker datasetChecker, NetworkStructure networkStructure, bool isItInputDataset)
+        {
+            bool isValid = true;
 
             Console.WriteLine($"Start dataset \"{datasetFilename}\" cheсking...");
 
             string errorMessage = "";
 
             bool isCurrentDatasetValid = isItInputDataset ? 
-                                         datasetChecker.CheckInputDataset(ref errorMessage, trainConfig, networkStructure) :
-                                         datasetChecker.CheckOutputDataset(ref errorMessage, trainConfig, networkStructure);
+                                         datasetChecker.CheckInputDataset(ref errorMessage, dataset, networkStructure) :
+                                         datasetChecker.CheckOutputDataset(ref errorMessage, dataset, networkStructure);
 
             if (isCurrentDatasetValid)
             {
@@ -378,13 +399,28 @@ namespace NN.Eva.Core
         /// <param name="unsafeTrainingMode"></param>
         public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = true, bool unsafeTrainingMode = false)
         {
+            if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputSets, out List<double[]> outputSets))
+            {
+                return;
+            }
+
+            TrainNet(trainingConfig, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
+        }
+
+        /// <summary>
+        /// Training network on already loaded datasets (all rows): the files are not read again,
+        /// the rows are split into training and validation sets here, once
+        /// </summary>
+        internal void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic, bool unsafeTrainingMode,
+                               List<double[]> inputSets, List<double[]> outputSets)
+        {
             // Start process timer:
             Stopwatch stopWatch = new Stopwatch();
             stopWatch.Start();
 
             Iteration = trainingConfig.EndIteration;
 
-            #region Load data from file
+            #region Split data into training and validation sets
 
             List<double[]> inputDataSets_training;
             List<double[]> inputDataSets_validation;
@@ -393,7 +429,8 @@ namespace NN.Eva.Core
 
             try
             {
-                (inputDataSets_training, inputDataSets_validation, outputDataSets_training, outputDataSets_validation) = FileManager.LoadTrainingDatasetData(trainingConfig.InputDatasetFilename, trainingConfig.OutputDatasetFilename, trainingConfig.ValidationSetSize);
+                (inputDataSets_training, inputDataSets_validation, outputDataSets_training, outputDataSets_validation) =
+                    FileManager.SplitTrainingSets(inputSets, outputSets, trainingConfig.ValidationSetSize, trainingConfig.ValidationSplitSeed);
             }
             catch (Exception ex)
             {

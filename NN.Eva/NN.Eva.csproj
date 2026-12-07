@@ -15,6 +15,10 @@
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="NN.Eva.NUnitTest" />
+  </ItemGroup>
+
   <!--
     Versions are minimums (no [x] brackets), so consumers of the package can move to newer patched versions themselves.
     MySql.Data 9.2.0 is the lowest version without vulnerable transitive dependencies

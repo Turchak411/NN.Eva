@@ -1,9 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using NN.Eva.Models;
-using NN.Eva.Services.WeightsGenerator;
 
 namespace NN.Eva.Services
 {
@@ -114,56 +111,58 @@ namespace NN.Eva.Services
         /// <returns>Validity of memory</returns>
         public bool IsValid(string memoryPath, NetworkStructure networkStructure)
         {
-            // Если файл не поврежден при прошлой записи, запуск полной проверки в соответствии со структурой:
-            if (IsValidQuickCheck(memoryPath, networkStructure))
+            NetworkMemory memory;
+
+            // The file is read once; a damaged file (wrong format or numbers) is invalid:
+            try
             {
-                ServiceWeightsGenerator serviceWeightsGenerator = new ServiceWeightsGenerator();
-
-                List<double> memoryFromStructure = serviceWeightsGenerator.GenerateEmptyMemoryWeights(networkStructure);
-                List<double> memoryFromFile = LoadWholeMemoryFile(memoryPath);
-
-                // Проверка количества значений весов по структуре с количеством значений весов, полученной после фактической загрузки:
-                if (memoryFromStructure.Count != memoryFromFile.Count)
-                {
-                    return false;
-                }
+                memory = FileManager.ReadMemoryFile(memoryPath);
             }
-            else
+            catch
             {
                 return false;
             }
 
-            return true;
+            return IsValid(memory, networkStructure);
         }
 
-        private List<double> LoadWholeMemoryFile(string fullMemoryPath)
+        /// <summary>
+        /// Checking already loaded memory: metadata is equal to the structure,
+        /// and there is exactly one line with the right count of weights for every neuron of the structure
+        /// </summary>
+        /// <param name="memory"></param>
+        /// <param name="networkStructure">Structure to check; null - the structure from the memory's metadata</param>
+        internal bool IsValid(NetworkMemory memory, NetworkStructure networkStructure)
         {
-            List<double> memoryWeights = new List<double>();
+            networkStructure = networkStructure ?? memory.Metadata;
 
-            using(StreamReader fileReader = new StreamReader(fullMemoryPath))
+            if (!NetworkStructureModelsEquals(memory.Metadata, networkStructure))
             {
-                try
-                {
-                    // Skip metadata:
-                    fileReader.ReadLine();
+                return false;
+            }
 
-                    while(!fileReader.EndOfStream)
+            int neuronsCount = 0;
+
+            for (int layerNumber = 0; layerNumber < networkStructure.NeuronsByLayers.Length; layerNumber++)
+            {
+                int inputsCount = layerNumber == 0
+                    ? networkStructure.InputVectorLength
+                    : networkStructure.NeuronsByLayers[layerNumber - 1];
+
+                for (int neuronNumber = 0; neuronNumber < networkStructure.NeuronsByLayers[layerNumber]; neuronNumber++)
+                {
+                    if (!memory.TryGetNeuron(layerNumber, neuronNumber, out NeuronMemory neuronMemory) ||
+                        neuronMemory.Weights.Length != inputsCount)
                     {
-                        string[] readedLine = fileReader.ReadLine().Split(' ');
-
-                        for (int i = 4; i < readedLine.Length; i++)
-                        {
-                            memoryWeights.Add(double.Parse(readedLine[i], new CultureInfo("ru-RU")));
-                        }
+                        return false;
                     }
-                }
-                catch
-                {
-                    return new List<double>();
+
+                    neuronsCount++;
                 }
             }
 
-            return memoryWeights;
+            // No duplicated lines and no neurons outside of the structure:
+            return memory.NeuronLinesCount == neuronsCount;
         }
     }
 }

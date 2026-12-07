@@ -14,40 +14,31 @@ namespace NN.Eva.Core
 
         private Layer() { }
 
+        /// <summary>
+        /// Layer from the clear memory
+        /// </summary>
         public Layer(int neuronCount, int layerNumber, double alpha)
-        {
-            List<Neuron> neuronList = new List<Neuron>();
+            : this(FileManager.ReadClearMemory(), neuronCount, layerNumber, alpha) { }
 
-            double offsetValue = 0.5;
-            double offsetWeight = -1;
-
-            for (int i = 0; i < neuronCount; i++)
-            {
-                double[] weights = FileManager.LoadMemory(layerNumber, i, ref offsetValue, ref offsetWeight);
-                Neuron neuron = new Neuron(weights, offsetValue, offsetWeight, ActivationFunction.Sigmoid, alpha);
-
-                neuronList.Add(neuron);
-            }
-
-            _neuronList = neuronList.ToArray();
-        }
-
+        /// <summary>
+        /// Layer from the memory file in the memory folder
+        /// </summary>
         public Layer(int neuronCount, int layerNumber, string memoryPath, double alpha)
-        {
-            List<Neuron> neuronList = new List<Neuron>();
+            : this(FileManager.ReadNetworkMemory(memoryPath), neuronCount, layerNumber, alpha) { }
 
-            double offsetValue = 0.5;
-            double offsetWeight = -1;
+        /// <summary>
+        /// Layer from already loaded memory (the memory file is read once for the whole network)
+        /// </summary>
+        internal Layer(NetworkMemory memory, int neuronCount, int layerNumber, double alpha)
+        {
+            _neuronList = new Neuron[neuronCount];
 
             for (int i = 0; i < neuronCount; i++)
             {
-                double[] weights = FileManager.LoadMemory(layerNumber, i, memoryPath, ref offsetValue, ref offsetWeight);
-                Neuron neuron = new Neuron(weights, offsetValue, offsetWeight, ActivationFunction.Sigmoid, alpha);
+                NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
 
-                neuronList.Add(neuron);
+                _neuronList[i] = new Neuron(neuronMemory.Weights, neuronMemory.OffsetValue, neuronMemory.OffsetWeight, ActivationFunction.Sigmoid, alpha);
             }
-
-            _neuronList = neuronList.ToArray();
         }
 
         #region Handling

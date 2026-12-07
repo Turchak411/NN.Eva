@@ -1,0 +1,254 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NN.Eva.Models;
+using NN.Eva.Services;
+using NUnit.Framework;
+
+namespace NN.Eva.NUnitTest
+{
+    public class UnitTestFileManager
+    {
+        private static readonly NetworkStructure TestStructure = new NetworkStructure
+        {
+            InputVectorLength = 5,
+            NeuronsByLayers = new[] { 7, 3, 2 }
+        };
+
+        private string _memoryFolder;
+
+        private string ClearMemoryPath => Path.Combine(_memoryFolder, ".clear", "memoryClear.txt");
+
+        [SetUp]
+        public void Setup()
+        {
+            _memoryFolder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "MemoryFileManagerTest");
+
+            if (Directory.Exists(_memoryFolder))
+            {
+                Directory.Delete(_memoryFolder, true);
+            }
+
+            // Generates the clear memory and sets FileManager's memory folder:
+            Assert.IsTrue(FileManager.CheckMemoryIntegrity(TestStructure, _memoryFolder));
+        }
+
+        #region Memory
+
+        [Test]
+        public void ReadMemoryFile_EqualsLoadMemoryOfEveryNeuron()
+        {
+            NetworkMemory memory = FileManager.ReadClearMemory();
+
+            Assert.AreEqual(TestStructure.InputVectorLength, memory.Metadata.InputVectorLength);
+            CollectionAssert.AreEqual(TestStructure.NeuronsByLayers, memory.Metadata.NeuronsByLayers);
+            Assert.AreEqual(TestStructure.NeuronsByLayers.Sum(), memory.NeuronLinesCount);
+
+            for (int layer = 0; layer < TestStructure.NeuronsByLayers.Length; layer++)
+            {
+                for (int neuron = 0; neuron < TestStructure.NeuronsByLayers[layer]; neuron++)
+                {
+                    double offsetValue = 0;
+                    double offsetWeight = 0;
+                    double[] weights = FileManager.LoadMemory(layer, neuron, ref offsetValue, ref offsetWeight);
+
+                    NeuronMemory neuronMemory = memory.GetNeuron(layer, neuron);
+
+                    Assert.AreEqual(offsetValue, neuronMemory.OffsetValue);
+                    Assert.AreEqual(offsetWeight, neuronMemory.OffsetWeight);
+                    CollectionAssert.AreEqual(weights, neuronMemory.Weights);
+                }
+            }
+        }
+
+        [Test]
+        public void ReadNetworkMemory_SavedFromWeights_EqualsLoadMemoryOfEveryNeuron()
+        {
+            // Memory saved as GeneticAlg saves it:
+            var rnd = new Random(7);
+            int weightsCount = new Services.WeightsGenerator.ServiceWeightsGenerator().GenerateEmptyMemoryWeights(TestStructure).Count;
+            List<double> weights = Enumerable.Range(0, weightsCount).Select(_ => rnd.NextDouble() * 20 - 10).ToList();
+            weights[0] = 1e-7;
+            FileManager.SaveMemoryFromWeightsAndStructure(weights, TestStructure);
+
+            NetworkMemory memory = FileManager.ReadNetworkMemory("memory.txt");
+
+            Assert.IsTrue(new MemoryChecker().IsValid(memory, TestStructure));
+            CollectionAssert.AreEqual(FileManager.LoadWholeMemoryFile(Path.Combine(_memoryFolder, "memory.txt")),
+                                      Enumerable.Range(0, TestStructure.NeuronsByLayers.Length)
+                                                .SelectMany(layer => Enumerable.Range(0, TestStructure.NeuronsByLayers[layer])
+                                                                               .SelectMany(neuron => memory.GetNeuron(layer, neuron).Weights)));
+
+            for (int layer = 0; layer < TestStructure.NeuronsByLayers.Length; layer++)
+            {
+                for (int neuron = 0; neuron < TestStructure.NeuronsByLayers[layer]; neuron++)
+                {
+                    double offsetValue = 0;
+                    double offsetWeight = 0;
+                    double[] neuronWeights = FileManager.LoadMemory(layer, neuron, "memory.txt", ref offsetValue, ref offsetWeight);
+
+                    NeuronMemory neuronMemory = memory.GetNeuron(layer, neuron);
+
+                    Assert.AreEqual(offsetValue, neuronMemory.OffsetValue);
+                    Assert.AreEqual(offsetWeight, neuronMemory.OffsetWeight);
+                    CollectionAssert.AreEqual(neuronWeights, neuronMemory.Weights);
+                }
+            }
+        }
+
+        [Test]
+        public void ReadMemoryFile_WrongNumber_Throws()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines[2] += " not_a_number";
+            File.WriteAllLines(ClearMemoryPath, lines);
+
+            Assert.Throws<InvalidDataException>(() => FileManager.ReadMemoryFile(ClearMemoryPath));
+        }
+
+        [Test]
+        public void IsValid_GeneratedMemory_True()
+        {
+            var memoryChecker = new MemoryChecker();
+
+            Assert.IsTrue(memoryChecker.IsValid(ClearMemoryPath, TestStructure));
+            Assert.IsTrue(memoryChecker.IsValid(ClearMemoryPath, null), "Without a structure the memory is checked by its metadata");
+        }
+
+        [Test]
+        public void IsValid_OtherStructure_False()
+        {
+            var otherStructure = new NetworkStructure
+            {
+                InputVectorLength = 5,
+                NeuronsByLayers = new[] { 7, 4, 2 }
+            };
+
+            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, otherStructure));
+        }
+
+        [Test]
+        public void IsValid_WeightMovedToOtherNeuron_False()
+        {
+            // The total count of weights is the same, but two neurons have wrong counts:
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            int lastSpace = lines[1].LastIndexOf(' ');
+            string movedWeight = lines[1].Substring(lastSpace);
+            lines[1] = lines[1].Substring(0, lastSpace);
+            lines[2] += movedWeight;
+            File.WriteAllLines(ClearMemoryPath, lines);
+
+            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
+        }
+
+        [Test]
+        public void IsValid_DuplicatedNeuronLine_False()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines.Add(lines[1]);
+            File.WriteAllLines(ClearMemoryPath, lines);
+
+            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
+        }
+
+        [Test]
+        public void IsValid_DamagedFile_False()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines[3] = lines[3].Substring(0, lines[3].Length / 2) + " ,,";
+            File.WriteAllLines(ClearMemoryPath, lines);
+
+            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
+        }
+
+        #endregion
+
+        #region Datasets
+
+        private static void CreateDataset(int rowsCount, out List<double[]> inputSets, out List<double[]> outputSets)
+        {
+            inputSets = new List<double[]>();
+            outputSets = new List<double[]>();
+
+            for (int i = 0; i < rowsCount; i++)
+            {
+                inputSets.Add(new double[] { i, -i });
+                outputSets.Add(new double[] { i * 10 });
+            }
+        }
+
+        [Test]
+        public void SplitTrainingSets_ZeroPercent_AllRowsInFileOrder()
+        {
+            CreateDataset(50, out var inputSets, out var outputSets);
+
+            var (inputTraining, inputValidation, outputTraining, outputValidation) = FileManager.SplitTrainingSets(inputSets, outputSets, 0, null);
+
+            Assert.AreEqual(0, inputValidation.Count);
+            Assert.AreEqual(0, outputValidation.Count);
+            CollectionAssert.AreEqual(inputSets, inputTraining);
+            CollectionAssert.AreEqual(outputSets, outputTraining);
+        }
+
+        [Test]
+        public void SplitTrainingSets_TwentyPercent_DisjointPartsInFileOrder()
+        {
+            CreateDataset(1000, out var inputSets, out var outputSets);
+            var inputSetsBefore = inputSets.ToList();
+
+            var (inputTraining, inputValidation, outputTraining, outputValidation) = FileManager.SplitTrainingSets(inputSets, outputSets, 20, null);
+
+            // The source lists are not changed:
+            CollectionAssert.AreEqual(inputSetsBefore, inputSets);
+
+            Assert.AreEqual(200, inputValidation.Count);
+            Assert.AreEqual(200, outputValidation.Count);
+            Assert.AreEqual(800, inputTraining.Count);
+            Assert.AreEqual(800, outputTraining.Count);
+
+            // Every row is in exactly one part:
+            CollectionAssert.AreEquivalent(inputSets, inputTraining.Concat(inputValidation));
+
+            // Input and output rows stay in pairs:
+            for (int i = 0; i < inputTraining.Count; i++)
+            {
+                Assert.AreEqual(inputTraining[i][0] * 10, outputTraining[i][0]);
+            }
+
+            for (int i = 0; i < inputValidation.Count; i++)
+            {
+                Assert.AreEqual(inputValidation[i][0] * 10, outputValidation[i][0]);
+            }
+
+            // Training rows keep the files' order:
+            for (int i = 1; i < inputTraining.Count; i++)
+            {
+                Assert.Less(inputTraining[i - 1][0], inputTraining[i][0]);
+            }
+        }
+
+        [Test]
+        public void SplitTrainingSets_SameSeed_SameSplit()
+        {
+            CreateDataset(1000, out var inputSets, out var outputSets);
+
+            var split0 = FileManager.SplitTrainingSets(inputSets, outputSets, 30, 12345);
+            var split1 = FileManager.SplitTrainingSets(inputSets, outputSets, 30, 12345);
+
+            CollectionAssert.AreEqual(split0.Item2, split1.Item2);
+            CollectionAssert.AreEqual(split0.Item1, split1.Item1);
+        }
+
+        [Test]
+        public void SplitTrainingSets_DifferentRowsCounts_Throws()
+        {
+            CreateDataset(10, out var inputSets, out var outputSets);
+            outputSets.RemoveAt(0);
+
+            Assert.Throws<InvalidDataException>(() => FileManager.SplitTrainingSets(inputSets, outputSets, 20, null));
+        }
+
+        #endregion
+    }
+}

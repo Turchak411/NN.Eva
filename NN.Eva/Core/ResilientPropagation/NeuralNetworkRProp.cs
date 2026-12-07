@@ -36,11 +36,14 @@ namespace NN.Eva.Core.ResilientPropagation
         {
             Layers = new LayerRProp[networkStructure.NeuronsByLayers.Length];
 
+            // The memory file is read once for all layers:
+            NetworkMemory memory = FileManager.ReadNetworkMemory("memory.txt");
+
             for (int i = 0; i < Layers.Length; i++)
             {
                 Layers[i] = new ActivationLayerRProp(networkStructure.NeuronsByLayers[i],
                     i == 0 ? networkStructure.InputVectorLength : networkStructure.NeuronsByLayers[i - 1], function);
-                Layers[i].LoadMemoryLayerRProp(i);
+                Layers[i].LoadMemoryLayerRProp(memory, i);
             }
 
             InitializationNetwork(Layers.Length);

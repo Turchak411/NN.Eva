@@ -1,4 +1,5 @@
 ﻿using System;
+using NN.Eva.Models;
 using NN.Eva.Services;
 
 namespace NN.Eva.Core.ResilientPropagation.Layers
@@ -50,14 +51,20 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
 
         public void LoadMemoryLayerRProp(int layerNumber)
         {
-            double offsetValue = 0.5;
-            double offsetWeight = -1;
+            LoadMemoryLayerRProp(FileManager.ReadNetworkMemory("memory.txt"), layerNumber);
+        }
 
+        /// <summary>
+        /// Loading the layer from already loaded memory (the memory file is read once for the whole network)
+        /// </summary>
+        internal void LoadMemoryLayerRProp(NetworkMemory memory, int layerNumber)
+        {
             for (int i = 0; i < _neurons.Length; i++)
             {
-                double[] weights = FileManager.LoadMemory(layerNumber, i,"memory.txt", ref offsetValue, ref offsetWeight);
-                _neurons[i].Weights = weights;
-                _neurons[i].Threshold = offsetWeight;
+                NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
+
+                _neurons[i].Weights = neuronMemory.Weights;
+                _neurons[i].Threshold = neuronMemory.OffsetWeight;
             }
         }
 

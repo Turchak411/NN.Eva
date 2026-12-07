@@ -21,6 +21,12 @@ namespace NN.Eva.Services
         public static string MemoryFolderPath;
 
         /// <summary>
+        /// Culture of numbers in memory and dataset files (decimal comma).
+        /// Created once: creating a CultureInfo for every number was a noticeable part of loading time
+        /// </summary>
+        private static readonly CultureInfo FileNumberCulture = CultureInfo.GetCultureInfo("ru-RU");
+
+        /// <summary>
         /// Chack for correct memory at all
         /// </summary>
         /// <param name="netStructure"></param>
@@ -103,25 +109,7 @@ namespace NN.Eva.Services
         /// <returns></returns>
         public static double[] LoadMemory(int layerNumber, int neuronNumber, ref double offsetValue, ref double offsetWeight)
         {
-            double[] memory = new double[0];
-
-            using (StreamReader fileReader = new StreamReader(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath))
-            {
-                while (!fileReader.EndOfStream)
-                {
-                    string[] readedLine = fileReader.ReadLine().Split(' ');
-
-                    if ((readedLine[0] == "layer_" + layerNumber) && (readedLine[1] == "neuron_" + neuronNumber))
-                    {
-                        offsetValue = double.Parse(readedLine[2], new CultureInfo("ru-RU"));
-                        offsetWeight = double.Parse(readedLine[3], new CultureInfo("ru-RU"));
-                        memory = GetWeights(readedLine);
-                        break;
-                    }
-                }
-            }
-
-            return memory;
+            return LoadNeuronMemory(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath, layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
         }
 
         /// <summary>
@@ -135,32 +123,35 @@ namespace NN.Eva.Services
         /// <returns></returns>
         public static double[] LoadMemory(int layerNumber, int neuronNumber, string memoryPath, ref double offsetValue, ref double offsetWeight)
         {
-            double[] memory = new double[0];
+            return LoadNeuronMemory(GetNetworkMemoryPath(memoryPath), layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
+        }
 
-            // Создание памяти для отдельного класса в случае отсутствия таковой:
-            if (!File.Exists(MemoryFolderPath + "//" + memoryPath))
-            {
-                File.Copy(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath, MemoryFolderPath + "//" + memoryPath);
-            }
+        /// <summary>
+        /// Searching the line of one neuron (only the matching line is split and parsed).
+        /// To load the whole network use ReadMemoryFile: it reads the file once instead of once per neuron
+        /// </summary>
+        private static double[] LoadNeuronMemory(string fullMemoryPath, int layerNumber, int neuronNumber, ref double offsetValue, ref double offsetWeight)
+        {
+            string linePrefix = "layer_" + layerNumber + " neuron_" + neuronNumber + " ";
 
-            // Загрузка весов нейрона:
-            using (StreamReader fileReader = new StreamReader(MemoryFolderPath + "//" + memoryPath))
+            using (StreamReader fileReader = new StreamReader(fullMemoryPath))
             {
-                while (!fileReader.EndOfStream)
+                string line;
+
+                while ((line = fileReader.ReadLine()) != null)
                 {
-                    string[] readedLine = fileReader.ReadLine().Split(' ');
-
-                    if ((readedLine[0] == "layer_" + layerNumber) && (readedLine[1] == "neuron_" + neuronNumber))
+                    if (line.StartsWith(linePrefix, StringComparison.Ordinal))
                     {
-                        offsetValue = double.Parse(readedLine[2], new CultureInfo("ru-RU"));
-                        offsetWeight = double.Parse(readedLine[3], new CultureInfo("ru-RU"));
-                        memory = GetWeights(readedLine);
-                        break;
+                        string[] readedLine = line.Split(' ');
+
+                        offsetValue = double.Parse(readedLine[2], FileNumberCulture);
+                        offsetWeight = double.Parse(readedLine[3], FileNumberCulture);
+                        return GetWeights(readedLine);
                     }
                 }
             }
 
-            return memory;
+            return new double[0];
         }
 
         private static double[] GetWeights(string[] readedLine)
@@ -169,10 +160,129 @@ namespace NN.Eva.Services
 
             for (int i = 0; i < weights.Length; i++)
             {
-                weights[i] = double.Parse(readedLine[i + 4], CultureInfo.GetCultureInfo("ru-RU"));
+                weights[i] = double.Parse(readedLine[i + 4], FileNumberCulture);
             }
 
             return weights;
+        }
+
+        /// <summary>
+        /// Path of the network's memory file in the memory folder.
+        /// The file is created from the clear memory if it does not exist yet
+        /// </summary>
+        private static string GetNetworkMemoryPath(string memoryPath)
+        {
+            string fullMemoryPath = MemoryFolderPath + "//" + memoryPath;
+
+            // Создание памяти для отдельного класса в случае отсутствия таковой:
+            if (!File.Exists(fullMemoryPath))
+            {
+                File.Copy(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath, fullMemoryPath);
+            }
+
+            return fullMemoryPath;
+        }
+
+        /// <summary>
+        /// Reading the network's clear memory in one pass
+        /// </summary>
+        internal static NetworkMemory ReadClearMemory()
+        {
+            return ReadMemoryFile(MemoryFolderPath + "//.clear//" + DefaultMemoryFilePath);
+        }
+
+        /// <summary>
+        /// Reading the network's memory from the memory folder in one pass
+        /// (the file is created from the clear memory if it does not exist yet)
+        /// </summary>
+        internal static NetworkMemory ReadNetworkMemory(string memoryPath)
+        {
+            return ReadMemoryFile(GetNetworkMemoryPath(memoryPath));
+        }
+
+        /// <summary>
+        /// Reading a whole memory file in one pass.
+        /// Format: the first line - metadata (input vector length and neurons count of every layer),
+        /// other lines - "layer_N neuron_M offsetValue offsetWeight weight0 weight1 ..."
+        /// </summary>
+        /// <exception cref="InvalidDataException">The file does not match the format</exception>
+        internal static NetworkMemory ReadMemoryFile(string fullMemoryPath)
+        {
+            using (StreamReader fileReader = new StreamReader(fullMemoryPath))
+            {
+                int lineNumber = 1;
+                NetworkMemory memory = new NetworkMemory(fullMemoryPath, ParseMemoryMetadata(fileReader.ReadLine(), fullMemoryPath));
+
+                string line;
+
+                while ((line = fileReader.ReadLine()) != null)
+                {
+                    lineNumber++;
+
+                    string[] readedLine = line.Split(' ');
+
+                    if (readedLine.Length < 4 ||
+                        !TryParseIndex(readedLine[0], "layer_", out int layerNumber) ||
+                        !TryParseIndex(readedLine[1], "neuron_", out int neuronNumber) ||
+                        !double.TryParse(readedLine[2], NumberStyles.Float, FileNumberCulture, out double offsetValue) ||
+                        !double.TryParse(readedLine[3], NumberStyles.Float, FileNumberCulture, out double offsetWeight))
+                    {
+                        throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong format of a neuron's memory!");
+                    }
+
+                    double[] weights = new double[readedLine.Length - 4];
+
+                    for (int i = 0; i < weights.Length; i++)
+                    {
+                        if (!double.TryParse(readedLine[i + 4], NumberStyles.Float, FileNumberCulture, out weights[i]))
+                        {
+                            throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong weight value \"{readedLine[i + 4]}\"!");
+                        }
+                    }
+
+                    memory.Add(layerNumber, neuronNumber, new NeuronMemory(offsetValue, offsetWeight, weights));
+                }
+
+                return memory;
+            }
+        }
+
+        private static NetworkStructure ParseMemoryMetadata(string line, string fullMemoryPath)
+        {
+            string[] readedLine = line?.Split(' ');
+
+            // As in MemoryChecker.IsFileNotCorrupted, every line must have at least two values:
+            if (readedLine == null || readedLine.Length < 2)
+            {
+                throw new InvalidDataException($"Memory file \"{fullMemoryPath}\" has no network metadata!");
+            }
+
+            int[] values = new int[readedLine.Length];
+
+            for (int i = 0; i < readedLine.Length; i++)
+            {
+                if (!int.TryParse(readedLine[i], NumberStyles.None, CultureInfo.InvariantCulture, out values[i]))
+                {
+                    throw new InvalidDataException($"Memory file \"{fullMemoryPath}\": wrong network metadata!");
+                }
+            }
+
+            int[] neuronsByLayers = new int[values.Length - 1];
+            Array.Copy(values, 1, neuronsByLayers, 0, neuronsByLayers.Length);
+
+            return new NetworkStructure
+            {
+                InputVectorLength = values[0],
+                NeuronsByLayers = neuronsByLayers
+            };
+        }
+
+        private static bool TryParseIndex(string value, string prefix, out int index)
+        {
+            index = -1;
+
+            return value.StartsWith(prefix, StringComparison.Ordinal) &&
+                   int.TryParse(value.Substring(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out index);
         }
 
         /// <summary>
@@ -320,7 +430,7 @@ namespace NN.Eva.Services
 
                         for (int i = 4; i < readedLine.Length; i++)
                         {
-                            memoryWeights.Add(double.Parse(readedLine[i], new CultureInfo("ru-RU")));
+                            memoryWeights.Add(double.Parse(readedLine[i], FileNumberCulture));
                         }
                     }
                 }
@@ -360,7 +470,7 @@ namespace NN.Eva.Services
 
                     for (int i = 0; i < readedData.Length - 1 - additionalSpaceIndex; i++)
                     {
-                        inputVector[i] = double.Parse(readedData[i + 1], CultureInfo.GetCultureInfo("ru-RU"));
+                        inputVector[i] = double.Parse(readedData[i + 1], FileNumberCulture);
                     }
 
                     vectors.Add(new TrainObject(readedData[0], inputVector));
@@ -384,7 +494,28 @@ namespace NN.Eva.Services
             var outputSetFull = LoadTrainingSets(pathOutputSets);
 
             // Getting training sets and validation sets from training sets:
-            return SplitTrainingSets(inputSetFull, outputSetFull, validationSetSizePercent);
+            return SplitTrainingSets(inputSetFull, outputSetFull, validationSetSizePercent, null);
+        }
+
+        /// <summary>
+        /// Loading both files of the training dataset (all rows, in the files' order).
+        /// An error is logged, so the caller only has to stop
+        /// </summary>
+        internal static bool TryLoadTrainingDatasets(TrainingConfiguration trainingConfig, out List<double[]> inputSets, out List<double[]> outputSets)
+        {
+            try
+            {
+                inputSets = LoadTrainingSets(trainingConfig.InputDatasetFilename);
+                outputSets = LoadTrainingSets(trainingConfig.OutputDatasetFilename);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ErrorType.SetMissing, ex);
+                inputSets = null;
+                outputSets = null;
+                return false;
+            }
         }
 
         /// <summary>
@@ -410,7 +541,7 @@ namespace NN.Eva.Services
 
                     for (int i = 0; i < readedLine.Length; i++)
                     {
-                        set[i] = double.Parse(readedLine[i], CultureInfo.GetCultureInfo("ru-RU"));
+                        set[i] = double.Parse(readedLine[i], FileNumberCulture);
                     }
 
                     sets.Add(set);
@@ -420,35 +551,65 @@ namespace NN.Eva.Services
             return sets;
         }
 
-        private static Tuple<List<double[]>, List<double[]>, List<double[]>, List<double[]>> SplitTrainingSets(List<double[]> inputSets, List<double[]> outputSets, int validationSetSizePercent)
+        /// <summary>
+        /// Splitting the dataset into training and validation sets in O(n).
+        /// Validation rows are picked at random (partial Fisher–Yates shuffle of row indexes),
+        /// training rows keep the files' order. The source lists are not changed
+        /// </summary>
+        /// <param name="inputSets"></param>
+        /// <param name="outputSets"></param>
+        /// <param name="validationSetSizePercent"></param>
+        /// <param name="seed">Seed of the random split; null - a new split every time</param>
+        /// <returns>Input training, input validation, output training, output validation sets</returns>
+        internal static Tuple<List<double[]>, List<double[]>, List<double[]>, List<double[]>> SplitTrainingSets(List<double[]> inputSets, List<double[]> outputSets, int validationSetSizePercent, int? seed)
         {
-            var rndGenerator = new Random((int)DateTime.Now.Ticks);
-            var validationSetsCount = Convert.ToInt32(inputSets.Count / 100.0 * validationSetSizePercent);
-
-            var inputSets_validation = new List<double[]>();
-            var outputSets_validation = new List<double[]>();
-
-            var alreadyPickedIndexes = new List<int>();
-
-            for (int i = 0; i < validationSetsCount; i++)
+            if (inputSets.Count != outputSets.Count)
             {
-                // Generating not picked yet index:
-                int rndSetIndex = -1;
-
-                while(!alreadyPickedIndexes.Contains(rndSetIndex))
-                {
-                    rndSetIndex = rndGenerator.Next(inputSets.Count);
-                    alreadyPickedIndexes.Add(rndSetIndex);
-                }
-
-                inputSets_validation.Add(inputSets[rndSetIndex]);
-                inputSets.RemoveAt(rndSetIndex);
-                outputSets_validation.Add(outputSets[rndSetIndex]);
-                outputSets.RemoveAt(rndSetIndex);
+                throw new InvalidDataException($"Training dataset's rows counts are not equal: input dataset has {inputSets.Count} rows, output dataset has {outputSets.Count} rows!");
             }
 
-            // In input sets - training sets part
-            return Tuple.Create(inputSets, inputSets_validation, outputSets, outputSets_validation);
+            int setsCount = inputSets.Count;
+            int validationSetsCount = Convert.ToInt32(setsCount / 100.0 * validationSetSizePercent);
+
+            var rndGenerator = seed.HasValue ? new Random(seed.Value) : new Random();
+
+            var inputSets_training = new List<double[]>(setsCount - validationSetsCount);
+            var outputSets_training = new List<double[]>(setsCount - validationSetsCount);
+            var inputSets_validation = new List<double[]>(validationSetsCount);
+            var outputSets_validation = new List<double[]>(validationSetsCount);
+
+            int[] order = new int[setsCount];
+            for (int i = 0; i < setsCount; i++)
+            {
+                order[i] = i;
+            }
+
+            bool[] isValidationSet = new bool[setsCount];
+
+            // The first validationSetsCount items of the shuffled order are distinct random rows:
+            for (int i = 0; i < validationSetsCount; i++)
+            {
+                int k = rndGenerator.Next(i, setsCount);
+
+                int pickedIndex = order[k];
+                order[k] = order[i];
+                order[i] = pickedIndex;
+
+                isValidationSet[pickedIndex] = true;
+                inputSets_validation.Add(inputSets[pickedIndex]);
+                outputSets_validation.Add(outputSets[pickedIndex]);
+            }
+
+            for (int i = 0; i < setsCount; i++)
+            {
+                if (!isValidationSet[i])
+                {
+                    inputSets_training.Add(inputSets[i]);
+                    outputSets_training.Add(outputSets[i]);
+                }
+            }
+
+            return Tuple.Create(inputSets_training, inputSets_validation, outputSets_training, outputSets_validation);
         }
     }
 }
