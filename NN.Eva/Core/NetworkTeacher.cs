@@ -1,56 +1,71 @@
 ﻿using NN.Eva.Models;
 using NN.Eva.Services;
 using System;
-using System.IO;
+using System.Globalization;
 using System.Collections.Generic;
-using System.Threading;
-using NN.Eva.Core.Database;
 using NN.Eva.Models.Database;
+using System.Diagnostics;
+using System.IO;
 
 namespace NN.Eva.Core
 {
+    /// <summary>
+    /// Training machinery of ServiceEvaNN. Will be internal in 2.0
+    /// </summary>
+    [Obsolete("NetworksTeacher will be internal in 2.0: use ServiceEvaNN (CreateNetwork, Train, Handle, CalculateStatistic, BackupMemory and others). See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class NetworksTeacher
     {
-        private NeuralNetwork _net;
+        /// <summary>
+        /// The network used by Handle, the tests and the statistic, and the operations with its memory (shared with RLManager).
+        /// Training never changes the network object: it trains its own copy, and after every part of the training
+        /// the keeper gets a copy of the trained network, so Handle from another thread sees either the previous
+        /// or the new network, never partially changed weights
+        /// </summary>
+        private readonly NetworkMemoryKeeper _keeper;
+
+        /// <summary>
+        /// Trainings of one network run one after another
+        /// </summary>
+        private readonly object _trainingSync = new object();
 
         private NetworkStructure _networkStructure;
 
         /// <summary>
-        /// Local services
-        /// </summary>
-        private MemoryChecker _memoryChecker;
-
-        /// <summary>
         /// Global current iterations
         /// </summary>
-        public int Iteration { get; set; } = 0;
+        public int Iteration { get; set; }
 
         /// <summary>
         /// Testing objects
         /// </summary>
         public List<TrainObject> TestVectors { get; set; }
 
+        /// <summary>
+        /// Memory folder of this network: its memory is loaded from and saved there
+        /// </summary>
+        internal MemoryLocation MemoryLocation => _keeper.MemoryLocation;
+
+        /// <summary>
+        /// The memory of the network is loaded: false - its creation failed (the reason is logged)
+        /// </summary>
+        internal bool IsNetworkLoaded => _keeper.Network != null;
+
+        /// <summary>
+        /// Teacher of the network from the memory folder of the last created network (FileManager.MemoryFolderPath)
+        /// </summary>
+        /// <param name="networkStructure"></param>
         public NetworksTeacher(NetworkStructure networkStructure)
+            : this(networkStructure, FileManager.GetGlobalMemoryLocation()) { }
+
+        /// <summary>
+        /// Teacher of the network from the memory folder
+        /// </summary>
+        internal NetworksTeacher(NetworkStructure networkStructure, MemoryLocation memoryLocation)
         {
             _networkStructure = networkStructure;
 
-            _memoryChecker = new MemoryChecker();
-
-            if (!_memoryChecker.IsValid(FileManager.MemoryFolderPath + "//.clear//memoryClear.txt", networkStructure))
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError);
-                return;
-            }
-                
-            try
-            {
-                // Ицициализация сети по одинаковому шаблону:
-                _net = new NeuralNetwork(networkStructure.NeuronsByLayers, "memory.txt", networkStructure.Alpha);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError, ex);
-            }
+            _keeper = new NetworkMemoryKeeper(networkStructure, memoryLocation);
+            _keeper.LoadInitialNetwork();
         }
 
         #region Trained testing
@@ -63,16 +78,35 @@ namespace NN.Eva.Core
         {
             if (TestVectors == null) return;
 
+            // One network for all test vectors (a training in another thread can replace it):
+            NeuralNetwork net = _keeper.Network;
+
+            // One line of the answers: before, it was printed to the console part by part
+            var parts = new List<(string Text, ConsoleColor Color)>();
+
             for (int k = 0; k < TestVectors.Count; k++)
             {
                 // Получение ответа:
                 string handlingErrorText = "";
-                var outputVector = _net.Handle(TestVectors[k]._vectorValues, ref handlingErrorText);
+                var outputVector = net.Handle(TestVectors[k].VectorValues, ref handlingErrorText);
 
                 if (outputVector != null)
                 {
-                    Console.ForegroundColor = GetColorByActivation(outputVector[0]);
-                    Console.Write($"{outputVector[0]:f5}\t");
+                    // All outputs of the network (before, only the first one); one output is printed as before:
+                    if (outputVector.Length == 1)
+                    {
+                        parts.Add(($"{outputVector[0]:f5}\t", GetColorByActivation(outputVector[0])));
+                        continue;
+                    }
+
+                    parts.Add(("[", ConsoleColor.Gray));
+
+                    for (int i = 0; i < outputVector.Length; i++)
+                    {
+                        parts.Add((i == 0 ? $"{outputVector[i]:f5}" : $" {outputVector[i]:f5}", GetColorByActivation(outputVector[i])));
+                    }
+
+                    parts.Add(("]\t", ConsoleColor.Gray));
                 }
                 else
                 {
@@ -81,8 +115,7 @@ namespace NN.Eva.Core
                 }
             }
 
-            Console.ForegroundColor = ConsoleColor.Gray;
-            Console.Write('\n');
+            Logger.InfoParts(parts);
         }
 
         private ConsoleColor GetColorByActivation(double value)
@@ -106,55 +139,72 @@ namespace NN.Eva.Core
         }
 
         /// <summary>
-        /// Printing network's learning statistic
+        /// Calculating learning statistic on all rows of the datasets from the training configuration
         /// </summary>
         /// <param name="trainingConfig"></param>
-        /// <param name="withLogging"></param>
+        public void CalculateStatistic(TrainingConfiguration trainingConfig)
+        {
+            if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputDataSets, out List<double[]> outputDataSets))
+            {
+                return;
+            }
+
+            PrintLearningStatistic(trainingConfig, inputDataSets, outputDataSets, true);
+        }
+
+        /// <summary>
+        /// Printing learning statistic on all rows of the datasets from the training configuration
+        /// </summary>
+        /// <param name="trainingConfig"></param>
+        /// <param name="withLogging">Writing the result to the training log too</param>
+        /// <param name="elapsedTime">Training time for the training log</param>
+        /// <remarks>Restored in 1.1.0: it became private in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use ServiceEvaNN.CalculateStatistic. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void PrintLearningStatistic(TrainingConfiguration trainingConfig, bool withLogging = false, string elapsedTime = "")
         {
-            Console.WriteLine("Start calculating statistic...");
+            if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputDataSets, out List<double[]> outputDataSets))
+            {
+                return;
+            }
 
-            // Loading memory:
-            try
+            PrintLearningStatistic(trainingConfig, inputDataSets, outputDataSets, withLogging, elapsedTime);
+        }
+
+        /// <summary>
+        /// Printing the share of correct answers of the current network (the same network that Handle() uses)
+        /// </summary>
+        private void PrintLearningStatistic(TrainingConfiguration trainingConfig, List<double[]> inputSets, List<double[]> outputSets, bool withLogging = false, string elapsedTime = "")
+        {
+            Logger.Info("Start calculating statistic...");
+
+            if (inputSets.Count == 0)
             {
-                _net = new NeuralNetwork(_networkStructure.NeuronsByLayers, "memory.txt", _networkStructure.Alpha);
+                Logger.Info("There is no data to calculate statistic!");
+                return;
             }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError, ex);
-            }
+
+            bool isClassification = IsClassificationSet(outputSets);
+
+            Logger.Info(isClassification
+                ? "All targets are 0 or 1: an answer is correct if it is on the right side of " + ClassificationThreshold
+                : "An answer is correct if its relative error is at most " + RegressionRelativeTolerance * 100 + "%");
 
             // Testing:
             int testPassed = 0;
             int testFailed = 0;
 
-            #region Load data from file
+            // One network for all rows (a training in another thread can replace it):
+            NeuralNetwork net = _keeper.Network;
 
-            List<double[]> inputDataSets;
-            List<double[]> outputDataSets;
-
-            try
-            {
-                inputDataSets = FileManager.LoadTrainingDataset(trainingConfig.InputDatasetFilename);
-                outputDataSets = FileManager.LoadTrainingDataset(trainingConfig.OutputDatasetFilename);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.SetMissing, ex);
-                return;
-            }
-
-            #endregion
-
-            for (int i = 0; i < inputDataSets.Count; i++)
+            for (int i = 0; i < inputSets.Count; i++)
             {
                 // Получение ответа:
                 string handlingErrorText = "";
-                double[] netResult = _net.Handle(inputDataSets[i], ref handlingErrorText);
+                double[] netResult = net.Handle(inputSets[i], ref handlingErrorText);
 
                 if (netResult != null)
                 {
-                    if (IsVectorsRoughlyEquals(outputDataSets[i], netResult, 0.3))
+                    if (IsAnswerCorrect(outputSets[i], netResult, isClassification))
                     {
                         testPassed++;
                     }
@@ -176,22 +226,47 @@ namespace NN.Eva.Core
                 Logger.LogTrainingResults(testPassed, testFailed, trainingConfig, elapsedTime);
             }
 
-            Console.WriteLine("Test passed: {0}\nTest failed: {1}\nPercent learned: {2:f2}", testPassed,
-                                                                                             testFailed,
-                                                                                             (double)testPassed * 100 / (testPassed + testFailed));
+            // inputSets is not empty here, so the sum is not zero:
+            Logger.Info(string.Format(CultureInfo.CurrentCulture, "Test passed: {0}\nTest failed: {1}\nPercent learned: {2:f2}", testPassed,
+                                                                                                    testFailed,
+                                                                                                    (double)testPassed * 100 / (testPassed + testFailed)));
         }
 
-        private bool IsVectorsRoughlyEquals(double[] sourceVector0, double[] controlVector1, double equalsPercent)
+        /// <summary>
+        /// Answer above this value means class 1 (when all targets are 0 or 1)
+        /// </summary>
+        private const double ClassificationThreshold = 0.5;
+
+        /// <summary>
+        /// Maximal relative error of a correct answer for other targets (2%)
+        /// </summary>
+        private const double RegressionRelativeTolerance = 0.02;
+
+        internal static bool IsClassificationSet(List<double[]> outputSets)
         {
-            // Возвращение неравенства, если длины векторов не совпадают
-            if(sourceVector0.Length != controlVector1.Length)
+            return outputSets.TrueForAll(set => Array.TrueForAll(set, value => value == 0.0 || value == 1.0));
+        }
+
+        /// <summary>
+        /// Checking the answer of the network:
+        /// classification - every output is on the right side of the threshold;
+        /// regression - every output differs from the target by at most 2% of the target's absolute value
+        /// (no division, so zero and negative targets are handled correctly)
+        /// </summary>
+        internal static bool IsAnswerCorrect(double[] expected, double[] actual, bool isClassification)
+        {
+            if (expected.Length != actual.Length)
             {
                 return false;
             }
 
-            for(int i = 0; i < sourceVector0.Length; i++)
+            for (int i = 0; i < expected.Length; i++)
             {
-                if (controlVector1[i] < sourceVector0[i] - equalsPercent || controlVector1[i] > sourceVector0[i] + equalsPercent)
+                bool isCorrect = isClassification
+                    ? (actual[i] >= ClassificationThreshold) == (expected[i] == 1.0)
+                    : Math.Abs(expected[i] - actual[i]) <= RegressionRelativeTolerance * Math.Abs(expected[i]);
+
+                if (!isCorrect)
                 {
                     return false;
                 }
@@ -207,75 +282,180 @@ namespace NN.Eva.Core
         /// <summary>
         /// Checking network's memory validity
         /// </summary>
-        /// <param name="memoryFolder"></param>
+        /// <param name="memoryFolder">Folder with memory.txt to check; null - the network's memory folder</param>
         /// <returns></returns>
-        public bool CheckMemory(string memoryFolder = "Memory")
+        public bool CheckMemory(string memoryFolder = null)
         {
-            bool isValid = true;
-
-            Console.WriteLine("Start memory cheсking...");
-
-            bool isCurrentNetMemoryValid = _networkStructure == null ?
-                _memoryChecker.IsFileNotCorrupted(memoryFolder + "//memory.txt")
-                : _memoryChecker.IsValid(memoryFolder + "//memory.txt", _networkStructure) &&
-                  FileManager.IsMemoryEqualsDefault("memory.txt");
-
-            if (isCurrentNetMemoryValid)
-            {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("memory.txt is valid.");
-            }
-            else
-            {
-                isValid = false;
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("memory.txt - is invalid!");
-            }
-
-            Console.ForegroundColor = ConsoleColor.Gray;
-
-            return isValid;
+            return _keeper.CheckMemory(memoryFolder, true);
         }
 
         #endregion
 
         #region Datasets checking
 
+        public bool CheckDatasets(TrainingConfiguration trainConfig, NetworkStructure networkStructure)
+        {
+            if (!FileManager.TryLoadTrainingDatasets(trainConfig, out List<double[]> inputSets, out List<double[]> outputSets))
+            {
+                return false;
+            }
+
+            return CheckDatasets(trainConfig, networkStructure, inputSets, outputSets);
+        }
+
+        /// <summary>
+        /// Checking the datasets from files (in the default format, all rows)
+        /// </summary>
+        /// <remarks>Restored in 1.1.0: it was removed in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use ServiceEvaNN.Train, which checks the datasets itself. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public bool CheckDatasets(string inputDatasetFilename, string outputDatasetFilename, NetworkStructure networkStructure)
         {
-            Console.WriteLine("Start datasets cheсking...");
+            return CheckDatasets(new TrainingConfiguration
+            {
+                InputDatasetFilename = inputDatasetFilename,
+                OutputDatasetFilename = outputDatasetFilename
+            }, networkStructure);
+        }
+
+        /// <summary>
+        /// Checking already loaded datasets (all rows): the files are not read again
+        /// </summary>
+        internal bool CheckDatasets(TrainingConfiguration trainConfig, NetworkStructure networkStructure, List<double[]> inputSets, List<double[]> outputSets)
+        {
+            Logger.Info("Start datasets checking...");
 
             DatasetChecker datasetChecker = new DatasetChecker();
 
-            return CheckSingleDataset(inputDatasetFilename, datasetChecker, networkStructure, true) &&
-                   CheckSingleDataset(outputDatasetFilename, datasetChecker, networkStructure, false);
+            string errorMessage = "";
+            bool isDatasetsRowsCountEquals = datasetChecker.CheckTrainingSetsCounts(ref errorMessage, inputSets, outputSets);
+
+            if (isDatasetsRowsCountEquals)
+            {
+                Logger.Success("Dataset's rows counts is valid!");
+            }
+            else
+            {
+                Logger.Problem("Dataset's rows counts is invalid!\n" + errorMessage);
+            }
+
+            return CheckSingleDataset(trainConfig.InputDatasetFilename, inputSets, datasetChecker, networkStructure, true) &&
+                   CheckSingleDataset(trainConfig.OutputDatasetFilename, outputSets, datasetChecker, networkStructure, false) && isDatasetsRowsCountEquals;
         }
 
+        public bool CheckSingleDataset(TrainingConfiguration trainConfig, DatasetChecker datasetChecker, NetworkStructure networkStructure, bool isItInputDataset)
+        {
+            var datasetFilename = isItInputDataset ? trainConfig.InputDatasetFilename : trainConfig.OutputDatasetFilename;
+
+            List<double[]> dataset;
+
+            try
+            {
+                dataset = FileManager.LoadTrainingDataset(datasetFilename, trainConfig);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ErrorType.SetMissing, ex);
+                return false;
+            }
+
+            return CheckSingleDataset(datasetFilename, dataset, datasetChecker, networkStructure, isItInputDataset);
+        }
+
+        /// <summary>
+        /// Checking one dataset from a file (in the default format, all rows)
+        /// </summary>
+        /// <remarks>Restored in 1.1.0: it was removed in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use ServiceEvaNN.Train, which checks the datasets itself. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public bool CheckSingleDataset(string datasetFilename, DatasetChecker datasetChecker, NetworkStructure networkStructure, bool isItInputDataset)
+        {
+            List<double[]> dataset;
+
+            try
+            {
+                dataset = FileManager.LoadTrainingDataset(datasetFilename);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ErrorType.SetMissing, ex);
+                return false;
+            }
+
+            return CheckSingleDataset(datasetFilename, dataset, datasetChecker, networkStructure, isItInputDataset);
+        }
+
+        private bool CheckSingleDataset(string datasetFilename, List<double[]> dataset, DatasetChecker datasetChecker, NetworkStructure networkStructure, bool isItInputDataset)
         {
             bool isValid = true;
 
-            Console.WriteLine($"Start dataset \"{datasetFilename}\" cheсking...");
+            Logger.Info($"Start dataset \"{datasetFilename}\" checking...");
 
-            bool isCurrentDatasetValid = isItInputDataset ? 
-                                         datasetChecker.CheckInputDataset(datasetFilename, networkStructure) :
-                                         datasetChecker.CheckOutputDataset(datasetFilename, networkStructure);
+            string errorMessage = "";
+
+            bool isCurrentDatasetValid = isItInputDataset ?
+                                         datasetChecker.CheckInputDataset(ref errorMessage, dataset, networkStructure) :
+                                         datasetChecker.CheckOutputDataset(ref errorMessage, dataset, networkStructure);
 
             if (isCurrentDatasetValid)
             {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"\"{datasetFilename}\" is valid.");
+                Logger.Success($"\"{datasetFilename}\" is valid for inputed network structure!");
             }
             else
             {
                 isValid = false;
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"\"{datasetFilename}\" - is invalid!");
+                Logger.Problem($"\"{datasetFilename}\" - is invalid!\n" + errorMessage);
             }
 
-            Console.ForegroundColor = ConsoleColor.Gray;
-
             return isValid;
+        }
+
+        public void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig)
+        {
+            CheckDatasetsVectorsSimilarity(trainConfig, null);
+        }
+
+        public void CheckDatasetsVectorsSimilarity(string inputDatasetFilename)
+        {
+            CheckDatasetsVectorsSimilarity(inputDatasetFilename, null);
+        }
+
+        /// <param name="reportFolder">Folder of the report; null - the current folder (as before)</param>
+        internal void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig, string reportFolder)
+        {
+            // The input dataset is read in the format of the training configuration:
+            MakeSimilarityReport(reportFolder, (datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(trainConfig, reportName));
+        }
+
+        /// <param name="reportFolder">Folder of the report; null - the current folder (as before)</param>
+        internal void CheckDatasetsVectorsSimilarity(string inputDatasetFilename, string reportFolder)
+        {
+            MakeSimilarityReport(reportFolder, (datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(inputDatasetFilename, reportName));
+        }
+
+        private void MakeSimilarityReport(string reportFolder, Action<DatasetChecker, string> doReport)
+        {
+            Logger.Info("Starting dataset's vectors similarity...");
+
+            DatasetChecker datasetChecker = new DatasetChecker();
+
+            try
+            {
+                string reportName = "report_dataset_" + DateTime.Now.Ticks;
+
+                if (reportFolder != null)
+                {
+                    Directory.CreateDirectory(reportFolder);
+                    reportName = Path.Combine(reportFolder, reportName);
+                }
+
+                doReport(datasetChecker, reportName);
+
+                Logger.Success("Report created successfully!\nFilename: " + reportName + ".zip");
+            }
+            catch (Exception ex)
+            {
+                // The whole exception is logged (before, ex.Message was printed to the console, and before that - only "Error in report creating!"):
+                Logger.LogError(ErrorType.ReportError, ex);
+            }
         }
 
         #endregion
@@ -283,24 +463,84 @@ namespace NN.Eva.Core
         #region Training
 
         /// <summary>
-        /// Обучение сети
+        /// Training network with the parameters of 1.0.3.4: without printing the statistic
         /// </summary>
         /// <param name="trainingConfig"></param>
         /// <param name="iterationsToPause"></param>
-        /// <param name="unsafeTrainingMode"></param>
-        public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool unsafeTrainingMode = false)
+        /// <param name="unsafeTrainingMode">Ignored: the lengths of the input vectors are always checked, once before the training</param>
+        /// <remarks>Restored in 1.1.0. In 1.0.3.5 a call TrainNet(config, n, true) compiled against the overload with
+        /// printLearnStatistic and turned on the statistic instead of the unsafe mode; the code compiled against 1.0.3.4
+        /// failed with MissingMethodException. Now such a call means what it meant in 1.0.3.4</remarks>
+        [Obsolete("unsafeTrainingMode is ignored: the lengths of the input vectors are always checked. Use ServiceEvaNN.Train. " +
+                  "NetworksTeacher will be internal in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool unsafeTrainingMode)
         {
+            TrainNet(trainingConfig, iterationsToPause, printLearnStatistic: false, unsafeTrainingMode: unsafeTrainingMode);
+        }
+
+        /// <summary>
+        /// Training network
+        /// </summary>
+        /// <param name="trainingConfig"></param>
+        /// <param name="iterationsToPause"></param>
+        /// <param name="printLearnStatistic">Printing the statistic after the training. Before (1.0.3.5), true by default:
+        /// TrainNet(config, n) printed it, while in 1.0.3.4 it did not</param>
+        /// <param name="unsafeTrainingMode">Ignored: the lengths of the input vectors are always checked, once before the training</param>
+        [Obsolete("Use ServiceEvaNN.Train. A call with three positional arguments TrainNet(config, n, true) is the overload of 1.0.3.4 " +
+                  "(the third parameter is unsafeTrainingMode, without the statistic); pass printLearnStatistic by name. " +
+                  "NetworksTeacher will be internal in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = false, bool unsafeTrainingMode = false)
+        {
+            TrainingSchedule.Validate(trainingConfig, iterationsToPause, nameof(trainingConfig));
+
+            if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputSets, out List<double[]> outputSets))
+            {
+                return;
+            }
+
+            TrainNet(trainingConfig, iterationsToPause, printLearnStatistic, inputSets, outputSets);
+        }
+
+        /// <summary>
+        /// Training network on already loaded datasets (all rows): the files are not read again,
+        /// the rows are split into training and validation sets here, once
+        /// </summary>
+        /// <exception cref="OperationCanceledException">TrainingConfiguration.CancellationToken is canceled: the network
+        /// and its memory stay after the last finished part</exception>
+        internal void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic,
+                               List<double[]> inputSets, List<double[]> outputSets)
+        {
+            // Before, iterationsToPause <= 0 (except -1) or EndIteration == StartIteration hung the training
+            // (the list of parts grew until OutOfMemoryException):
+            TrainingSchedule.Validate(trainingConfig, iterationsToPause, nameof(trainingConfig));
+
+            // Two trainings of one network at once would write the same memory file:
+            lock (_trainingSync)
+            {
+                TrainNetLocked(trainingConfig, iterationsToPause, printLearnStatistic, inputSets, outputSets);
+            }
+        }
+
+        private void TrainNetLocked(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic,
+                                    List<double[]> inputSets, List<double[]> outputSets)
+        {
+            // Start process timer:
+            Stopwatch stopWatch = new Stopwatch();
+            stopWatch.Start();
+
             Iteration = trainingConfig.EndIteration;
 
-            #region Load data from file
+            #region Split data into training and validation sets
 
-            List<double[]> inputDataSets;
-            List<double[]> outputDataSets;
+            List<double[]> inputDataSets_training;
+            List<double[]> inputDataSets_validation;
+            List<double[]> outputDataSets_training;
+            List<double[]> outputDataSets_validation;
 
             try
             {
-                inputDataSets = FileManager.LoadTrainingDataset(trainingConfig.InputDatasetFilename);
-                outputDataSets = FileManager.LoadTrainingDataset(trainingConfig.OutputDatasetFilename);
+                (inputDataSets_training, inputDataSets_validation, outputDataSets_training, outputDataSets_validation) =
+                    FileManager.SplitTrainingSets(inputSets, outputSets, trainingConfig.ValidationSetSize, trainingConfig.ValidationSplitSeed);
             }
             catch (Exception ex)
             {
@@ -310,66 +550,66 @@ namespace NN.Eva.Core
 
             #endregion
 
-            Console.WriteLine("Training start...");
+            Logger.Info("Training start...");
             try
             {
-                List<TrainingConfiguration> trainingConfigs = InitializeTrainingSubConfigs(trainingConfig, iterationsToPause);
+                // All settings are copied to the parts (learning rate, shuffling...); the learning rate decreases
+                // from the start of the whole training:
+                List<TrainingConfiguration> trainingConfigs = TrainingSchedule.CreateParts(trainingConfig, iterationsToPause);
 
-                // Initialize teachers:
+                // BProp trains a copy: Handle from another thread keeps using the keeper's network, which training does not change
+                // (before, it read partially changed weights and changed the answers the training used):
                 SingleNetworkTeacher netSubTeacher = new SingleNetworkTeacher
                 {
-                    Network = _net,
+                    Network = _keeper.Network?.Clone(),
                     NetworkStructure = _networkStructure,
                     TrainingConfiguration = trainingConfig,
-                    InputDatasets = inputDataSets.ToArray(),
-                    OutputDatasets = outputDataSets.ToArray(),
-                    SafeTrainingMode = !unsafeTrainingMode
+                    InputDatasets = inputDataSets_training.ToArray(),
+                    OutputDatasets = outputDataSets_training.ToArray(),
+                    MemoryLocation = MemoryLocation
                 };
 
-                // Iteration multithreading train:
-                for (int j = 0; j < trainingConfigs.Count; j++)
+                bool isTrained = netSubTeacher.TrainParts(trainingConfigs, "Training", part =>
                 {
-                    netSubTeacher.TrainingConfiguration = trainingConfigs[j];
-
-                    Thread thread = new Thread(netSubTeacher.Train);
-                    thread.Start();
-                    Wait(thread);
-
-                    if (!netSubTeacher.LastTrainingSuccess)
-                    {
-                        return;
-                    }
-
-                    if (j != trainingConfigs.Count - 1)
-                    {
-                        Console.WriteLine("Iterations already finished: " + iterationsToPause * (j + 1));
-                    }
-                    else
-                    {
-                        Console.WriteLine("Iterations already finished: " + trainingConfig.EndIteration);
-                    }
+                    // Taking the trained network, so the test below and Handle() use it. The next part goes on training
+                    // netSubTeacher.Network, so the keeper gets a separate network that nobody changes:
+                    _keeper.Network = GetTrainedNetwork(netSubTeacher);
 
                     // Test after this iteration's part
                     CommonTest(true);
-                }
+                });
 
-                // Проведение завершающих операций после обучения модели:
-                switch (trainingConfig.TrainingAlgorithmType)
+                stopWatch.Stop();
+
+                if (!isTrained)
                 {
-                    // В случае обучения по генетическому алгоритму - загрузка памяти из файла:
-                    case TrainingAlgorithmType.GeneticAlg:
-                    case TrainingAlgorithmType.RProp:
-                        // Загрузка только что сохраненной памяти:
-                        _net = new NeuralNetwork(_networkStructure.NeuronsByLayers, "memory.txt", _networkStructure.Alpha);
-                        break;
-                    // В общем случае - получение данных обученной сети от "подучителя":
-                    case TrainingAlgorithmType.BProp:
-                    default:
-                        _net = netSubTeacher.Network;
-                        break;
+                    return;
                 }
 
-                Console.WriteLine("Training success!");
+                Logger.Info("Training success!");
+
+                // Print spend time in [HH:MM:SS]:
+                string elapsedTime = Logger.FormatElapsedTime(stopWatch.Elapsed);
+                Logger.Info("Time spend: " + elapsedTime);
+
+                if(printLearnStatistic)
+                {
+                    if (inputDataSets_validation.Count > 0)
+                    {
+                        PrintLearningStatistic(trainingConfig, inputDataSets_validation, outputDataSets_validation, true, elapsedTime);
+                    }
+                    else
+                    {
+                        Logger.Info("Validation set is empty (ValidationSetSize = 0): statistic is calculated on the training set.");
+                        PrintLearningStatistic(trainingConfig, inputDataSets_training, outputDataSets_training, true, elapsedTime);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Canceled by the user, not an error: the network and its memory stay after the last finished part
+                Logger.Info("Training canceled.");
+                throw;
             }
             catch (Exception ex)
             {
@@ -377,61 +617,13 @@ namespace NN.Eva.Core
             }
         }
 
-        private void Wait(Thread thread)
+        /// <summary>
+        /// Getting the network trained by the sub-teacher: a copy of its Network, which every algorithm leaves trained.
+        /// Before, the network trained by RProp, ParallelRProp or the genetic algorithm was reloaded from memory.txt
+        /// </summary>
+        private static NeuralNetwork GetTrainedNetwork(SingleNetworkTeacher netSubTeacher)
         {
-            while (true)
-            {
-                if(!thread.IsAlive)
-                {
-                    break;
-                }
-            }
-        }
-
-        private List<TrainingConfiguration> InitializeTrainingSubConfigs(TrainingConfiguration trainingConfig, int iterationsToPause)
-        {
-            List<TrainingConfiguration> trainingConfigs = new List<TrainingConfiguration>();
-
-            int currentIterPosition = trainingConfig.StartIteration;
-            while (true)
-            {
-                if (trainingConfig.EndIteration - currentIterPosition - 1 >= iterationsToPause)
-                {
-                    var trainingConfigItem = new TrainingConfiguration
-                    {
-                        TrainingAlgorithmType = trainingConfig.TrainingAlgorithmType,
-                        StartIteration = currentIterPosition,
-                        EndIteration = currentIterPosition + iterationsToPause,
-                        MemoryFolder = trainingConfig.MemoryFolder,
-                        InputDatasetFilename = trainingConfig.InputDatasetFilename,
-                        OutputDatasetFilename = trainingConfig.OutputDatasetFilename
-                    };
-
-                    trainingConfigs.Add(trainingConfigItem);
-
-                    currentIterPosition += iterationsToPause;
-                }
-                else
-                {
-                    var trainingConfigItem = new TrainingConfiguration
-                    {
-                        TrainingAlgorithmType = trainingConfig.TrainingAlgorithmType,
-                        StartIteration = currentIterPosition,
-                        EndIteration = trainingConfig.EndIteration,
-                        MemoryFolder = trainingConfig.MemoryFolder,
-                        InputDatasetFilename = trainingConfig.InputDatasetFilename,
-                        OutputDatasetFilename = trainingConfig.OutputDatasetFilename
-                    };
-
-                    trainingConfigs.Add(trainingConfigItem);
-
-                    break;
-                }
-            }
-
-            Console.WriteLine("Train sub-configuration objects created!");
-
-            return trainingConfigs;
+            return netSubTeacher.Network.Clone();
         }
 
         #endregion
@@ -445,88 +637,33 @@ namespace NN.Eva.Core
         /// <param name="backupsDirectoryName"></param>
         /// <param name="dbConfig"></param>
         /// <param name="networkStructureInfo"></param>
+        /// <exception cref="MySql.Data.MySqlClient.MySqlException">Saving to the database failed: nothing is saved there, the local backup is kept</exception>
+        /// <remarks>The user id of the database rows is the first folder of memoryFolder named as a Guid ("Users/{userId}/Memory"),
+        /// or Guid.Empty. ServiceEvaNN.BackupMemory with userId passes it explicitly</remarks>
         public void BackupMemory(string memoryFolder = "Memory", string backupsDirectoryName = ".memory_backups",
             DatabaseConfig dbConfig = null, string networkStructureInfo = "no information")
         {
-            // Check for existing main backups-directory:
-            if (!Directory.Exists(memoryFolder + "//" + backupsDirectoryName))
-            {
-                Directory.CreateDirectory(memoryFolder + "//" + backupsDirectoryName);
-            }
-
-            // Creating path of backuped memory:
-            string backupedMemoryFoldersPath = $"{memoryFolder}//{backupsDirectoryName}//{DateTime.Now.Day}_{DateTime.Now.Month}_{DateTime.Now.Year}_{DateTime.Now.Ticks}_{Iteration}";
-
-            // Check for already-existing sub-directory (trainCount-named):
-            if (!Directory.Exists(backupedMemoryFoldersPath))
-            {
-                Directory.CreateDirectory(backupedMemoryFoldersPath);
-            }
-
-            // Saving memory:
-            _net.SaveMemory(backupedMemoryFoldersPath + "//memory.txt", _networkStructure);
-
-            // Parsing userID:
-            string[] memoryFolderPathArray = memoryFolder.Split('/');
-            Guid userId;
-
-            for (int i = 0; i < memoryFolderPathArray.Length; i++)
-            {
-                try
-                {
-                    userId = Guid.Parse(memoryFolder.Split('/')[i]);
-                    break;
-                }
-                catch { }
-            }
-
-            // Saving memory to database:
-            if (dbConfig != null)
-            {
-                Console.WriteLine("Backuping memory to database...");
-
-                SavingMemoryToDB(dbConfig, networkStructureInfo, userId);
-            }
-
-            Console.WriteLine("Memory backuped!");
-        }
-
-        private void SavingMemoryToDB(DatabaseConfig dbConfig, string networkStructure, Guid userId)
-        {
-            try
-            {
-                DBInserter dbInserter = new DBInserter(dbConfig);
-
-                // Saving networks info:
-                _net.SaveMemoryToDB(Iteration, networkStructure, userId, dbInserter);
-                Console.WriteLine("Networks memory backuped to database successfully!");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBInsertError, "Save memory to database error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now} Save memory to database error!\n {ex}");
-            }
+            BackupMemory(memoryFolder, backupsDirectoryName, dbConfig, MemoryLocation.ParseUserId(memoryFolder), networkStructureInfo);
         }
 
         /// <summary>
-        /// Deleting network's memory from database
+        /// Saving network's memory to local folder OR/AND to database
+        /// </summary>
+        /// <param name="userId">User id of the database rows (before, it was always parsed from memoryFolder)</param>
+        /// <exception cref="MySql.Data.MySqlClient.MySqlException">Saving to the database failed: nothing is saved there, the local backup is kept</exception>
+        internal void BackupMemory(string memoryFolder, string backupsDirectoryName, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
+        {
+            _keeper.BackupMemory(memoryFolder, backupsDirectoryName, dbConfig, userId, networkStructureInfo, Iteration);
+        }
+
+        /// <summary>
+        /// Deleting the last database backup of the network
         /// </summary>
         /// <param name="dbConfig"></param>
+        /// <exception cref="InvalidOperationException">No database backup was made</exception>
         public void DBMemoryAbort(DatabaseConfig dbConfig)
         {
-            try
-            {
-                DBDeleter dbDeleter = new DBDeleter(dbConfig);
-
-                // Aborting saving network's info:
-                _net.DBMemoryAbort(dbDeleter);
-                    Console.WriteLine("Another network's memory backup aborted successfully!");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBDeleteError, "DB Memory backup aborting error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now } DB Memory backup aborting error!\n {ex}");
-            }
+            _keeper.DBMemoryAbort(dbConfig);
         }
 
         /// <summary>
@@ -535,86 +672,47 @@ namespace NN.Eva.Core
         /// <param name="dbConfig"></param>
         /// <param name="networkID"></param>
         /// <param name="destinationMemoryFilePath"></param>
+        /// <remarks>If the destination is the network's own memory file, the network is reloaded from it:
+        /// Handle and the next training use the loaded memory. Before, only RProp and the genetic algorithm
+        /// used it (they read the file), BProp and Handle kept the previous network and BProp overwrote the file</remarks>
         public void DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
-            try
-            {
-                DBSelector dbSelector = new DBSelector(dbConfig);
-
-                // Creating the general string list of memory:
-                List<string> memoryInTextList = new List<string>();
-
-                // Getting all layers ids' ordered by own number in network:
-                List<Guid> layersIDList = dbSelector.GetLayerIDList(networkID);
-
-                // As parallel fill the metadata of network:
-                NetworkStructure networkStructure = new NetworkStructure();
-                networkStructure.NeuronsByLayers = new int[layersIDList.Count];
-
-                for(int i = 0; i < layersIDList.Count; i++)
-                {
-                    List<Guid> neuronsIDList = dbSelector.GetNeuronsIDList(layersIDList[i]);
-
-                    // Fillin the metadata of count of neurons on current layer:
-                    networkStructure.NeuronsByLayers[i] = neuronsIDList.Count;
-
-                    for(int k = 0; k < neuronsIDList.Count; k++)
-                    {
-                        List<double> weightList = dbSelector.GetWeightsList(neuronsIDList[k]);
-
-                        // Adding memory neuron data to text list:
-                        string neuronDataText = $"layer_{i} neuron_{k} ";
-
-                        for(int j = 0; j < weightList.Count; j++)
-                        {
-                            neuronDataText += weightList[j];
-                        }
-
-                        memoryInTextList.Add(neuronDataText);
-
-                        // Fillin metadata of inputVectorLength of network:
-                        if (i == 0 && k == 0)
-                        {
-                            networkStructure.InputVectorLength = weightList.Count;
-                        }
-                    }
-                }
-
-                // Saving memory from textList:
-                FileManager.SaveMemoryFromModel(networkStructure, memoryInTextList, destinationMemoryFilePath);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBMemoryLoadError, "DB Memory loading error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now } DB Memory loading error!\n {ex}");
-            }
+            _keeper.DBMemoryLoad(dbConfig, networkID, destinationMemoryFilePath);
         }
 
         #endregion
 
         #region Handling
 
+        /// <summary>
+        /// Answer of the network; null - an error, it is logged (before, an exception gave null without a log)
+        /// </summary>
         public double[] Handle(double[] data)
         {
-            try
-            {
-                string handlingErrorText = "";
-                double[] netResult =  _net.Handle(data, ref handlingErrorText);
+            // One network for the call (a training in another thread can replace it):
+            NeuralNetwork network = _keeper.Network;
 
-                if (netResult == null)
-                {
-                    Logger.LogError(ErrorType.NonEqualsInputLengths, handlingErrorText);
-                    return null;
-                }
-                else
-                {
-                    return netResult;
-                }
-            }
-            catch
+            if (network == null)
             {
+                Logger.LogError(ErrorType.MemoryInitializeError, "Handling failed: the network's memory is not loaded!");
                 return null;
             }
+
+            if (data == null)
+            {
+                Logger.LogError(ErrorType.NonEqualsInputLengths, "Handling failed: the input vector is null!");
+                return null;
+            }
+
+            string handlingErrorText = "";
+            double[] netResult = network.Handle(data, ref handlingErrorText);
+
+            if (netResult == null)
+            {
+                Logger.LogError(ErrorType.NonEqualsInputLengths, handlingErrorText);
+            }
+
+            return netResult;
         }
 
         #endregion

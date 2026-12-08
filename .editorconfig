@@ -1,0 +1,101 @@
+# Code style of NN.Eva. Line endings are normalized by git (.gitattributes: * text=auto)
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{csproj,props,targets,xml,yml,yaml,json}]
+indent_size = 2
+
+[*.cs]
+# The source files are UTF-8 with BOM (as Visual Studio creates them)
+charset = utf-8-bom
+
+# Braces on new lines, as in the existing code
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+
+# using: System first, outside the namespace
+dotnet_sort_system_directives_first = true
+csharp_using_directive_placement = outside_namespace:suggestion
+
+# Block-scoped namespaces, as in the existing code
+csharp_style_namespace_declarations = block_scoped:suggestion
+
+# Braces even around single statements
+csharp_prefer_braces = true:suggestion
+
+# var where the type is evident
+csharp_style_var_when_type_is_apparent = true:suggestion
+
+# Naming: private fields _camelCase, constants and static readonly fields PascalCase, interfaces IPascalCase
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private, private_protected
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
+
+dotnet_naming_style.camel_case_underscore.capitalization = camel_case
+dotnet_naming_style.camel_case_underscore.required_prefix = _
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+dotnet_naming_style.interface_prefix.capitalization = pascal_case
+dotnet_naming_style.interface_prefix.required_prefix = I
+
+dotnet_naming_rule.constants_pascal_case.symbols = constants
+dotnet_naming_rule.constants_pascal_case.style = pascal_case
+dotnet_naming_rule.constants_pascal_case.severity = suggestion
+
+dotnet_naming_rule.static_readonly_pascal_case.symbols = static_readonly_fields
+dotnet_naming_rule.static_readonly_pascal_case.style = pascal_case
+dotnet_naming_rule.static_readonly_pascal_case.severity = suggestion
+
+dotnet_naming_rule.private_fields_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_underscore.style = camel_case_underscore
+dotnet_naming_rule.private_fields_underscore.severity = suggestion
+
+dotnet_naming_rule.interfaces_prefix.symbols = interfaces
+dotnet_naming_rule.interfaces_prefix.style = interface_prefix
+dotnet_naming_rule.interfaces_prefix.severity = suggestion
+
+# .NET analyzers (Directory.Build.props: AnalysisLevel 10.0-recommended, warnings are errors).
+# Disabled for 1.x - with the reasons; the rest of the set is on
+
+# Public instance and static fields (NeuronRProp, LayerRProp, NeuralNetworkRProp, TrainObject, FileManager): they are the
+# public API of 1.x, a field turned into a property breaks the compiled code of the users. Properties - in 2.0
+dotnet_diagnostic.CA1051.severity = none
+dotnet_diagnostic.CA2211.severity = none
+
+# "Member can be static": only private and internal members, a public method made static breaks the users
+dotnet_code_quality.CA1822.api_surface = private, internal
+
+# The same code is built for netstandard2.0, which has no such APIs: ArgumentNullException.ThrowIfNull,
+# span overloads of string, Dictionary.TryAdd, Enum.IsDefined<T>, string.Contains(char)
+dotnet_diagnostic.CA1510.severity = none
+dotnet_diagnostic.CA1846.severity = none
+dotnet_diagnostic.CA1864.severity = none
+dotnet_diagnostic.CA2263.severity = none
+dotnet_diagnostic.CA2249.severity = none
+
+# LoggerMessage delegates: the library logs errors, warnings and the results of training - not in loops, and the text
+# of a message is made by the library anyway (Logger.Target receives the ready text)
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+
+[NN.Eva.NUnitTest/**.cs]
+# The names of the tests are Method_Condition_Result
+dotnet_diagnostic.CA1707.severity = none
+# Arrays in [TestCase] and in the asserts are read better in place than in static fields
+dotnet_diagnostic.CA1861.severity = none

@@ -2,6 +2,8 @@
 
 namespace NN.Eva.Core.ResilientPropagation.ActivationFunctions
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class ActivationSigmoid : IActivationFunction
     {
         public double Alpha { get; set; } = 2;

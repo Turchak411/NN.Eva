@@ -1,21 +1,27 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 
 namespace NN.Eva.Extensions
 {
+    /// <summary>
+    /// Helpers of the genetic algorithm of previous versions. The library no longer uses them
+    /// </summary>
+    [Obsolete("Helpers of the genetic algorithm that got into IntelliSense of every List<double>; the library no longer uses them. Use new List<T>(list) or LINQ. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public static class CollectionExtension
     {
         /// <summary>
-        /// Cloning generation in genetic algorithm
+        /// Cloning generation in genetic algorithm: a new list of copies of the chromosomes.
+        /// Before, the copy was shallow (the chromosomes were shared), though the method was called "Clone"
         /// </summary>
         /// <param name="generation"></param>
         /// <returns></returns>
         public static List<List<double>> CloneGeneration(this List<List<double>> generation)
         {
-            List<List<double>> newGeneration = new List<List<double>>();
+            List<List<double>> newGeneration = new List<List<double>>(generation.Count);
 
             for (int i = 0; i < generation.Count; i++)
             {
-                newGeneration.Add(generation[i]);
+                newGeneration.Add(new List<double>(generation[i]));
             }
 
             return newGeneration;
@@ -28,14 +34,7 @@ namespace NN.Eva.Extensions
         /// <returns></returns>
         public static List<double> CloneChromosome(this List<double> chromosome)
         {
-            List<double> newChromosome = new List<double>();
-
-            for (int i = 0; i < chromosome.Count; i++)
-            {
-                newChromosome.Add(chromosome[i]);
-            }
-
-            return newChromosome;
+            return new List<double>(chromosome);
         }
 
         /// <summary>

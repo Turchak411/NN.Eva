@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The same platforms as NN.Eva (before, netstandard2.1: not usable from .NET Framework) -->
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <!-- The version, authors, license and other properties of the package are in Directory.Build.props.
+         Before, the RL project had no package: the RL API was available from the sources only -->
+    <Description>Reinforcement learning agent on the feed-forward network of NN.Eva: learning from the failure signal (see docs/RL.md).</Description>
+    <PackageTags>AI ArtificialIntelligence ML MachineLearning NN NeuralNetwork ReinforcementLearning RL Agent</PackageTags>
+    <!-- The first package of NN.Eva.RL: there is no published version to compare the API with -->
+    <EnablePackageValidation>false</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NN.Eva.NUnitTest" />
+  </ItemGroup>
+
+  <!--
+    NN.Eva.RL uses the internal API of NN.Eva (InternalsVisibleTo), which may change in any version of NN.Eva.
+    So the package depends on exactly the same version of NN.Eva ([1.1.0]), not on "1.1.0 or newer"
+  -->
+  <Target Name="PinNNEvaPackageVersion" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_NNEvaExactVersions Include="@(_ProjectReferencesWithVersions)">
+        <ProjectVersion>[%(_ProjectReferencesWithVersions.ProjectVersion)]</ProjectVersion>
+      </_NNEvaExactVersions>
+      <_ProjectReferencesWithVersions Remove="@(_ProjectReferencesWithVersions)" />
+      <_ProjectReferencesWithVersions Include="@(_NNEvaExactVersions)" />
+    </ItemGroup>
+  </Target>
+
+</Project>
