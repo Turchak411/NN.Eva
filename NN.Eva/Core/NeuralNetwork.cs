@@ -207,16 +207,37 @@ namespace NN.Eva.Core
 
         #region Database operations
 
+        /// <summary>
+        /// Saving the network to the database in one transaction: all rows are saved, or nothing
+        /// (before, every row was a separate query with its own connection, and a failure left a part of the network)
+        /// </summary>
+        /// <exception cref="MySql.Data.MySqlClient.MySqlException">The database is not available or an insert failed: nothing is saved
+        /// (before, the errors were only logged, row by row)</exception>
         public void SaveMemoryToDB(int iterations, string networkStructure, Guid userId, DBInserter dbInserter)
         {
-            // Saving network info:
-            dbInserter.InsertNetwork(Id, userId, iterations, networkStructure);
+            dbInserter.InsertNetworkMemory(ToDBRecord(iterations, networkStructure, userId));
+        }
 
-            // Saving layers info:
+        /// <summary>
+        /// Network's rows for the database
+        /// </summary>
+        internal NetworkDBRecord ToDBRecord(int iterations, string networkStructure, Guid userId)
+        {
+            var record = new NetworkDBRecord
+            {
+                Id = Id,
+                UserId = userId,
+                SavingDate = DBInserter.GetSavingDate(),
+                NetworkStructure = networkStructure,
+                Iterations = iterations
+            };
+
             for (int i = 0; i < _layerList.Length; i++)
             {
-                _layerList[i].SaveMemoryToDB(Id, userId, i, dbInserter);
+                record.Layers.Add(_layerList[i].ToDBRecord());
             }
+
+            return record;
         }
 
         public void DBMemoryAbort(DBDeleter dbDeleter)

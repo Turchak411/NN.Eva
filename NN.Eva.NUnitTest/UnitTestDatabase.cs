@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NN.Eva.Core;
+using NN.Eva.Core.Database;
+using NN.Eva.Models;
+using NN.Eva.Services;
+using NN.Eva.Services.WeightsGenerator;
+using NUnit.Framework;
+
+namespace NN.Eva.NUnitTest
+{
+    /// <summary>
+    /// Saving a network to the database (8.3): the rows of the whole network are inserted by multi-row INSERT statements
+    /// in one transaction. The statements are checked without a database server
+    /// </summary>
+    public class UnitTestDatabase
+    {
+        private static readonly NetworkStructure Structure = new NetworkStructure { InputVectorLength = 5, NeuronsByLayers = new[] { 7, 3, 2 } };
+
+        private static readonly Guid UserId = Guid.NewGuid();
+
+        private string _folder;
+
+        [SetUp]
+        public void Setup()
+        {
+            _folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "DatabaseTest");
+
+            if (Directory.Exists(_folder))
+            {
+                Directory.Delete(_folder, true);
+            }
+
+            Directory.CreateDirectory(_folder);
+        }
+
+        private NeuralNetwork CreateNetwork(NetworkStructure structure)
+        {
+            string path = Path.Combine(_folder, "memory.txt");
+            new Generator().GenerateMemory(structure.InputVectorLength, structure.NeuronsByLayers, path);
+
+            return new NeuralNetwork(FileManager.ReadMemoryFile(path), structure);
+        }
+
+        private static int WeightsCount(NetworkStructure structure)
+        {
+            int count = 0;
+
+            for (int i = 0; i < structure.NeuronsByLayers.Length; i++)
+            {
+                count += structure.NeuronsByLayers[i] * (i == 0 ? structure.InputVectorLength : structure.NeuronsByLayers[i - 1]);
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// Rows of the table in the order of the statements: the values of every row
+        /// </summary>
+        private static List<object[]> GetRows(List<DBInsertBatch> batches, string tableName, int columnsCount)
+        {
+            return batches.Where(batch => batch.TableName == tableName)
+                          .SelectMany(batch => Enumerable.Range(0, batch.RowsCount)
+                                                         .Select(row => batch.Values.Skip(row * columnsCount).Take(columnsCount).ToArray()))
+                          .ToList();
+        }
+
+        [Test]
+        public void BuildInsertBatches_ParentsFirst_InBatchesOfRows()
+        {
+            NetworkDBRecord record = CreateNetwork(Structure).ToDBRecord(42, "5 7 3 2", UserId);
+
+            List<DBInsertBatch> batches = DBInserter.BuildInsertBatches(record, 10);
+
+            // 1 network, 3 layers, 12 neurons, 62 weights; before, every row was a query with its own connection (78 queries):
+            CollectionAssert.AreEqual(new[] { "networks", "layers", "neurons", "neurons" }.Concat(Enumerable.Repeat("weights", 7)),
+                                      batches.Select(batch => batch.TableName));
+            CollectionAssert.AreEqual(new[] { 1, 3, 10, 2, 10, 10, 10, 10, 10, 10, 2 }, batches.Select(batch => batch.RowsCount));
+            Assert.AreEqual(WeightsCount(Structure), batches.Where(batch => batch.TableName == "weights").Sum(batch => batch.RowsCount));
+        }
+
+        [Test]
+        public void BuildInsertBatches_QueryHasParameterOfEveryValue()
+        {
+            NetworkDBRecord record = CreateNetwork(Structure).ToDBRecord(42, "5 7 3 2", UserId);
+
+            List<DBInsertBatch> batches = DBInserter.BuildInsertBatches(record, 2);
+
+            Assert.AreEqual("INSERT INTO layers VALUES (@p0, @p1, @p2, @p3), (@p4, @p5, @p6, @p7)", batches[1].Query);
+            Assert.AreEqual("INSERT INTO layers VALUES (@p0, @p1, @p2, @p3)", batches[2].Query);
+
+            foreach (DBInsertBatch batch in batches)
+            {
+                // Values never become part of the SQL text:
+                StringAssert.DoesNotContain(UserId.ToString(), batch.Query);
+
+                int columnsCount = batch.Values.Count / batch.RowsCount;
+                Assert.AreEqual(batch.RowsCount * columnsCount, batch.Values.Count);
+
+                for (int i = 0; i < batch.Values.Count; i++)
+                {
+                    StringAssert.Contains("@p" + i + (i % columnsCount == columnsCount - 1 ? ")" : ","), batch.Query);
+                }
+
+                StringAssert.DoesNotContain("@p" + batch.Values.Count, batch.Query);
+            }
+        }
+
+        [Test]
+        public void BuildInsertBatches_RowsReproduceTheNetwork()
+        {
+            NeuralNetwork network = CreateNetwork(Structure);
+            NetworkDBRecord record = network.ToDBRecord(42, "5 7 3 2", UserId);
+
+            List<DBInsertBatch> batches = DBInserter.BuildInsertBatches(record, 4);
+
+            // Columns: networks (id, userId, savingDate, networkStructure, iterations):
+            object[] networkRow = GetRows(batches, "networks", 5).Single();
+            Assert.AreEqual(network.Id.ToString(), networkRow[0]);
+            Assert.AreEqual(UserId.ToString(), networkRow[1]);
+            Assert.AreEqual("5 7 3 2", networkRow[3]);
+            Assert.AreEqual(42, networkRow[4]);
+
+            // layers (id, userId, networkId, number):
+            List<object[]> layerRows = GetRows(batches, "layers", 4);
+            CollectionAssert.AreEqual(record.Layers.Select(layer => layer.Id.ToString()), layerRows.Select(row => row[0]));
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, layerRows.Select(row => row[3]));
+            Assert.IsTrue(layerRows.All(row => (string)row[2] == network.Id.ToString()));
+
+            // neurons (id, userId, layerId, number, offsetValue, offsetWeight) and weights (id, userId, neuronId, number, value):
+            List<object[]> neuronRows = GetRows(batches, "neurons", 6);
+            List<object[]> weightRows = GetRows(batches, "weights", 5);
+            Assert.AreEqual(Structure.NeuronsByLayers.Sum(), neuronRows.Count);
+
+            var neuronsById = neuronRows.ToDictionary(row => (string)row[0]);
+
+            for (int i = 0; i < record.Layers.Count; i++)
+            {
+                for (int k = 0; k < record.Layers[i].Neurons.Count; k++)
+                {
+                    NeuronDBRecord neuron = record.Layers[i].Neurons[k];
+                    object[] neuronRow = neuronsById[neuron.Id.ToString()];
+
+                    Assert.AreEqual(record.Layers[i].Id.ToString(), neuronRow[2]);
+                    Assert.AreEqual(k, neuronRow[3]);
+                    Assert.AreEqual(1.0, neuronRow[4]);
+                    Assert.AreEqual(neuron.OffsetWeight, neuronRow[5]);
+
+                    // The weights of the neuron, ordered by number, are the weights of the network:
+                    double[] weights = weightRows.Where(row => (string)row[2] == neuron.Id.ToString())
+                                                 .OrderBy(row => (int)row[3])
+                                                 .Select(row => (double)row[4])
+                                                 .ToArray();
+
+                    CollectionAssert.AreEqual(neuron.Weights, weights);
+                }
+            }
+
+            Assert.AreEqual(weightRows.Count, weightRows.Select(row => row[0]).Distinct().Count(), "Every weight row has its own id");
+        }
+
+        [Test]
+        public void BuildInsertBatches_LargeNetwork_FewStatements()
+        {
+            // 100 000 weights: before, 100 000+ queries, each with its own connection
+            var structure = new NetworkStructure { InputVectorLength = 100, NeuronsByLayers = new[] { 1000 } };
+            NetworkDBRecord record = CreateNetwork(structure).ToDBRecord(1, "100 1000", UserId);
+
+            List<DBInsertBatch> batches = DBInserter.BuildInsertBatches(record, DBInserter.RowsPerInsert);
+
+            Assert.AreEqual(1 + 1 + 1 + 100, batches.Count);
+            Assert.LessOrEqual(batches.Max(batch => batch.Values.Count), 6 * DBInserter.RowsPerInsert);
+        }
+
+        [Test]
+        public void BuildInsertBatches_WrongRowsPerInsert_Throws()
+        {
+            NetworkDBRecord record = CreateNetwork(Structure).ToDBRecord(1, "", UserId);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => DBInserter.BuildInsertBatches(record, 0));
+        }
+    }
+}

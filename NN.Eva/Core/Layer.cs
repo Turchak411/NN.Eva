@@ -252,6 +252,22 @@ namespace NN.Eva.Core
 
         #region Database operations
 
+        /// <summary>
+        /// Layer's rows for the database (see NeuralNetwork.SaveMemoryToDB)
+        /// </summary>
+        internal LayerDBRecord ToDBRecord()
+        {
+            var record = new LayerDBRecord { Id = Id };
+
+            for (int i = 0; i < _neuronList.Length; i++)
+            {
+                record.Neurons.Add(_neuronList[i].ToDBRecord());
+            }
+
+            return record;
+        }
+
+        [Obsolete("Inserts every row by a separate query with its own connection, without a transaction. Use NeuralNetwork.SaveMemoryToDB: it saves the whole network in one transaction. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void SaveMemoryToDB(Guid networkId, Guid userId, int number, DBInserter dbInserter)
         {
             // Saving layer info:

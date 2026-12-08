@@ -652,6 +652,7 @@ namespace NN.Eva.Core
         /// <param name="backupsDirectoryName"></param>
         /// <param name="dbConfig"></param>
         /// <param name="networkStructureInfo"></param>
+        /// <exception cref="MySql.Data.MySqlClient.MySqlException">Saving to the database failed: nothing is saved there, the local backup is kept</exception>
         public void BackupMemory(string memoryFolder = "Memory", string backupsDirectoryName = ".memory_backups",
             DatabaseConfig dbConfig = null, string networkStructureInfo = "no information")
         {
@@ -695,17 +696,21 @@ namespace NN.Eva.Core
             {
                 DBInserter dbInserter = new DBInserter(dbConfig);
 
-                // Remembering the id first, so even a partially saved backup can be aborted:
+                // One transaction: the whole network is saved, or nothing (before, a failure left a part of it):
+                _net.SaveMemoryToDB(Iteration, networkStructure, userId, dbInserter);
+
+                // Remembered only when saved, so DBMemoryAbort deletes the last saved backup:
                 _lastDBBackupNetworkId = _net.Id;
 
-                // Saving networks info:
-                _net.SaveMemoryToDB(Iteration, networkStructure, userId, dbInserter);
                 Console.WriteLine("Networks memory backuped to database successfully!");
             }
             catch (Exception ex)
             {
                 Logger.LogError(ErrorType.DBInsertError, "Save memory to database error!\n" + ex);
                 Console.WriteLine($" {DateTime.Now} Save memory to database error!\n {ex}");
+
+                // Before, the error was only logged, and BackupMemory of ServiceEvaNN returned true:
+                throw;
             }
         }
 

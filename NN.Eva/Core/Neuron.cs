@@ -197,6 +197,21 @@ namespace NN.Eva.Core
 
         #region Database operations
 
+        /// <summary>
+        /// Neuron's rows for the database (see NeuralNetwork.SaveMemoryToDB)
+        /// </summary>
+        internal NeuronDBRecord ToDBRecord()
+        {
+            return new NeuronDBRecord
+            {
+                Id = Id,
+                OffsetValue = BiasOffsetValue,
+                OffsetWeight = _bias,
+                Weights = _weights
+            };
+        }
+
+        [Obsolete("Inserts every weight by a separate query with its own connection, without a transaction. Use NeuralNetwork.SaveMemoryToDB: it saves the whole network in one transaction. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void SaveMemoryToDB(Guid layerId, Guid userId, int number, DBInserter dbInserter)
         {
             // Saving networks info:

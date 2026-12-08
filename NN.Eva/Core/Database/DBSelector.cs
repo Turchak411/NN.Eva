@@ -13,7 +13,7 @@ namespace NN.Eva.Core.Database
 {
     public class DBSelector
     {
-        // Column positions follow the VALUES order of the INSERT queries in DBInserter:
+        // Column positions follow the VALUES order of the INSERT queries in DBInserter (BuildInsertBatches):
         //   layers:  id, userId, networkId, number
         //   neurons: id, userId, layerId, number, offsetValue, offsetWeight
         //   weights: id, userId, neuronId, number, value
@@ -81,7 +81,7 @@ namespace NN.Eva.Core.Database
         /// <exception cref="InvalidDataException">The network is missing or its data is inconsistent</exception>
         public NetworkStructure LoadMemoryToFile(Guid networkID, string destinationMemoryFilePath)
         {
-            var layers = new List<List<NeuronRecord>>();
+            var layers = new List<List<NeuronDBRecord>>();
 
             using (MySqlConnection connection = OpenConnection(DatabaseConfiguration))
             {
@@ -94,8 +94,8 @@ namespace NN.Eva.Core.Database
 
                 foreach (Guid layerID in layerIDs)
                 {
-                    List<NeuronRecord> neurons = SelectOrdered(connection, null, NeuronsByLayerQuery, layerID,
-                        record => new NeuronRecord
+                    List<NeuronDBRecord> neurons = SelectOrdered(connection, null, NeuronsByLayerQuery, layerID,
+                        record => new NeuronDBRecord
                         {
                             Id = ParseGuid(record[IdColumn]),
                             OffsetValue = ParseDouble(record[OffsetValueColumn]),
@@ -107,7 +107,7 @@ namespace NN.Eva.Core.Database
                         throw new InvalidDataException($"Layer {layerID} of network {networkID} has no neurons in the database.");
                     }
 
-                    foreach (NeuronRecord neuron in neurons)
+                    foreach (NeuronDBRecord neuron in neurons)
                     {
                         neuron.Weights = SelectWeights(connection, neuron.Id).ToArray();
                     }
@@ -147,7 +147,7 @@ namespace NN.Eva.Core.Database
                 {
                     for (int k = 0; k < layers[i].Count; k++)
                     {
-                        NeuronRecord neuron = layers[i][k];
+                        NeuronDBRecord neuron = layers[i][k];
                         FileManager.WriteNeuron(fileWriter, i, k, neuron.Weights, neuron.OffsetValue, neuron.OffsetWeight);
                     }
                 }
@@ -220,14 +220,6 @@ namespace NN.Eva.Core.Database
         {
             // Numbers were always written with '.' as decimal separator (as text or as DOUBLE columns):
             return Convert.ToDouble(value, CultureInfo.InvariantCulture);
-        }
-
-        private class NeuronRecord
-        {
-            public Guid Id;
-            public double OffsetValue;
-            public double OffsetWeight;
-            public double[] Weights;
         }
 
         #endregion
