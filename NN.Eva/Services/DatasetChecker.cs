@@ -9,11 +9,16 @@ using System.Linq;
 
 namespace NN.Eva.Services
 {
+    /// <summary>
+    /// Checks of datasets used by ServiceEvaNN.Train. Will be internal in 2.0
+    /// </summary>
+    [Obsolete("DatasetChecker will be internal in 2.0: ServiceEvaNN.Train checks the datasets itself, " +
+              "the similarity report is made by ServiceEvaNN.CheckDatasetsVectorsSimilarity. See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class DatasetChecker
     {
         public bool CheckInputDataset(ref string errorMessage, TrainingConfiguration trainConfig, NetworkStructure networkStructure)
         {
-            return CheckInputDataset(ref errorMessage, FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename), networkStructure);
+            return CheckInputDataset(ref errorMessage, FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename, trainConfig), networkStructure);
         }
 
         /// <summary>
@@ -46,7 +51,7 @@ namespace NN.Eva.Services
 
         public bool CheckOutputDataset(ref string errorMessage, TrainingConfiguration trainConfig, NetworkStructure networkStructure)
         {
-            return CheckOutputDataset(ref errorMessage, FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename), networkStructure);
+            return CheckOutputDataset(ref errorMessage, FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename, trainConfig), networkStructure);
         }
 
         /// <summary>
@@ -80,8 +85,8 @@ namespace NN.Eva.Services
         public bool CheckTrainingSetsCounts(ref string errorMessage, TrainingConfiguration trainConfig)
         {
             return CheckTrainingSetsCounts(ref errorMessage,
-                                           FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename),
-                                           FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename));
+                                           FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename, trainConfig),
+                                           FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename, trainConfig));
         }
 
         /// <summary>
@@ -105,13 +110,17 @@ namespace NN.Eva.Services
 
         public void DoSimilarityGraphicReport(TrainingConfiguration trainConfig, string reportFilename)
         {
-            DoSimilarityGraphicReport(trainConfig.InputDatasetFilename, reportFilename);
+            // Only input vectors are compared, so the whole input file is loaded in its own order:
+            DoSimilarityGraphicReport(FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename, trainConfig), reportFilename);
         }
 
         public void DoSimilarityGraphicReport(string inputSetFilepath, string reportFilename)
         {
-            // Only input vectors are compared, so the whole input file is loaded in its own order:
-            List<double[]> inputSets = FileManager.LoadTrainingDataset(inputSetFilepath);
+            DoSimilarityGraphicReport(FileManager.LoadTrainingDataset(inputSetFilepath), reportFilename);
+        }
+
+        private void DoSimilarityGraphicReport(List<double[]> inputSets, string reportFilename)
+        {
             List<double> avgDistances = new List<double>();
 
             for (int i = 0; i < inputSets.Count; i++)

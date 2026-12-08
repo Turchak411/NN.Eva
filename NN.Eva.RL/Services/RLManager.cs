@@ -454,7 +454,7 @@ namespace NN.Eva.RL.Services
             _net.SaveMemory(Path.Combine(backupedMemoryFoldersPath, MemoryLocation.NetworkMemoryFileName), _networkStructure);
 
             // Parsing userID:
-            Guid userId = NetworksTeacher.ParseUserId(memoryFolder);
+            Guid userId = MemoryLocation.ParseUserId(memoryFolder);
 
             // Saving memory to database:
             if (dbConfig != null)

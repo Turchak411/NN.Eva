@@ -9,7 +9,10 @@ namespace NN.Eva
 {
     public class ServiceEvaNN
     {
+        // NetworksTeacher is obsolete only as a public type (it will be internal in 2.0); the facade keeps using it:
+#pragma warning disable CS0618
         private NetworksTeacher _networkTeacher = null;
+#pragma warning restore CS0618
 
         private NetworkStructure _networkStructure = null;
 
@@ -31,7 +34,9 @@ namespace NN.Eva
             {
                 try
                 {
+#pragma warning disable CS0618 // See the field
                     _networkTeacher = new NetworksTeacher(networkStructure, new MemoryLocation(memoryFolderName));
+#pragma warning restore CS0618
                 }
                 catch
                 {

@@ -9,6 +9,10 @@ using System.Diagnostics;
 
 namespace NN.Eva.Core
 {
+    /// <summary>
+    /// Training machinery of ServiceEvaNN. Will be internal in 2.0
+    /// </summary>
+    [Obsolete("NetworksTeacher will be internal in 2.0: use ServiceEvaNN (CreateNetwork, Train, Handle, CalculateStatistic, BackupMemory and others). See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class NetworksTeacher
     {
         private NeuralNetwork _net;
@@ -336,7 +340,7 @@ namespace NN.Eva.Core
 
             try
             {
-                dataset = FileManager.LoadTrainingDataset(datasetFilename);
+                dataset = FileManager.LoadTrainingDataset(datasetFilename, trainConfig);
             }
             catch (Exception ex)
             {
@@ -379,10 +383,16 @@ namespace NN.Eva.Core
 
         public void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig)
         {
-            CheckDatasetsVectorsSimilarity(trainConfig.InputDatasetFilename);
+            // The input dataset is read in the format of the training configuration:
+            CheckDatasetsVectorsSimilarity((datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(trainConfig, reportName));
         }
 
         public void CheckDatasetsVectorsSimilarity(string inputDatasetFilename)
+        {
+            CheckDatasetsVectorsSimilarity((datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(inputDatasetFilename, reportName));
+        }
+
+        private void CheckDatasetsVectorsSimilarity(Action<DatasetChecker, string> doReport)
         {
             Console.WriteLine("Starting dataset's vectors similarity...");
 
@@ -392,7 +402,7 @@ namespace NN.Eva.Core
             {
                 string reportName = "report_dataset_" + DateTime.Now.Ticks;
 
-                datasetChecker.DoSimilarityGraphicReport(inputDatasetFilename, reportName);
+                doReport(datasetChecker, reportName);
 
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine("Report created successfully!\nFilename: " + reportName + ".zip");
@@ -417,6 +427,9 @@ namespace NN.Eva.Core
         /// <param name="iterationsToPause"></param>
         /// <param name="printLearnStatistic"></param>
         /// <param name="unsafeTrainingMode"></param>
+        [Obsolete("Since 1.0.3.5 the third parameter is printLearnStatistic (before it was unsafeTrainingMode): " +
+                  "a call TrainNet(config, n, true) compiles, but means something else. Use named arguments or ServiceEvaNN.Train. " +
+                  "NetworksTeacher will be internal in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = true, bool unsafeTrainingMode = false)
         {
             if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputSets, out List<double[]> outputSets))
@@ -646,7 +659,7 @@ namespace NN.Eva.Core
             _net.SaveMemory(Path.Combine(backupedMemoryFoldersPath, MemoryLocation.NetworkMemoryFileName), _networkStructure);
 
             // Parsing userID:
-            Guid userId = ParseUserId(memoryFolder);
+            Guid userId = MemoryLocation.ParseUserId(memoryFolder);
 
             // Saving memory to database:
             if (dbConfig != null)
@@ -657,23 +670,6 @@ namespace NN.Eva.Core
             }
 
             Console.WriteLine("Memory backuped!");
-        }
-
-        /// <summary>
-        /// The first folder of the path named as a Guid ("Users/{userId}/Memory"), or Guid.Empty.
-        /// Both separators are accepted: '\' is a separator on Windows only, but users write it in paths there
-        /// </summary>
-        internal static Guid ParseUserId(string memoryFolder)
-        {
-            foreach (string folderName in memoryFolder.Split('/', '\\'))
-            {
-                if (Guid.TryParse(folderName, out Guid userId))
-                {
-                    return userId;
-                }
-            }
-
-            return Guid.Empty;
         }
 
         private void SavingMemoryToDB(DatabaseConfig dbConfig, string networkStructure, Guid userId)

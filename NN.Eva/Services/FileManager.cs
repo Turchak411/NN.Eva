@@ -534,25 +534,17 @@ namespace NN.Eva.Services
 
             var vectors = new List<TrainObject>();
 
-            // UTF-8 (or the encoding of the BOM) on every platform: Encoding.Default is ANSI on .NET Framework, but UTF-8 on .NET Core:
-            using (StreamReader fileReader = new StreamReader(filePath))
+            // Every row: a name and the input vector, separated by spaces or tabs
+            foreach (DatasetRow row in ReadDatasetRows(filePath, DatasetFormat.Default))
             {
-                while (!fileReader.EndOfStream)
+                var inputVector = new double[row.Values.Length - 1];
+
+                for (int i = 0; i < inputVector.Length; i++)
                 {
-                    string[] readedData = fileReader.ReadLine().Split(' ');
-
-                    // Check for space in the last position:
-                    int additionalSpaceIndex = readedData[readedData.Length - 1] == "" ? 1 : 0;
-
-                    var inputVector = new double[readedData.Length - 1 - additionalSpaceIndex];
-
-                    for (int i = 0; i < readedData.Length - 1 - additionalSpaceIndex; i++)
-                    {
-                        inputVector[i] = FileNumberFormat.Parse(readedData[i + 1]);
-                    }
-
-                    vectors.Add(new TrainObject(readedData[0], inputVector));
+                    inputVector[i] = ParseDatasetValue(filePath, row, i + 1);
                 }
+
+                vectors.Add(new TrainObject(row.Values[0], inputVector));
             }
 
             return vectors;
@@ -568,8 +560,8 @@ namespace NN.Eva.Services
         public static Tuple<List<double[]>, List<double[]>, List<double[]>, List<double[]>> LoadTrainingDatasetData(string pathInputSets, string pathOutputSets, int validationSetSizePercent)
         {
             // Load all input sets:
-            var inputSetFull = LoadTrainingSets(pathInputSets);
-            var outputSetFull = LoadTrainingSets(pathOutputSets);
+            var inputSetFull = LoadTrainingSets(pathInputSets, DatasetFormat.Default);
+            var outputSetFull = LoadTrainingSets(pathOutputSets, DatasetFormat.Default);
 
             // Getting training sets and validation sets from training sets:
             return SplitTrainingSets(inputSetFull, outputSetFull, validationSetSizePercent, null);
@@ -583,8 +575,10 @@ namespace NN.Eva.Services
         {
             try
             {
-                inputSets = LoadTrainingSets(trainingConfig.InputDatasetFilename);
-                outputSets = LoadTrainingSets(trainingConfig.OutputDatasetFilename);
+                DatasetFormat format = DatasetFormat.From(trainingConfig);
+
+                inputSets = LoadTrainingSets(trainingConfig.InputDatasetFilename, format);
+                outputSets = LoadTrainingSets(trainingConfig.OutputDatasetFilename, format);
                 return true;
             }
             catch (Exception ex)
@@ -597,36 +591,115 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
-        /// Loading all rows of a dataset file
+        /// Loading all rows of a dataset file (columns separated by spaces or tabs, no header)
         /// </summary>
         /// <param name="path"></param>
         /// <returns></returns>
+        /// <exception cref="FormatException">A value is not a number (the message has the line and the column)</exception>
         public static List<double[]> LoadTrainingDataset(string path)
         {
-            return LoadTrainingSets(path);
+            return LoadTrainingSets(path, DatasetFormat.Default);
         }
 
-        private static List<double[]> LoadTrainingSets(string path)
+        /// <summary>
+        /// Loading all rows of a dataset file in the format of the training configuration
+        /// </summary>
+        internal static List<double[]> LoadTrainingDataset(string path, TrainingConfiguration trainingConfig)
+        {
+            return LoadTrainingSets(path, DatasetFormat.From(trainingConfig));
+        }
+
+        private static List<double[]> LoadTrainingSets(string path, DatasetFormat format)
         {
             var sets = new List<double[]>();
 
-            using (var fileReader = new StreamReader(path))
+            foreach (DatasetRow row in ReadDatasetRows(path, format))
             {
-                while (!fileReader.EndOfStream)
+                double[] set = new double[row.Values.Length];
+
+                for (int i = 0; i < set.Length; i++)
                 {
-                    string[] readedLine = fileReader.ReadLine().Trim().Split(' ');
-                    double[] set = new double[readedLine.Length];
-
-                    for (int i = 0; i < readedLine.Length; i++)
-                    {
-                        set[i] = FileNumberFormat.Parse(readedLine[i]);
-                    }
-
-                    sets.Add(set);
+                    set[i] = ParseDatasetValue(path, row, i);
                 }
+
+                sets.Add(set);
             }
 
             return sets;
+        }
+
+        private static readonly char[] WhitespaceSeparators = { ' ', '\t' };
+
+        private struct DatasetRow
+        {
+            public int LineNumber;
+
+            public string[] Values;
+        }
+
+        /// <summary>
+        /// Reading the rows of a dataset file: empty lines and comments ('#' at the beginning) are skipped,
+        /// the header (if the format has it) is skipped, the values of a row are trimmed
+        /// </summary>
+        private static IEnumerable<DatasetRow> ReadDatasetRows(string path, DatasetFormat format)
+        {
+            // UTF-8 (or the encoding of the BOM) on every platform: Encoding.Default is ANSI on .NET Framework, but UTF-8 on .NET Core:
+            using (var fileReader = new StreamReader(path))
+            {
+                bool isHeaderSkipped = !format.HasHeader;
+                int lineNumber = 0;
+                string line;
+
+                while ((line = fileReader.ReadLine()) != null)
+                {
+                    lineNumber++;
+                    line = line.Trim();
+
+                    if (line.Length == 0 || line[0] == '#')
+                    {
+                        continue;
+                    }
+
+                    if (!isHeaderSkipped)
+                    {
+                        isHeaderSkipped = true;
+                        continue;
+                    }
+
+                    string[] values;
+
+                    if (format.IsWhitespaceSeparated)
+                    {
+                        values = line.Split(WhitespaceSeparators, StringSplitOptions.RemoveEmptyEntries);
+                    }
+                    else
+                    {
+                        values = line.Split(format.ColumnSeparator.Value);
+
+                        for (int i = 0; i < values.Length; i++)
+                        {
+                            values[i] = values[i].Trim();
+                        }
+                    }
+
+                    yield return new DatasetRow { LineNumber = lineNumber, Values = values };
+                }
+            }
+        }
+
+        /// <exception cref="FormatException">The value is not a number</exception>
+        private static double ParseDatasetValue(string path, DatasetRow row, int columnIndex)
+        {
+            string value = row.Values[columnIndex];
+
+            if (!FileNumberFormat.TryParse(value, out double number))
+            {
+                string reason = value.Length == 0 ? "the value is missing (missing values are not supported)" : $"\"{value}\" is not a number";
+
+                throw new FormatException($"Dataset file \"{path}\", line {row.LineNumber}, column {columnIndex + 1}: {reason}!");
+            }
+
+            return number;
         }
 
         /// <summary>

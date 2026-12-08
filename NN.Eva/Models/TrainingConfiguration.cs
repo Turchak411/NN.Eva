@@ -20,6 +20,34 @@ namespace NN.Eva.Models
         public string OutputDatasetFilename { get; set; }
 
         /// <summary>
+        /// Separator of columns in the dataset files.
+        /// Default - null: one or more spaces or tabs.
+        /// For CSV files set ',' (numbers must use a decimal point) or ';' (a decimal point or comma).
+        /// In every format empty lines and lines starting with '#' are skipped
+        /// </summary>
+        /// <exception cref="ArgumentException">The character can be a part of a number</exception>
+        public char? DatasetColumnSeparator
+        {
+            get
+            {
+                return datasetColumnSeparator;
+            }
+            set
+            {
+                DatasetFormat.CheckColumnSeparator(value);
+                datasetColumnSeparator = value;
+            }
+        }
+
+        private char? datasetColumnSeparator;
+
+        /// <summary>
+        /// Whether the first line of the dataset files (after empty lines and comments) is a header with column names.
+        /// Default - false
+        /// </summary>
+        public bool DatasetHasHeader { get; set; }
+
+        /// <summary>
         /// Training set size percent
         /// Default - 0%
         /// </summary>

@@ -83,6 +83,23 @@ namespace NN.Eva.Services
             }
         }
 
+        /// <summary>
+        /// The first folder of the path named as a Guid ("Users/{userId}/Memory"), or Guid.Empty.
+        /// Both separators are accepted: '\' is a separator on Windows only, but users write it in paths there
+        /// </summary>
+        public static Guid ParseUserId(string memoryFolder)
+        {
+            foreach (string folderName in memoryFolder.Split('/', '\\'))
+            {
+                if (Guid.TryParse(folderName, out Guid userId))
+                {
+                    return userId;
+                }
+            }
+
+            return Guid.Empty;
+        }
+
         private static string GetNormalizedFullPath(string path)
         {
             return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

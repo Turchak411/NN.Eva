@@ -285,9 +285,9 @@ namespace NN.Eva.NUnitTest
         {
             Guid userId = Guid.NewGuid();
 
-            Assert.AreEqual(userId, NetworksTeacher.ParseUserId("Users/" + userId + "/Memory"));
-            Assert.AreEqual(userId, NetworksTeacher.ParseUserId("Users\\" + userId + "\\Memory"));
-            Assert.AreEqual(Guid.Empty, NetworksTeacher.ParseUserId("Memory"));
+            Assert.AreEqual(userId, MemoryLocation.ParseUserId("Users/" + userId + "/Memory"));
+            Assert.AreEqual(userId, MemoryLocation.ParseUserId("Users\\" + userId + "\\Memory"));
+            Assert.AreEqual(Guid.Empty, MemoryLocation.ParseUserId("Memory"));
         }
 
         #endregion
