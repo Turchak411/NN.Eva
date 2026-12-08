@@ -100,6 +100,7 @@ dotnet pack NN.Eva.sln -c Release -o artifacts -p:VersionSuffix=preview.1  # п�
 - [docs/database/schema.sql](https://github.com/Turchak411/NN.Eva/blob/master/docs/database/schema.sql) — схема БД для сохранения памяти;
 - [docs/CODE_REVIEW.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/CODE_REVIEW.md) — ревью кода и статус исправлений;
 - [docs/IMPROVEMENTS.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/IMPROVEMENTS.md) — план версии 2.0;
+- [docs/GENERATIVE_PLAN.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/GENERATIVE_PLAN.md) — путь от 1.1.0 к генеративным моделям по пунктам, с зависимостями и статусом;
 - [CHANGELOG.md](https://github.com/Turchak411/NN.Eva/blob/master/CHANGELOG.md) — история изменений.
 
 ## Лицензия
