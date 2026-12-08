@@ -227,7 +227,7 @@ namespace NN.Eva.Core
             {
                 Id = Id,
                 UserId = userId,
-                SavingDate = DBInserter.GetSavingDate(),
+                SavingDate = DBSchema.GetSavingDate(),
                 NetworkStructure = networkStructure,
                 Iterations = iterations
             };

@@ -27,7 +27,7 @@ namespace NN.Eva.Core.Database
         /// <remarks>On error the transaction is rolled back when disposed and the exception is rethrown.</remarks>
         public void DeleteNetwork(Guid networkId)
         {
-            using (MySqlConnection connection = DBSelector.OpenConnection(DatabaseConfiguration))
+            using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
             using (MySqlTransaction transaction = connection.BeginTransaction())
             {
                 List<Guid> layerIds = DBSelector.SelectIDs(connection, transaction, DBSelector.LayersByNetworkQuery, networkId);
@@ -38,14 +38,14 @@ namespace NN.Eva.Core.Database
 
                     foreach (Guid neuronId in neuronIds)
                     {
-                        Delete(connection, transaction, "weights", "neuronId", neuronId);
+                        Delete(connection, transaction, DBSchema.Weights, DBSchema.NeuronIdColumn, neuronId);
                     }
 
-                    Delete(connection, transaction, "neurons", "layerId", layerId);
+                    Delete(connection, transaction, DBSchema.Neurons, DBSchema.LayerIdColumn, layerId);
                 }
 
-                Delete(connection, transaction, "layers", "networkId", networkId);
-                Delete(connection, transaction, "networks", "id", networkId);
+                Delete(connection, transaction, DBSchema.Layers, DBSchema.NetworkIdColumn, networkId);
+                Delete(connection, transaction, DBSchema.Networks, DBSchema.IdColumn, networkId);
 
                 transaction.Commit();
             }
@@ -53,45 +53,45 @@ namespace NN.Eva.Core.Database
 
         public void DeleteFromTableNetworks(Guid id)
         {
-            DeleteFromTable(id, "networks", "id");
+            DeleteFromTable(id, DBSchema.Networks, DBSchema.IdColumn);
         }
 
         public void DeleteFromTableLayers(Guid networkId)
         {
-            DeleteFromTable(networkId, "layers", "networkId");
+            DeleteFromTable(networkId, DBSchema.Layers, DBSchema.NetworkIdColumn);
         }
 
         public void DeleteFromTableNeurons(Guid layerId)
         {
-            DeleteFromTable(layerId, "neurons", "layerId");
+            DeleteFromTable(layerId, DBSchema.Neurons, DBSchema.LayerIdColumn);
         }
 
         public void DeleteFromTableWeights(Guid neuronId)
         {
-            DeleteFromTable(neuronId, "weights", "neuronId");
+            DeleteFromTable(neuronId, DBSchema.Weights, DBSchema.NeuronIdColumn);
         }
 
-        private void DeleteFromTable(Guid id, string tableName, string rowIdName)
+        private void DeleteFromTable(Guid id, DBTable table, string rowIdName)
         {
             try
             {
-                using (MySqlConnection connection = DBSelector.OpenConnection(DatabaseConfiguration))
+                using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
                 {
-                    Delete(connection, null, tableName, rowIdName, id);
+                    Delete(connection, null, table, rowIdName, id);
                 }
             }
             catch (Exception ex)
             {
-                Logger.LogError(ErrorType.DBDeleteError, "Delete-error in table \"" + tableName + "\"!\nID: " + id + "\n" + ex);
+                Logger.LogError(ErrorType.DBDeleteError, "Delete-error in table \"" + table.Name + "\"!\nID: " + id + "\n" + ex);
                 throw;
             }
         }
 
-        private static void Delete(MySqlConnection connection, MySqlTransaction transaction, string tableName, string rowIdName, Guid id)
+        private static void Delete(MySqlConnection connection, MySqlTransaction transaction, DBTable table, string rowIdName, Guid id)
         {
-            // tableName and rowIdName are constants from this class, never user input;
+            // The table and rowIdName are constants of DBSchema, never user input;
             // the id value is passed as a parameter:
-            string query = "DELETE FROM `" + tableName + "` WHERE `" + rowIdName + "` = @id";
+            string query = DBSchema.DeleteQuery(table, rowIdName);
 
             using (var command = new MySqlCommand(query, connection, transaction))
             {

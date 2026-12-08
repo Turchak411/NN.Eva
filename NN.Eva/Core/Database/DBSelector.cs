@@ -7,26 +7,21 @@ using MySql.Data.MySqlClient;
 using NN.Eva.Models;
 using NN.Eva.Models.Database;
 using NN.Eva.Services;
-using NN.Eva.Services.Database;
 
 namespace NN.Eva.Core.Database
 {
     public class DBSelector
     {
-        // Column positions follow the VALUES order of the INSERT queries in DBInserter (BuildInsertBatches):
-        //   layers:  id, userId, networkId, number
-        //   neurons: id, userId, layerId, number, offsetValue, offsetWeight
-        //   weights: id, userId, neuronId, number, value
-        // Rows are sorted by the "number" column on the client side.
-        private const int IdColumn = 0;
-        private const int NumberColumn = 3;
-        private const int OffsetValueColumn = 4;
-        private const int OffsetWeightColumn = 5;
-        private const int WeightValueColumn = 4;
+        // Columns are selected and read by name, rows are ordered by "number" (see DBSchema).
+        // Before, SELECT * was read by column positions, so any change of a table broke loading:
+        internal static readonly string LayersByNetworkQuery =
+            DBSchema.SelectByParentQuery(DBSchema.Layers, DBSchema.NetworkIdColumn, DBSchema.IdColumn);
 
-        internal const string LayersByNetworkQuery = "SELECT * FROM layers WHERE networkId = @id";
-        internal const string NeuronsByLayerQuery = "SELECT * FROM neurons WHERE layerId = @id";
-        private const string WeightsByNeuronQuery = "SELECT * FROM weights WHERE neuronId = @id";
+        internal static readonly string NeuronsByLayerQuery =
+            DBSchema.SelectByParentQuery(DBSchema.Neurons, DBSchema.LayerIdColumn, DBSchema.IdColumn, DBSchema.OffsetValueColumn, DBSchema.OffsetWeightColumn);
+
+        internal static readonly string WeightsByNeuronQuery =
+            DBSchema.SelectByParentQuery(DBSchema.Weights, DBSchema.NeuronIdColumn, DBSchema.ValueColumn);
 
         /// <summary>
         /// Database configuarion
@@ -97,9 +92,9 @@ namespace NN.Eva.Core.Database
                     List<NeuronDBRecord> neurons = SelectOrdered(connection, null, NeuronsByLayerQuery, layerID,
                         record => new NeuronDBRecord
                         {
-                            Id = ParseGuid(record[IdColumn]),
-                            OffsetValue = ParseDouble(record[OffsetValueColumn]),
-                            OffsetWeight = ParseDouble(record[OffsetWeightColumn])
+                            Id = ParseGuid(record[DBSchema.IdColumn]),
+                            OffsetValue = ParseDouble(record[DBSchema.OffsetValueColumn]),
+                            OffsetWeight = ParseDouble(record[DBSchema.OffsetWeightColumn])
                         });
 
                     if (neurons.Count == 0)
@@ -158,22 +153,9 @@ namespace NN.Eva.Core.Database
 
         #region Query helpers
 
-        internal static MySqlConnection OpenConnection(DatabaseConfig databaseConfiguration)
+        private static MySqlConnection OpenConnection(DatabaseConfig databaseConfiguration)
         {
-            var connection = new MySqlConnection(new DatabaseConfigurator().ReturnDatabaseConnection(databaseConfiguration));
-
-            try
-            {
-                connection.Open();
-            }
-            catch (Exception ex)
-            {
-                connection.Dispose();
-                Logger.LogError(ErrorType.DBConnectionError, ex);
-                throw;
-            }
-
-            return connection;
+            return DBSchema.OpenConnection(databaseConfiguration);
         }
 
         /// <summary>
@@ -181,18 +163,21 @@ namespace NN.Eva.Core.Database
         /// </summary>
         internal static List<Guid> SelectIDs(MySqlConnection connection, MySqlTransaction transaction, string query, Guid parentID)
         {
-            return SelectOrdered(connection, transaction, query, parentID, record => ParseGuid(record[IdColumn]));
+            return SelectOrdered(connection, transaction, query, parentID, record => ParseGuid(record[DBSchema.IdColumn]));
         }
 
         private static List<double> SelectWeights(MySqlConnection connection, Guid neuronID)
         {
-            return SelectOrdered(connection, null, WeightsByNeuronQuery, neuronID, record => ParseDouble(record[WeightValueColumn]));
+            return SelectOrdered(connection, null, WeightsByNeuronQuery, neuronID, record => ParseDouble(record[DBSchema.ValueColumn]));
         }
 
+        /// <summary>
+        /// Rows of the query in its order ("ORDER BY `number`"), every row mapped by the names of its columns
+        /// </summary>
         private static List<T> SelectOrdered<T>(MySqlConnection connection, MySqlTransaction transaction, string query, Guid parentID,
                                                 Func<MySqlDataReader, T> map)
         {
-            var rows = new List<KeyValuePair<int, T>>();
+            var rows = new List<T>();
 
             using (var command = new MySqlCommand(query, connection, transaction))
             {
@@ -202,13 +187,12 @@ namespace NN.Eva.Core.Database
                 {
                     while (reader.Read())
                     {
-                        int number = Convert.ToInt32(reader[NumberColumn], CultureInfo.InvariantCulture);
-                        rows.Add(new KeyValuePair<int, T>(number, map(reader)));
+                        rows.Add(map(reader));
                     }
                 }
             }
 
-            return rows.OrderBy(row => row.Key).Select(row => row.Value).ToList();
+            return rows;
         }
 
         private static Guid ParseGuid(object value)

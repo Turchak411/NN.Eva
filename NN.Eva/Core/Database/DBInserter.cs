@@ -7,7 +7,6 @@ using MySql.Data.MySqlClient;
 using NN.Eva.Models;
 using NN.Eva.Models.Database;
 using NN.Eva.Services;
-using NN.Eva.Services.Database;
 
 namespace NN.Eva.Core.Database
 {
@@ -43,7 +42,7 @@ namespace NN.Eva.Core.Database
         {
             List<DBInsertBatch> batches = BuildInsertBatches(network, RowsPerInsert);
 
-            using (MySqlConnection connection = DBSelector.OpenConnection(DatabaseConfiguration))
+            using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
             using (MySqlTransaction transaction = connection.BeginTransaction())
             {
                 foreach (DBInsertBatch batch in batches)
@@ -78,22 +77,22 @@ namespace NN.Eva.Core.Database
             string userId = network.UserId.ToString();
             var batches = new List<DBInsertBatch>();
 
-            // The columns follow the order of the tables (see DBSelector):
-            AddInsertBatches(batches, "networks", rowsPerInsert, new[]
+            // The values of a row follow DBTable.Columns of its table:
+            AddInsertBatches(batches, DBSchema.Networks, rowsPerInsert, new[]
             {
                 new object[] { network.Id.ToString(), userId, network.SavingDate, network.NetworkStructure, network.Iterations }
             });
 
-            AddInsertBatches(batches, "layers", rowsPerInsert,
+            AddInsertBatches(batches, DBSchema.Layers, rowsPerInsert,
                 network.Layers.Select((layer, number) => new object[] { layer.Id.ToString(), userId, network.Id.ToString(), number }));
 
-            AddInsertBatches(batches, "neurons", rowsPerInsert,
+            AddInsertBatches(batches, DBSchema.Neurons, rowsPerInsert,
                 network.Layers.SelectMany(layer => layer.Neurons.Select((neuron, number) => new object[]
                 {
                     neuron.Id.ToString(), userId, layer.Id.ToString(), number, neuron.OffsetValue, neuron.OffsetWeight
                 })));
 
-            AddInsertBatches(batches, "weights", rowsPerInsert,
+            AddInsertBatches(batches, DBSchema.Weights, rowsPerInsert,
                 network.Layers.SelectMany(layer => layer.Neurons)
                               .SelectMany(neuron => neuron.Weights.Select((weight, number) => new object[]
                               {
@@ -103,7 +102,12 @@ namespace NN.Eva.Core.Database
             return batches;
         }
 
-        private static void AddInsertBatches(List<DBInsertBatch> batches, string tableName, int rowsPerInsert, IEnumerable<object[]> rows)
+        /// <summary>
+        /// "INSERT INTO `table` (`c0`, `c1`, ...) VALUES (@p0, @p1, ...), (...)": the columns are named,
+        /// so the statement does not depend on the order or the count of the table's columns
+        /// (before, "INSERT INTO table VALUES(...)" broke on any change of the table)
+        /// </summary>
+        private static void AddInsertBatches(List<DBInsertBatch> batches, DBTable table, int rowsPerInsert, IEnumerable<object[]> rows)
         {
             StringBuilder query = null;
             List<object> values = null;
@@ -111,10 +115,14 @@ namespace NN.Eva.Core.Database
 
             foreach (object[] row in rows)
             {
+                if (row.Length != table.Columns.Length)
+                {
+                    throw new ArgumentException($"A row of table \"{table.Name}\" has {row.Length} values, {table.Columns.Length} are expected.", nameof(rows));
+                }
+
                 if (query == null)
                 {
-                    // tableName is a constant of this class, never user input:
-                    query = new StringBuilder("INSERT INTO ").Append(tableName).Append(" VALUES ");
+                    query = new StringBuilder(DBSchema.InsertQueryStart(table));
                     values = new List<object>();
                 }
                 else
@@ -140,7 +148,7 @@ namespace NN.Eva.Core.Database
 
                 if (rowsCount == rowsPerInsert)
                 {
-                    batches.Add(new DBInsertBatch(tableName, query.ToString(), values, rowsCount));
+                    batches.Add(new DBInsertBatch(table.Name, query.ToString(), values, rowsCount));
                     query = null;
                     rowsCount = 0;
                 }
@@ -148,7 +156,7 @@ namespace NN.Eva.Core.Database
 
             if (query != null)
             {
-                batches.Add(new DBInsertBatch(tableName, query.ToString(), values, rowsCount));
+                batches.Add(new DBInsertBatch(table.Name, query.ToString(), values, rowsCount));
             }
         }
 
@@ -158,16 +166,7 @@ namespace NN.Eva.Core.Database
         }
 
         /// <summary>
-        /// Date of the network's row: local time to the second (as before)
-        /// </summary>
-        internal static DateTime GetSavingDate()
-        {
-            DateTime now = DateTime.Now;
-            return new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second);
-        }
-
-        /// <summary>
-        /// Inserting networks data to table "networks"
+        /// Inserting networks data to table "networks" (the date of saving is UTC)
         /// </summary>
         /// <param name="id"></param>
         /// <param name="userId"></param>
@@ -176,18 +175,7 @@ namespace NN.Eva.Core.Database
         [Obsolete(ObsoleteRowByRowMessage)]
         public void InsertNetwork(Guid id, Guid userId, int iterations, string networkStructure)
         {
-            DateTime savingDate = GetSavingDate();
-
-            // Values are passed as parameters and never become part of the SQL text.
-            // The database is selected by the connection string.
-            const string query = "INSERT INTO networks VALUES(@id, @userId, @savingDate, @networkStructure, @iterations)";
-
-            InsertInTable(query, "networks",
-                          new MySqlParameter("@id", id.ToString()),
-                          new MySqlParameter("@userId", userId.ToString()),
-                          new MySqlParameter("@savingDate", savingDate),
-                          new MySqlParameter("@networkStructure", networkStructure),
-                          new MySqlParameter("@iterations", iterations));
+            InsertRow(DBSchema.Networks, id.ToString(), userId.ToString(), DBSchema.GetSavingDate(), networkStructure, iterations);
         }
 
         /// <summary>
@@ -200,13 +188,7 @@ namespace NN.Eva.Core.Database
         [Obsolete(ObsoleteRowByRowMessage)]
         public void InsertLayer(Guid id, Guid userId, Guid networkId, int number)
         {
-            const string query = "INSERT INTO layers VALUES(@id, @userId, @networkId, @number)";
-
-            InsertInTable(query, "layers",
-                          new MySqlParameter("@id", id.ToString()),
-                          new MySqlParameter("@userId", userId.ToString()),
-                          new MySqlParameter("@networkId", networkId.ToString()),
-                          new MySqlParameter("@number", number));
+            InsertRow(DBSchema.Layers, id.ToString(), userId.ToString(), networkId.ToString(), number);
         }
 
         /// <summary>
@@ -221,15 +203,7 @@ namespace NN.Eva.Core.Database
         [Obsolete(ObsoleteRowByRowMessage)]
         public void InsertNeuron(Guid id, Guid userId, Guid layerId, int number, double offsetValue, double offsetWeight)
         {
-            const string query = "INSERT INTO neurons VALUES(@id, @userId, @layerId, @number, @offsetValue, @offsetWeight)";
-
-            InsertInTable(query, "neurons",
-                          new MySqlParameter("@id", id.ToString()),
-                          new MySqlParameter("@userId", userId.ToString()),
-                          new MySqlParameter("@layerId", layerId.ToString()),
-                          new MySqlParameter("@number", number),
-                          new MySqlParameter("@offsetValue", offsetValue),
-                          new MySqlParameter("@offsetWeight", offsetWeight));
+            InsertRow(DBSchema.Neurons, id.ToString(), userId.ToString(), layerId.ToString(), number, offsetValue, offsetWeight);
         }
 
         /// <summary>
@@ -242,80 +216,37 @@ namespace NN.Eva.Core.Database
         [Obsolete(ObsoleteRowByRowMessage)]
         public void InsertWeight(Guid neuronId, Guid userId, int number, double value)
         {
-            const string query = "INSERT INTO weights VALUES(@id, @userId, @neuronId, @number, @value)";
-
-            InsertInTable(query, "weights",
-                          new MySqlParameter("@id", Guid.NewGuid().ToString()),
-                          new MySqlParameter("@userId", userId.ToString()),
-                          new MySqlParameter("@neuronId", neuronId.ToString()),
-                          new MySqlParameter("@number", number),
-                          new MySqlParameter("@value", value));
+            InsertRow(DBSchema.Weights, Guid.NewGuid().ToString(), userId.ToString(), neuronId.ToString(), number, value);
         }
 
         /// <summary>
-        /// Executing insert-query
+        /// Inserting one row with its own connection; an error is logged and not thrown (as the row-by-row methods did before).
+        /// Before, a failed creation of the connection left it null, and NullReferenceException was logged as the insert error
         /// </summary>
-        /// <param name="query">Parameterized query text</param>
-        /// <param name="tableName"></param>
-        /// <param name="parameters">Query parameters</param>
-        private void InsertInTable(string query, string tableName, params MySqlParameter[] parameters)
+        private void InsertRow(DBTable table, params object[] values)
         {
-            // Connection to Database:
-            MySqlConnection connection = null;
+            var batches = new List<DBInsertBatch>();
+            AddInsertBatches(batches, table, 1, new[] { values });
+            DBInsertBatch batch = batches[0];
 
             try
             {
-                connection = GetNewDBConnection();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("Error in connection to Database!");
-                Logger.LogError(ErrorType.DBConnectionError, ex);
-            }
-
-            try
-            {
-                using (connection)
+                using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
+                using (var command = new MySqlCommand(batch.Query, connection))
                 {
-                    connection.Open();
-                    
-                    using (var command = new MySqlCommand(query, connection))
+                    for (int i = 0; i < batch.Values.Count; i++)
                     {
-                        command.Parameters.AddRange(parameters);
-                        command.ExecuteNonQuery();
+                        command.Parameters.AddWithValue(ParameterName(i), batch.Values[i]);
                     }
 
-                    connection.Close();
+                    command.ExecuteNonQuery();
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Insert-error in table \"{tableName}\"!");
-                Logger.LogError(ErrorType.DBInsertError, $"Table '{tableName}'.\n" + ex);
+                Console.WriteLine($"Insert-error in table \"{table.Name}\"!");
+                Logger.LogError(ErrorType.DBInsertError, $"Table '{table.Name}'.\n" + ex);
             }
-        }
-
-        /// <summary>
-        /// Getting new DB connect
-        /// </summary>
-        /// <returns></returns>
-        private MySqlConnection GetNewDBConnection()
-        {
-            MySqlConnection connection = null;
-
-            try
-            {
-                var dbConfigurator = new DatabaseConfigurator();
-
-                connection = new MySqlConnection(dbConfigurator.ReturnDatabaseConnection(DatabaseConfiguration));
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"{DateTime.Now }\nException: {ex}");
-                Logger.LogError(ErrorType.DBConnectionError, ex);
-            }
-
-            return connection;
         }
     }
 }

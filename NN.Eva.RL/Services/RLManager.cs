@@ -428,8 +428,20 @@ namespace NN.Eva.RL.Services
         /// <param name="dbConfig"></param>
         /// <param name="networkStructureInfo"></param>
         /// <exception cref="MySql.Data.MySqlClient.MySqlException">Saving to the database failed: nothing is saved there, the local backup is kept</exception>
+        /// <remarks>The user id of the database rows is the first folder of memoryFolder named as a Guid ("Users/{userId}/Memory"),
+        /// or Guid.Empty. ServiceEvaRL.BackupMemory with userId passes it explicitly</remarks>
         public void BackupMemory(string memoryFolder = "Memory", string backupsDirectoryName = ".memory_backups",
             DatabaseConfig dbConfig = null, string networkStructureInfo = "no information")
+        {
+            BackupMemory(memoryFolder, backupsDirectoryName, dbConfig, MemoryLocation.ParseUserId(memoryFolder), networkStructureInfo);
+        }
+
+        /// <summary>
+        /// Saving network's memory to local folder OR/AND to database
+        /// </summary>
+        /// <param name="userId">User id of the database rows (before, it was always parsed from memoryFolder)</param>
+        /// <exception cref="MySql.Data.MySqlClient.MySqlException">Saving to the database failed: nothing is saved there, the local backup is kept</exception>
+        internal void BackupMemory(string memoryFolder, string backupsDirectoryName, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
             // Check for existing main backups-directory:
             string backupsDirectoryPath = Path.Combine(memoryFolder, backupsDirectoryName);
@@ -450,9 +462,6 @@ namespace NN.Eva.RL.Services
 
             // Saving memory:
             _net.SaveMemory(Path.Combine(backupedMemoryFoldersPath, MemoryLocation.NetworkMemoryFileName), _networkStructure);
-
-            // Parsing userID:
-            Guid userId = MemoryLocation.ParseUserId(memoryFolder);
 
             // Saving memory to database:
             if (dbConfig != null)

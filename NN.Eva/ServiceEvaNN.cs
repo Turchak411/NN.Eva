@@ -204,13 +204,50 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// Backuping network's memory to db OR/AND local folder
+        /// Backuping network's memory to the local folder "{memoryFolder}/.memory_backups"
+        /// </summary>
+        /// <param name="memoryFolder"></param>
+        /// <returns>State of operation success</returns>
+        public bool BackupMemory(string memoryFolder)
+        {
+            return Backup(memoryFolder, null, Guid.Empty, null);
+        }
+
+        /// <summary>
+        /// Backuping network's memory to db OR/AND local folder.
+        /// The user id of the database rows is parsed from memoryFolder ("Users/{userId}/Memory"), otherwise Guid.Empty
         /// </summary>
         /// <param name="memoryFolder"></param>
         /// <param name="dbConfig"></param>
         /// <param name="networkStructureInfo"></param>
         /// <returns>State of operation success</returns>
+        [Obsolete("The user id of the database rows is parsed from the memory folder (\"Users/{userId}/Memory\"): a hidden convention, other paths save Guid.Empty. Use BackupMemory(memoryFolder) for a local backup or BackupMemory(memoryFolder, dbConfig, userId, networkStructureInfo). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public bool BackupMemory(string memoryFolder, DatabaseConfig dbConfig = null, string networkStructureInfo = "no information")
+        {
+            return Backup(memoryFolder, dbConfig, MemoryLocation.ParseUserId(memoryFolder), networkStructureInfo);
+        }
+
+        /// <summary>
+        /// Backuping network's memory to the local folder "{memoryFolder}/.memory_backups" and to the database
+        /// in one transaction (see docs/database/schema.sql)
+        /// </summary>
+        /// <param name="memoryFolder"></param>
+        /// <param name="dbConfig"></param>
+        /// <param name="userId">User id of the database rows</param>
+        /// <param name="networkStructureInfo">Text of the column "networkStructure"</param>
+        /// <returns>State of operation success: false if the memory is invalid or saving to the database failed</returns>
+        /// <exception cref="ArgumentNullException">dbConfig is null (for a local backup use BackupMemory(memoryFolder))</exception>
+        public bool BackupMemory(string memoryFolder, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo = "no information")
+        {
+            if (dbConfig == null)
+            {
+                throw new ArgumentNullException(nameof(dbConfig), "For a local backup use BackupMemory(memoryFolder).");
+            }
+
+            return Backup(memoryFolder, dbConfig, userId, networkStructureInfo);
+        }
+
+        private bool Backup(string memoryFolder, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
             if (_networkTeacher == null)
             {
@@ -222,7 +259,7 @@ namespace NN.Eva
             {
                 if (_networkTeacher.CheckMemory(memoryFolder))
                 {
-                    _networkTeacher.BackupMemory(memoryFolder, ".memory_backups", dbConfig, networkStructureInfo);  
+                    _networkTeacher.BackupMemory(memoryFolder, ".memory_backups", dbConfig, userId, networkStructureInfo);
                 }
                 else
                 {

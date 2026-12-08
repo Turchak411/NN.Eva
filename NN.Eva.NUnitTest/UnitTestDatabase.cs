@@ -88,8 +88,9 @@ namespace NN.Eva.NUnitTest
 
             List<DBInsertBatch> batches = DBInserter.BuildInsertBatches(record, 2);
 
-            Assert.AreEqual("INSERT INTO layers VALUES (@p0, @p1, @p2, @p3), (@p4, @p5, @p6, @p7)", batches[1].Query);
-            Assert.AreEqual("INSERT INTO layers VALUES (@p0, @p1, @p2, @p3)", batches[2].Query);
+            // The columns are named (before, "INSERT INTO layers VALUES(...)" depended on the order of the table's columns):
+            Assert.AreEqual("INSERT INTO `layers` (`id`, `userId`, `networkId`, `number`) VALUES (@p0, @p1, @p2, @p3), (@p4, @p5, @p6, @p7)", batches[1].Query);
+            Assert.AreEqual("INSERT INTO `layers` (`id`, `userId`, `networkId`, `number`) VALUES (@p0, @p1, @p2, @p3)", batches[2].Query);
 
             foreach (DBInsertBatch batch in batches)
             {
@@ -172,6 +173,106 @@ namespace NN.Eva.NUnitTest
 
             Assert.AreEqual(1 + 1 + 1 + 100, batches.Count);
             Assert.LessOrEqual(batches.Max(batch => batch.Values.Count), 6 * DBInserter.RowsPerInsert);
+        }
+
+        [Test]
+        public void ToDBRecord_SavingDateUtcToSecond()
+        {
+            DateTime before = DateTime.UtcNow.AddSeconds(-1);
+            NetworkDBRecord record = CreateNetwork(Structure).ToDBRecord(1, "", UserId);
+
+            // Before, the local time of the saving machine:
+            Assert.AreEqual(DateTimeKind.Utc, record.SavingDate.Kind);
+            Assert.AreEqual(0, record.SavingDate.Millisecond);
+            Assert.That(record.SavingDate, Is.InRange(before, DateTime.UtcNow));
+        }
+
+        [Test]
+        public void Queries_NameTheirColumns()
+        {
+            // Before, "SELECT *" was read by column positions:
+            Assert.AreEqual("SELECT `id` FROM `layers` WHERE `networkId` = @id ORDER BY `number`", DBSelector.LayersByNetworkQuery);
+            Assert.AreEqual("SELECT `id`, `offsetValue`, `offsetWeight` FROM `neurons` WHERE `layerId` = @id ORDER BY `number`", DBSelector.NeuronsByLayerQuery);
+            Assert.AreEqual("SELECT `value` FROM `weights` WHERE `neuronId` = @id ORDER BY `number`", DBSelector.WeightsByNeuronQuery);
+            Assert.AreEqual("DELETE FROM `weights` WHERE `neuronId` = @id", DBSchema.DeleteQuery(DBSchema.Weights, DBSchema.NeuronIdColumn));
+        }
+
+        /// <summary>
+        /// Columns of every table of docs/database/schema.sql
+        /// </summary>
+        private static Dictionary<string, List<string>> ReadSchemaSql()
+        {
+            string folder = TestContext.CurrentContext.TestDirectory;
+
+            while (!File.Exists(Path.Combine(folder, "docs", "database", "schema.sql")))
+            {
+                folder = Path.GetDirectoryName(folder);
+                Assert.IsNotNull(folder, "docs/database/schema.sql is not found");
+            }
+
+            var tables = new Dictionary<string, List<string>>();
+            List<string> columns = null;
+
+            foreach (string rawLine in File.ReadAllLines(Path.Combine(folder, "docs", "database", "schema.sql")))
+            {
+                string line = rawLine.Trim();
+
+                if (line.StartsWith("CREATE TABLE", StringComparison.Ordinal))
+                {
+                    columns = new List<string>();
+                    tables.Add(line.Split('`')[1], columns);
+                }
+                else if (columns != null && line.StartsWith("`", StringComparison.Ordinal))
+                {
+                    columns.Add(line.Split('`')[1]);
+                }
+                else if (line.StartsWith(")", StringComparison.Ordinal))
+                {
+                    columns = null;
+                }
+            }
+
+            return tables;
+        }
+
+        [Test]
+        public void DBSchema_MatchesSchemaSql()
+        {
+            Dictionary<string, List<string>> schemaSql = ReadSchemaSql();
+
+            CollectionAssert.AreEquivalent(schemaSql.Keys, DBSchema.Tables.Select(table => table.Name));
+
+            foreach (DBTable table in DBSchema.Tables)
+            {
+                // The library writes every column of the schema; a column of a query that is not in the schema fails here:
+                CollectionAssert.AreEqual(schemaSql[table.Name], table.Columns, table.Name);
+            }
+        }
+
+        [Test]
+        public void OpenConnection_NoConfiguration_ArgumentNull()
+        {
+            // Before, a failed creation of the connection returned null, and NullReferenceException followed:
+            Assert.Throws<ArgumentNullException>(() => DBSchema.OpenConnection(null));
+        }
+
+        [Test]
+        public void BackupMemory_LocalAndWithUserId()
+        {
+            string memoryFolder = Path.Combine(_folder, "Users", UserId.ToString(), "Memory");
+            var service = new ServiceEvaNN();
+            Assert.IsTrue(service.CreateNetwork(memoryFolder, Structure));
+
+            // A local backup without the database:
+            Assert.IsTrue(service.BackupMemory(memoryFolder));
+            Assert.AreEqual(1, Directory.GetDirectories(Path.Combine(memoryFolder, ".memory_backups")).Length);
+
+            // The user id is passed explicitly, so the database configuration is required:
+            Assert.Throws<ArgumentNullException>(() => service.BackupMemory(memoryFolder, null, UserId));
+
+#pragma warning disable CS0618 // the overload that parses the user id from the folder
+            Assert.IsTrue(service.BackupMemory(memoryFolder, null));
+#pragma warning restore CS0618
         }
 
         [Test]
