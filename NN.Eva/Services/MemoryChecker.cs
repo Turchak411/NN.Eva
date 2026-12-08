@@ -118,7 +118,7 @@ namespace NN.Eva.Services
         /// <param name="memoryFilePath"></param>
         /// <param name="networkStructure">Structure to check; null - the structure from the file's metadata</param>
         /// <returns>Why the memory is invalid; null - the memory is valid</returns>
-        internal string FindMemoryProblem(string memoryFilePath, NetworkStructure networkStructure)
+        internal static string FindMemoryProblem(string memoryFilePath, NetworkStructure networkStructure)
         {
             if (!File.Exists(memoryFilePath))
             {
@@ -146,7 +146,7 @@ namespace NN.Eva.Services
         /// </summary>
         /// <param name="memory"></param>
         /// <param name="networkStructure">Structure to check; null - the structure from the memory's metadata</param>
-        internal bool IsValid(NetworkMemory memory, NetworkStructure networkStructure)
+        internal static bool IsValid(NetworkMemory memory, NetworkStructure networkStructure)
         {
             return FindProblem(memory, networkStructure) == null;
         }

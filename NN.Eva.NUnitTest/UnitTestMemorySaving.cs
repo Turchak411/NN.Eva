@@ -57,7 +57,7 @@ namespace NN.Eva.NUnitTest
 
         private string[] FilesInFolder()
         {
-            return Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(name => name).ToArray();
+            return Directory.GetFiles(_folder).Select(path => Path.GetFileName(path)).OrderBy(name => name).ToArray();
         }
 
         [Test]
@@ -129,8 +129,8 @@ namespace NN.Eva.NUnitTest
             FileManager.PrepareToSaveMemory(oldWayPath, Structure);
             FileManager.PrepareToSaveMemory(oldWayRPropPath, Structure);
 
-            var layers = (Layer[])typeof(NeuralNetwork).GetField("_layerList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                                                       .GetValue(network);
+            var layers = (Layer[])typeof(NeuralNetwork).GetField("_layerList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                                                       .GetValue(network)!;
 
             for (int i = 0; i < layers.Length; i++)
             {
@@ -138,7 +138,7 @@ namespace NN.Eva.NUnitTest
             }
 
             var rpropLayers = (Core.ResilientPropagation.Layers.LayerRProp[])typeof(NeuralNetworkRProp)
-                .GetField("Layers", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(rprop);
+                .GetField("Layers", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(rprop)!;
 
             for (int i = 0; i < rpropLayers.Length; i++)
             {

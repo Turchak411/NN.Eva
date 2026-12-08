@@ -36,7 +36,7 @@ namespace NN.Eva.RL.Services
         /// <summary>
         /// Global current iterations
         /// </summary>
-        public int IterationsDone { get; private set; } = 0;
+        public int IterationsDone { get; private set; }
 
         /// <summary>
         /// The memory of the agent is loaded: false - its creation failed (the reason is logged)

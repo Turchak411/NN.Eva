@@ -30,7 +30,7 @@ csharp_indent_switch_labels = true
 dotnet_sort_system_directives_first = true
 csharp_using_directive_placement = outside_namespace:suggestion
 
-# Block-scoped namespaces (netstandard2.0 projects use C# 7.3)
+# Block-scoped namespaces, as in the existing code
 csharp_style_namespace_declarations = block_scoped:suggestion
 
 # Braces even around single statements
@@ -69,3 +69,33 @@ dotnet_naming_rule.private_fields_underscore.severity = suggestion
 dotnet_naming_rule.interfaces_prefix.symbols = interfaces
 dotnet_naming_rule.interfaces_prefix.style = interface_prefix
 dotnet_naming_rule.interfaces_prefix.severity = suggestion
+
+# .NET analyzers (Directory.Build.props: AnalysisLevel 10.0-recommended, warnings are errors).
+# Disabled for 1.x - with the reasons; the rest of the set is on
+
+# Public instance and static fields (NeuronRProp, LayerRProp, NeuralNetworkRProp, TrainObject, FileManager): they are the
+# public API of 1.x, a field turned into a property breaks the compiled code of the users. Properties - in 2.0
+dotnet_diagnostic.CA1051.severity = none
+dotnet_diagnostic.CA2211.severity = none
+
+# "Member can be static": only private and internal members, a public method made static breaks the users
+dotnet_code_quality.CA1822.api_surface = private, internal
+
+# The same code is built for netstandard2.0, which has no such APIs: ArgumentNullException.ThrowIfNull,
+# span overloads of string, Dictionary.TryAdd, Enum.IsDefined<T>, string.Contains(char)
+dotnet_diagnostic.CA1510.severity = none
+dotnet_diagnostic.CA1846.severity = none
+dotnet_diagnostic.CA1864.severity = none
+dotnet_diagnostic.CA2263.severity = none
+dotnet_diagnostic.CA2249.severity = none
+
+# LoggerMessage delegates: the library logs errors, warnings and the results of training - not in loops, and the text
+# of a message is made by the library anyway (Logger.Target receives the ready text)
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none
+
+[NN.Eva.NUnitTest/**.cs]
+# The names of the tests are Method_Condition_Result
+dotnet_diagnostic.CA1707.severity = none
+# Arrays in [TestCase] and in the asserts are read better in place than in static fields
+dotnet_diagnostic.CA1861.severity = none

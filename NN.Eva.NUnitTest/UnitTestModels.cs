@@ -27,7 +27,7 @@ namespace NN.Eva.NUnitTest
         {
             yield return new TestCaseData(new NetworkStructure { InputVectorLength = 0, NeuronsByLayers = new[] { 1 } }).SetName("NoInputs");
             yield return new TestCaseData(new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = null }).SetName("NullLayers");
-            yield return new TestCaseData(new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new int[0] }).SetName("NoLayers");
+            yield return new TestCaseData(new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = Array.Empty<int>() }).SetName("NoLayers");
             yield return new TestCaseData(new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new[] { 3, 0 } }).SetName("EmptyLayer");
             yield return new TestCaseData(new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new[] { 1 }, Alpha = double.NaN }).SetName("AlphaNaN");
             yield return new TestCaseData(new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new[] { 1 }, Alpha = double.PositiveInfinity }).SetName("AlphaInfinity");
@@ -80,7 +80,7 @@ namespace NN.Eva.NUnitTest
         [TestCase(null)]
         [TestCase("")]
         [TestCase("  ")]
-        public void MemoryFolder_NotSet_DefaultFolder(string memoryFolder)
+        public void MemoryFolder_NotSet_DefaultFolder(string? memoryFolder)
         {
             ClassicAssert.AreEqual("Memory", new TrainingConfiguration { MemoryFolder = memoryFolder }.MemoryFolder);
             ClassicAssert.AreEqual("Memory", new TrainingConfigurationLite { MemoryFolder = memoryFolder }.MemoryFolder);

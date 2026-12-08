@@ -86,7 +86,7 @@ namespace NN.Eva.NUnitTest
             return writer.ToString();
         }
 
-        private static Exception Thrown(string message)
+        private static InvalidOperationException Thrown(string message)
         {
             try
             {
@@ -139,9 +139,9 @@ namespace NN.Eva.NUnitTest
                 List<string> messages = log.Entries.Select(e => e.Message).ToList();
                 CollectionAssert.Contains(messages, "Training start...");
                 CollectionAssert.Contains(messages, "Training success!");
-                ClassicAssert.IsTrue(messages.Any(m => m.StartsWith("Training results:")), "The training results go to the logger");
+                ClassicAssert.IsTrue(messages.Any(m => m.StartsWith("Training results:", StringComparison.Ordinal)), "The training results go to the logger");
                 ClassicAssert.IsTrue(messages.Any(m => m.Contains("Test passed: ")), "The statistic goes to the logger");
-                ClassicAssert.IsTrue(messages.Any(m => m.StartsWith("Iteration")), "The progress goes to the logger");
+                ClassicAssert.IsTrue(messages.Any(m => m.StartsWith("Iteration", StringComparison.Ordinal)), "The progress goes to the logger");
                 CollectionAssert.IsEmpty(log.Errors);
             }
 
@@ -363,7 +363,7 @@ namespace NN.Eva.NUnitTest
 
         #region 13.1: RL
 
-        private RLConfigModelTraining CreateAgentConfig(double greedyChance)
+        private static RLConfigModelTraining CreateAgentConfig(double greedyChance)
         {
             return new RLConfigModelTraining { ActionsCount = 2, GreedyChance = greedyChance, MainTailMaxLength = 1000, FantomTailMaxLength = 1000 };
         }

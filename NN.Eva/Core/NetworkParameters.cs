@@ -357,7 +357,7 @@ namespace NN.Eva.Core
             {
                 throw new ArgumentException($"The network has the input vector length {InputVectorLength} and layers [{string.Join(", ", NeuronsByLayers)}], " +
                                             $"the network structure requires {networkStructure?.InputVectorLength} and " +
-                                            $"[{string.Join(", ", networkStructure?.NeuronsByLayers ?? new int[0])}].", nameof(networkStructure));
+                                            $"[{string.Join(", ", networkStructure?.NeuronsByLayers ?? Array.Empty<int>())}].", nameof(networkStructure));
             }
         }
     }

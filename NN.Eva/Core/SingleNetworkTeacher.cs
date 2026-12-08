@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -35,7 +36,7 @@ namespace NN.Eva.Core
         /// Result of the last Train() call: it is reset at the beginning of every call,
         /// so a failed call is not hidden by a successful previous one
         /// </summary>
-        public bool LastTrainingSuccess { get; set; } = false;
+        public bool LastTrainingSuccess { get; set; }
 
         /// <summary>
         /// Ignored: the lengths of the input vectors are always checked, once before the training.
@@ -52,7 +53,7 @@ namespace NN.Eva.Core
 
         private MemoryLocation NetworkMemoryLocation => MemoryLocation ?? FileManager.GetGlobalMemoryLocation();
 
-        private int Iteration = 0;
+        private int Iteration;
 
         #region Trainer kept between Train() calls
 
@@ -175,8 +176,8 @@ namespace NN.Eva.Core
                 if (inputSet == null || inputSet.Length != Network.InputVectorLength)
                 {
                     Logger.LogError(ErrorType.NonEqualsInputLengths,
-                        String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
-                                      Network.InputVectorLength, inputSet?.Length.ToString() ?? "null"));
+                        String.Format(CultureInfo.InvariantCulture, "Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
+                                      Network.InputVectorLength, inputSet?.Length.ToString(CultureInfo.InvariantCulture) ?? "null"));
                     return false;
                 }
             }
@@ -304,12 +305,8 @@ namespace NN.Eva.Core
                 return;
             }
 
-            if (TrainingConfiguration.ShuffleSeed == null && _randomShuffleSeed == null)
-            {
-                _randomShuffleSeed = new Random().Next();
-            }
-
-            int seed = TrainingConfiguration.ShuffleSeed ?? _randomShuffleSeed.Value;
+            // Without ShuffleSeed - a random seed, once for the teacher:
+            int seed = TrainingConfiguration.ShuffleSeed ?? (_randomShuffleSeed ??= new Random().Next());
 
             Shuffle(order, new Random(unchecked(seed * 486187739 + iteration)));
         }

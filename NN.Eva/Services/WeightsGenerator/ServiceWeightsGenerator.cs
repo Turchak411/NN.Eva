@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Collections.Generic;
 using NN.Eva.Models;
 
@@ -16,7 +17,7 @@ namespace NN.Eva.Services.WeightsGenerator
             Generator generator = new Generator();
 
             Console.Write("Input input-vector length: ");
-            int inputVectorLength = Convert.ToInt32(Console.ReadLine());
+            int inputVectorLength = Convert.ToInt32(Console.ReadLine(), CultureInfo.CurrentCulture);
 
             int[] netScheme = InputNetScheme();
 
@@ -34,7 +35,7 @@ namespace NN.Eva.Services.WeightsGenerator
             Generator generator = new Generator();
 
             Console.Write("Input input-vector length: ");
-            int inputVectorLength = Convert.ToInt32(Console.ReadLine());
+            int inputVectorLength = Convert.ToInt32(Console.ReadLine(), CultureInfo.CurrentCulture);
 
             int[] netScheme = InputNetScheme();
 
@@ -73,11 +74,13 @@ namespace NN.Eva.Services.WeightsGenerator
         {
             Console.WriteLine("Input net scheme");
             Console.WriteLine("Example for 3 in input layer, 4 in hidden and 2 in out: \"3 4 2\"");
-            string[] netSchemeText = Console.ReadLine().Split(' ');
+            // Before, NullReferenceException when the console input is closed (a service, redirected input):
+            string netSchemeLine = Console.ReadLine() ?? throw new InvalidOperationException("The network scheme is not entered: the console input is closed.");
+            string[] netSchemeText = netSchemeLine.Split(' ');
             int[] netScheme = new Int32[netSchemeText.Length];
             for (int i = 0; i < netSchemeText.Length; i++)
             {
-                netScheme[i] = Convert.ToInt32(netSchemeText[i]);
+                netScheme[i] = Convert.ToInt32(netSchemeText[i], CultureInfo.CurrentCulture);
             }
 
             return netScheme;

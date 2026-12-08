@@ -323,7 +323,7 @@ namespace NN.Eva.Core.ResilientPropagation
             }
         }
 
-        private void UpdatedWeightPlus(double[] neuronPreviousWeightDerivatives, double[] neuronWeightDerivatives, 
+        private static void UpdatedWeightPlus(double[] neuronPreviousWeightDerivatives, double[] neuronWeightDerivatives, 
             double[] neuronWeightUpdates, NeuronRProp neuron, int index)
         {
             int change = Sign(neuronPreviousWeightDerivatives[index] * neuronWeightDerivatives[index]);
@@ -351,7 +351,7 @@ namespace NN.Eva.Core.ResilientPropagation
             }
         }
 
-        private void UpdateThresholdPlus(double[] layerPreviousThresholdDerivatives, double[] layerThresholdDerivatives,
+        private static void UpdateThresholdPlus(double[] layerPreviousThresholdDerivatives, double[] layerThresholdDerivatives,
             double[] layerThresholdUpdates, NeuronRProp neuron, int index)
         {
             int change = Sign(layerPreviousThresholdDerivatives[index] * layerThresholdDerivatives[index]);
@@ -444,7 +444,7 @@ namespace NN.Eva.Core.ResilientPropagation
             parameters.Save(path);
         }
 
-        private int Sign(double v)
+        private static int Sign(double v)
         {
             if (Math.Abs(v) < 0.00000000000000001) return 0;
             if (v > 0) return 1;

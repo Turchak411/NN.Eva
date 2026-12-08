@@ -22,7 +22,7 @@ namespace NN.Eva.Core.ResilientPropagation
         /// </summary>
         private const int MaxBlocksCount = 32;
 
-        private BlockState[] _blocks = new BlockState[0];
+        private BlockState[] _blocks = Array.Empty<BlockState>();
 
         public MultiThreadNeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure) : base(
             function, networkStructure)

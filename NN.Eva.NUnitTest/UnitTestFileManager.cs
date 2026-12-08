@@ -79,7 +79,7 @@ namespace NN.Eva.NUnitTest
 
             NetworkMemory memory = FileManager.ReadNetworkMemory("memory.txt");
 
-            ClassicAssert.IsTrue(new MemoryChecker().IsValid(memory, TestStructure));
+            ClassicAssert.IsTrue(MemoryChecker.IsValid(memory, TestStructure));
             CollectionAssert.AreEqual(FileManager.LoadWholeMemoryFile(Path.Combine(_memoryFolder, "memory.txt")),
                                       Enumerable.Range(0, TestStructure.NeuronsByLayers.Length)
                                                 .SelectMany(layer => Enumerable.Range(0, TestStructure.NeuronsByLayers[layer])
@@ -162,7 +162,7 @@ namespace NN.Eva.NUnitTest
         public void IsValid_DamagedFile_False()
         {
             List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
-            lines[3] = lines[3].Substring(0, lines[3].Length / 2) + " ,,";
+            lines[3] = string.Concat(lines[3].AsSpan(0, lines[3].Length / 2), " ,,");
             File.WriteAllLines(ClearMemoryPath, lines);
 
             ClassicAssert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
@@ -170,9 +170,9 @@ namespace NN.Eva.NUnitTest
 
         private string NetworkMemoryPath => Path.Combine(_memoryFolder, "memory.txt");
 
-        private string FindMemoryProblem(NetworkStructure networkStructure)
+        private string FindMemoryProblem(NetworkStructure? networkStructure)
         {
-            return new MemoryChecker().FindMemoryProblem(NetworkMemoryPath, networkStructure);
+            return MemoryChecker.FindMemoryProblem(NetworkMemoryPath, networkStructure);
         }
 
         [Test]
@@ -342,7 +342,7 @@ namespace NN.Eva.NUnitTest
         [TestCase(null)]
         [TestCase("")]
         [TestCase(" ")]
-        public void CheckMemoryIntegrity_NoMemoryFolder_False(string memoryFolder)
+        public void CheckMemoryIntegrity_NoMemoryFolder_False(string? memoryFolder)
         {
 #pragma warning disable CS0618 // CheckMemoryIntegrity will be removed in 2.0
             ClassicAssert.IsFalse(FileManager.CheckMemoryIntegrity(TestStructure, memoryFolder));
@@ -350,7 +350,7 @@ namespace NN.Eva.NUnitTest
             ClassicAssert.IsFalse(FileManager.PrepareMemory(memoryFolder, TestStructure));
         }
 
-        private string CreateEmptyFolder(string name)
+        private static string CreateEmptyFolder(string name)
         {
             string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, name);
 
@@ -418,7 +418,7 @@ namespace NN.Eva.NUnitTest
         [TestCase(5, new int[0])]
         [TestCase(5, null)]
         [TestCase(5, new[] { 7, 0, 2 })]
-        public void PrepareMemory_WrongStructure_False(int inputVectorLength, int[] neuronsByLayers)
+        public void PrepareMemory_WrongStructure_False(int inputVectorLength, int[]? neuronsByLayers)
         {
             string folder = CreateEmptyFolder("MemoryPrepareTest");
             var location = new MemoryLocation(folder);

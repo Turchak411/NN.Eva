@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
@@ -151,7 +152,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 {
                     // The population of a broken off training is not continued:
                     _population = null;
-                    cancellationToken.ThrowIfCancellationRequested();
+                    throw new OperationCanceledException(cancellationToken);
                 }
 
                 double generationBestFitness = DoGeneration();
@@ -226,8 +227,8 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 if (inputSet == null || inputSet.Length != NetworkStructure.InputVectorLength)
                 {
                     Logger.LogError(ErrorType.NonEqualsInputLengths,
-                        String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
-                                      NetworkStructure.InputVectorLength, inputSet?.Length.ToString() ?? "null"));
+                        String.Format(CultureInfo.InvariantCulture, "Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
+                                      NetworkStructure.InputVectorLength, inputSet?.Length.ToString(CultureInfo.InvariantCulture) ?? "null"));
                     return false;
                 }
             }

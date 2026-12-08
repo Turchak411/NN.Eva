@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Collections.Generic;
 using NN.Eva.Core.Database;
 using NN.Eva.Models;
@@ -124,7 +125,7 @@ namespace NN.Eva.Core
             // (before, an array of all the weights of the first layer was created for this check on every call):
             if (data.Length != InputVectorLength)
             {
-                errorText = String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}", InputVectorLength, data.Length);
+                errorText = String.Format(CultureInfo.InvariantCulture, "Expected by network input-vector length: {0}\nInputed data-vector length: {1}", InputVectorLength, data.Length);
                 return null;
             }
 

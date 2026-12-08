@@ -19,8 +19,6 @@ namespace NN.Eva.Core
         /// </summary>
         private volatile NeuralNetwork _network;
 
-        private readonly MemoryChecker _memoryChecker = new MemoryChecker();
-
         /// <summary>
         /// Id of the network saved by the last database backup (the network object
         /// and its Id are recreated after training, so the Id has to be remembered)
@@ -56,7 +54,7 @@ namespace NN.Eva.Core
         /// </summary>
         public void LoadInitialNetwork()
         {
-            string problem = _memoryChecker.FindMemoryProblem(MemoryLocation.ClearMemoryFilePath, NetworkStructure);
+            string problem = MemoryChecker.FindMemoryProblem(MemoryLocation.ClearMemoryFilePath, NetworkStructure);
 
             if (problem != null)
             {
@@ -101,7 +99,7 @@ namespace NN.Eva.Core
                 ? MemoryLocation.NetworkMemoryFilePath
                 : Path.Combine(memoryFolder, MemoryLocation.NetworkMemoryFileName);
 
-            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, NetworkStructure);
+            string memoryProblem = MemoryChecker.FindMemoryProblem(memoryFilePath, NetworkStructure);
 
             if (memoryProblem == null)
             {

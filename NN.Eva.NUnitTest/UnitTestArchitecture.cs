@@ -43,7 +43,7 @@ namespace NN.Eva.NUnitTest
             ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
-        private SingleNetworkTeacher CreateTeacher(TrainingConfiguration configuration, double[][] inputSets = null)
+        private SingleNetworkTeacher CreateTeacher(TrainingConfiguration configuration, double[][]? inputSets = null)
         {
             return new SingleNetworkTeacher
             {

@@ -58,7 +58,7 @@ namespace NN.Eva.NUnitTest
         /// <summary>
         /// Runs the action in other threads until the returned object is disposed
         /// </summary>
-        private static IDisposable RunInBackground(Action action, int threadsCount = 2)
+        private static Stopper RunInBackground(Action action, int threadsCount = 2)
         {
             var cancellation = new CancellationTokenSource();
 

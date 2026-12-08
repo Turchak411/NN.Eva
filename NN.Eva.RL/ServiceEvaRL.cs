@@ -18,10 +18,10 @@ namespace NN.Eva.RL
     {
         // RLManager is obsolete only as a public type (it will be internal in 2.0); the facade keeps using it:
 #pragma warning disable CS0618
-        private RLManager _RLManager = null;
+        private RLManager _RLManager;
 #pragma warning restore CS0618
 
-        private NetworkStructure _networkStructure = null;
+        private NetworkStructure _networkStructure;
 
         /// <summary>
         /// Create RL-Agent for training

@@ -117,7 +117,7 @@ namespace NN.Eva.NUnitTest
                 {
                     ClassicAssert.IsNotNull(archive.GetEntry("report.png"));
 
-                    using (StreamReader reader = new StreamReader(archive.GetEntry("report.txt").Open()))
+                    using (StreamReader reader = new StreamReader(archive.GetEntry("report.txt")!.Open()))
                     {
                         return reader.ReadToEnd();
                     }
@@ -136,7 +136,7 @@ namespace NN.Eva.NUnitTest
             MakeReport(WriteDataset("image.txt", "1 0\n-1 0\n0 1\n"));
 
             using (ZipArchive archive = ZipFile.OpenRead(Path.Combine(_workFolder, "report.zip")))
-            using (Stream png = archive.GetEntry("report.png").Open())
+            using (Stream png = archive.GetEntry("report.png")!.Open())
             using (var buffer = new MemoryStream())
             {
                 png.CopyTo(buffer);
@@ -338,7 +338,7 @@ namespace NN.Eva.NUnitTest
             string firstPath = Logger.GetNewTrainingLogPath(100, time);
             StringAssert.EndsWith("100_2026-12-08_10-20-30.txt", firstPath);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(firstPath));
+            Directory.CreateDirectory(Path.GetDirectoryName(firstPath)!);
 
             try
             {

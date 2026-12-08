@@ -14,7 +14,7 @@ namespace NN.Eva.Test.SimulationExamples
     /// Before, a won game was not reset (the next card was almost always a bust), every stop - also a win - was a failure,
     /// the sums were compared as (int)(x * 100) of doubles, and the training never ended
     /// </summary>
-    public class SimulationBlackJack
+    public static class SimulationBlackJack
     {
         /// <summary>
         /// Points of the cards of the deck (a card is drawn with replacement)
@@ -42,6 +42,13 @@ namespace NN.Eva.Test.SimulationExamples
         private const int StopAction = 1;
 
         /// <summary>
+        /// Q-values of the rule "grab below 16" for the comparison with the agent
+        /// </summary>
+        private static readonly double[] RuleGrab = { 1.0, 0.0 };
+
+        private static readonly double[] RuleStop = { 0.0, 1.0 };
+
+        /// <summary>
         /// Environment of a failure: no sum of cards is negative, so it is never taken for a game state
         /// </summary>
         private static readonly double[] FailureEnvironment = { -1 };
@@ -59,7 +66,7 @@ namespace NN.Eva.Test.SimulationExamples
         /// Training the agent from a clear memory, then playing with the trained agent without exploration
         /// </summary>
         /// <returns>The agent is created</returns>
-        public bool Run(int trainingGamesCount = 3000, int testGamesCount = 1000, int seed = 1)
+        public static bool Run(int trainingGamesCount = 3000, int testGamesCount = 1000, int seed = 1)
         {
             if (!StartTraining(trainingGamesCount, seed))
             {
@@ -74,7 +81,7 @@ namespace NN.Eva.Test.SimulationExamples
         /// Training a new agent in "MemoryBlackJack" for the number of games
         /// </summary>
         /// <returns>The agent is created</returns>
-        public bool StartTraining(int gamesCount = 3000, int seed = 1)
+        public static bool StartTraining(int gamesCount = 3000, int seed = 1)
         {
             // Every run trains a new agent, so the results of runs with the same seed can be compared:
             if (Directory.Exists(MemoryFolder))
@@ -128,7 +135,7 @@ namespace NN.Eva.Test.SimulationExamples
         /// <summary>
         /// Playing with the trained agent from "MemoryBlackJack": the best action, no exploration and no training
         /// </summary>
-        public void Start(int gamesCount = 1000, int seed = 2)
+        public static void Start(int gamesCount = 1000, int seed = 2)
         {
             var agent = new ServiceEvaRL();
 
@@ -158,7 +165,7 @@ namespace NN.Eva.Test.SimulationExamples
 
             for (int game = 0; game < gamesCount; game++)
             {
-                if (PlayGame(state => state.CurrentEnvironment[0] * SumScale < GoodStopSum - 0.5 ? new[] { 1.0, 0.0 } : new[] { 0.0, 1.0 },
+                if (PlayGame(state => state.CurrentEnvironment[0] * SumScale < GoodStopSum - 0.5 ? RuleGrab : RuleStop,
                              ruleRandom, onFailure: null))
                 {
                     ruleWinsCount++;
@@ -182,7 +189,7 @@ namespace NN.Eva.Test.SimulationExamples
         /// <param name="askAgent">Q-values of the actions in the state</param>
         /// <param name="onFailure">Tells the agent about a failure (the failure environment); null - the agent is not trained</param>
         /// <returns>The game is won</returns>
-        private static bool PlayGame(Func<RLWorkingModel, double[]> askAgent, Random random, Action<RLWorkingModel> onFailure)
+        private static bool PlayGame(Func<RLWorkingModel, double[]> askAgent, Random random, Action<RLWorkingModel>? onFailure)
         {
             // The sum is kept in integer points: before, doubles were compared as (int)(x * 100)
             int sum = 0;

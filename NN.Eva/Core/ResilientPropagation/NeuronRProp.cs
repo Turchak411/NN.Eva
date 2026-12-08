@@ -12,17 +12,17 @@ namespace NN.Eva.Core.ResilientPropagation
         /// <summary>
         /// Neuron's inputs count
         /// </summary>
-        protected int _inputsCount = 0;
+        protected int _inputsCount;
 
         /// <summary>
         /// Neuron's weights
         /// </summary>
-        protected double[] _weights = null;
+        protected double[] _weights;
 
         /// <summary>
         /// Neuron's output value
         /// </summary>
-        protected double _output = 0;
+        protected double _output;
 
 
         public int InputsCount => _inputsCount;
@@ -35,9 +35,9 @@ namespace NN.Eva.Core.ResilientPropagation
             internal set => _weights = value;
         } 
 
-        protected IActivationFunction _function = null;
+        protected IActivationFunction _function;
 
-        protected double _threshold = 0.0;
+        protected double _threshold;
 
         public double Threshold
         {

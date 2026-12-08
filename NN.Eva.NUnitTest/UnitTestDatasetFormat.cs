@@ -35,7 +35,7 @@ namespace NN.Eva.NUnitTest
             return path;
         }
 
-        private TrainingConfiguration CreateTrainingConfiguration(string inputPath, string outputPath)
+        private static TrainingConfiguration CreateTrainingConfiguration(string inputPath, string outputPath)
         {
             return new TrainingConfiguration
             {

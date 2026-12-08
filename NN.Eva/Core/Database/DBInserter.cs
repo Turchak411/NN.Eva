@@ -122,7 +122,7 @@ namespace NN.Eva.Core.Database
                     throw new ArgumentException($"A row of table \"{table.Name}\" has {row.Length} values, {table.Columns.Length} are expected.", nameof(rows));
                 }
 
-                if (query == null)
+                if (query == null || values == null)
                 {
                     query = new StringBuilder(DBSchema.InsertQueryStart(table));
                     values = new List<object>();

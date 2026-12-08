@@ -1,6 +1,7 @@
 ﻿using NN.Eva.Models;
 using NN.Eva.Services;
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using NN.Eva.Models.Database;
 using System.Diagnostics;
@@ -32,7 +33,7 @@ namespace NN.Eva.Core
         /// <summary>
         /// Global current iterations
         /// </summary>
-        public int Iteration { get; set; } = 0;
+        public int Iteration { get; set; }
 
         /// <summary>
         /// Testing objects
@@ -226,7 +227,7 @@ namespace NN.Eva.Core
             }
 
             // inputSets is not empty here, so the sum is not zero:
-            Logger.Info(string.Format("Test passed: {0}\nTest failed: {1}\nPercent learned: {2:f2}", testPassed,
+            Logger.Info(string.Format(CultureInfo.CurrentCulture, "Test passed: {0}\nTest failed: {1}\nPercent learned: {2:f2}", testPassed,
                                                                                                     testFailed,
                                                                                                     (double)testPassed * 100 / (testPassed + testFailed)));
         }

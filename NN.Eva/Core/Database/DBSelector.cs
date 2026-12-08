@@ -194,7 +194,7 @@ namespace NN.Eva.Core.Database
 
         private static Guid ParseGuid(object value)
         {
-            return value is Guid guid ? guid : Guid.Parse(Convert.ToString(value, CultureInfo.InvariantCulture));
+            return value is Guid guid ? guid : Guid.Parse(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty);
         }
 
         private static double ParseDouble(object value)

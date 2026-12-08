@@ -3,7 +3,7 @@ using NN.Eva.Test.SimulationExamples;
 
 namespace NN.Eva.Test
 {
-    class Program
+    internal static class Program
     {
         /// <param name="args">"nn" (default) - the example of the feed-forward network (forecasting a series);
         /// "rl" - the example of the RL agent (BlackJack)</param>
@@ -21,10 +21,10 @@ namespace NN.Eva.Test
             switch (example)
             {
                 case "nn":
-                    isDone = new SimulationForecast().Run();
+                    isDone = SimulationForecast.Run();
                     break;
                 case "rl":
-                    isDone = new SimulationBlackJack().Run();
+                    isDone = SimulationBlackJack.Run();
                     break;
                 default:
                     Console.WriteLine("Usage: NN.Eva.Test [nn|rl]");

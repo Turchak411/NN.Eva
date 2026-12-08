@@ -78,7 +78,7 @@ namespace NN.Eva.Services.WeightsGenerator
             return Math.Sqrt(6.0 / (inputsCount + neuronsCount));
         }
 
-        private double GenerateValue(Random rnd, double limit)
+        private static double GenerateValue(Random rnd, double limit)
         {
             return (rnd.NextDouble() * 2.0 - 1.0) * limit;
         }

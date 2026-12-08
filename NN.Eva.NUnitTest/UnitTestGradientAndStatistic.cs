@@ -170,7 +170,7 @@ namespace NN.Eva.NUnitTest
                 network.CalculateStatistic(configuration);
 
                 StringAssert.StartsWith("Test passed: 3\nTest failed: 1\nPercent learned: 75",
-                                        log.Entries.Single(e => e.Message.StartsWith("Test passed")).Message);
+                                        log.Entries.Single(e => e.Message.StartsWith("Test passed", StringComparison.Ordinal)).Message);
             }
         }
 

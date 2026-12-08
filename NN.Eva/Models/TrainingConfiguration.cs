@@ -69,7 +69,7 @@ namespace NN.Eva.Models
             }
         }
 
-        private int validationSetSize = 0;
+        private int validationSetSize;
 
         /// <summary>
         /// Seed of the random split into training and validation sets.

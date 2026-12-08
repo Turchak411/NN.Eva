@@ -115,7 +115,7 @@ namespace NN.Eva.Services
             else
             {
                 // The clear memory exists, but does not match the structure (before, the reason was not logged):
-                string problem = new MemoryChecker().FindMemoryProblem(memoryLocation.ClearMemoryFilePath, netStructure);
+                string problem = MemoryChecker.FindMemoryProblem(memoryLocation.ClearMemoryFilePath, netStructure);
 
                 if (problem != null)
                 {
@@ -610,9 +610,11 @@ namespace NN.Eva.Services
                     // Skip metadata:
                     fileReader.ReadLine();
 
-                    while (!fileReader.EndOfStream)
+                    string line;
+
+                    while ((line = fileReader.ReadLine()) != null)
                     {
-                        string[] readedLine = fileReader.ReadLine().Split(' ');
+                        string[] readedLine = line.Split(' ');
 
                         for (int i = 4; i < readedLine.Length; i++)
                         {
@@ -784,7 +786,8 @@ namespace NN.Eva.Services
                     }
                     else
                     {
-                        values = line.Split(format.ColumnSeparator.Value);
+                        // Not separated by whitespace - so the separator is set:
+                        values = line.Split(format.ColumnSeparator.GetValueOrDefault());
 
                         for (int i = 0; i < values.Length; i++)
                         {

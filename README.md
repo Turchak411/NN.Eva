@@ -82,6 +82,8 @@ dotnet run --project NN.Eva.Test -- rl   # агент RL
 
 Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](https://github.com/Turchak411/NN.Eva/blob/master/.github/workflows/ci.yml).
 
+Предупреждения компилятора и анализаторов .NET — ошибки сборки (`TreatWarningsAsErrors`), поэтому новые не накапливаются. Правила, отключённые для 1.x, перечислены с причинами в [.editorconfig](https://github.com/Turchak411/NN.Eva/blob/master/.editorconfig). Ошибкой станет и уязвимость, найденная в зависимостях (`NuGetAuditMode`).
+
 Пакеты собирает `dotnet pack` (при сборке они больше не создаются):
 
 ```sh

@@ -41,7 +41,7 @@ namespace NN.Eva.NUnitTest
         /// <summary>
         /// Network on a clear memory generated with the seed (CreateNetwork keeps an existing clear memory)
         /// </summary>
-        private ServiceEvaNN CreateNetwork(string memoryFolder, NetworkStructure structure, int seed)
+        private static ServiceEvaNN CreateNetwork(string memoryFolder, NetworkStructure structure, int seed)
         {
             var location = new MemoryLocation(memoryFolder);
             Directory.CreateDirectory(location.ClearMemoryFolderPath);

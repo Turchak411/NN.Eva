@@ -125,7 +125,7 @@ namespace NN.Eva.NUnitTest
         /// <summary>
         /// BProp step as before: by the public methods of the layers, with arrays of weights, errors and answers
         /// </summary>
-        private class StepByStepNetwork : NeuralNetwork
+        private sealed class StepByStepNetwork : NeuralNetwork
         {
             public StepByStepNetwork(NetworkMemory memory, NetworkStructure structure) : base(memory, structure) { }
 

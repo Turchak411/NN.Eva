@@ -9,11 +9,11 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class LayerRProp
     {
-        protected int _inputsCount = 0;
+        protected int _inputsCount;
 
         public int InputsCount => _inputsCount;
 
-        protected int _neuronsCount = 0;
+        protected int _neuronsCount;
 
         public int NeuronsCount => _neuronsCount;
 

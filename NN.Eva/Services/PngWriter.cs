@@ -57,7 +57,7 @@ namespace NN.Eva.Services
             WriteChunk(stream, "IHDR", header);
 
             WriteChunk(stream, "IDAT", Compress(GetScanlines(width, height, getPixel)));
-            WriteChunk(stream, "IEND", new byte[0]);
+            WriteChunk(stream, "IEND", Array.Empty<byte>());
         }
 
         /// <summary>

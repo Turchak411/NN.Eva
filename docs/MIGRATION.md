@@ -365,7 +365,7 @@ var config = new TrainingConfiguration
 | `FileManager.CheckMemoryIntegrity(...)` | Не только проверяет: создаёт папку, генерирует чистую память и `memory.txt`, записывает глобальную папку памяти (раздел 3) | `ServiceEvaNN.CreateNetwork` или `ServiceEvaRL.CreateAgent`; проверка файла без изменений — `MemoryChecker.IsValid` |
 | `ServiceWeightsGenerator.GenerateMemory()`, `ServiceWeightsGenerator.GenerateMemory(dataPath)` | Читают структуру сети из консоли | `ServiceWeightsGenerator.GenerateMemory(dataPath, inputVectorLength, netScheme)` |
 
-Методы удаляются в 2.0. `GenerateMemory()` и `GenerateMemory(dataPath)` работают как раньше. `CheckMemoryIntegrity` работает, как описано выше: не читает структуру из консоли, не пишет ошибку при первом запуске и создаёт `memory.txt`.
+Методы удаляются в 2.0. `GenerateMemory()` и `GenerateMemory(dataPath)` работают как раньше, но если консольный ввод закрыт (служба, перенаправленный ввод), схема сети не читается и бросается `InvalidOperationException`, а не `NullReferenceException`. `CheckMemoryIntegrity` работает, как описано выше: не читает структуру из консоли, не пишет ошибку при первом запуске и создаёт `memory.txt`.
 
 ## 14. Сохранение в базу данных
 

@@ -123,7 +123,7 @@ namespace NN.Eva.NUnitTest
 
             // Default interval - 100: iterations 99, 199 and the last one (before, all 250 were printed)
             string[] lines = console.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                                    .Where(line => line.StartsWith("Iteration: ")).ToArray();
+                                    .Where(line => line.StartsWith("Iteration: ", StringComparison.Ordinal)).ToArray();
 
             ClassicAssert.AreEqual(3, lines.Length);
             StringAssert.StartsWith("Iteration: 99\t", lines[0]);

@@ -99,7 +99,7 @@ namespace NN.Eva.NUnitTest
             {
                 NetworkMemory memoryEn = FileManager.ReadMemoryFile(path);
 
-                ClassicAssert.IsTrue(new MemoryChecker().IsValid(memoryEn, structure));
+                ClassicAssert.IsTrue(MemoryChecker.IsValid(memoryEn, structure));
                 CollectionAssert.AreEqual(memoryRu.GetNeuron(1, 0).Weights, memoryEn.GetNeuron(1, 0).Weights);
             });
 
@@ -171,7 +171,7 @@ namespace NN.Eva.NUnitTest
 
         private static readonly DateTime OldWriteTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        private TrainingConfiguration CreateTrainingConfigurationA(TrainingAlgorithmType algorithm, string memoryFolder)
+        private TrainingConfiguration CreateTrainingConfigurationA(TrainingAlgorithmType algorithm, string? memoryFolder)
         {
             string inputPath = Path.Combine(_testFolder, "inputSets.txt");
             string outputPath = Path.Combine(_testFolder, "outputSets.txt");
@@ -253,7 +253,7 @@ namespace NN.Eva.NUnitTest
         [TestCase(null)]
         [TestCase("")]
         [TestCase("  ")]
-        public void Train_NoMemoryFolderInConfiguration_NetworksFolderIsUsedWithoutWarning(string memoryFolder)
+        public void Train_NoMemoryFolderInConfiguration_NetworksFolderIsUsedWithoutWarning(string? memoryFolder)
         {
             // The network's folder is not the default "Memory":
             string folderA = Path.Combine(_testFolder, "MemoryA");

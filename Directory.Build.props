@@ -24,6 +24,34 @@
     <IsPackable Condition="'$(IsNNEvaPackage)' != 'true'">false</IsPackable>
   </PropertyGroup>
 
+  <!-- The quality of the build (review 14.5) -->
+  <PropertyGroup>
+    <!--
+      One version of C# for both platforms. Before, netstandard2.0 was built with C# 7.3 and net10.0 with C# 14,
+      so a construction of C# 8+ compiled for one platform and failed for the other. The features which need the runtime
+      (default interface members and others) are not available for netstandard2.0 anyway
+    -->
+    <LangVersion>14.0</LangVersion>
+
+    <!--
+      Nullable reference types. In the packages - only the analysis of the code ("warnings"): the public API stays
+      without annotations, they change the contract for the users and are planned for 2.0 (docs/IMPROVEMENTS.md, section 11).
+      In the tests and the example - "enable"
+    -->
+    <Nullable Condition="'$(IsNNEvaPackage)' == 'true'">warnings</Nullable>
+    <Nullable Condition="'$(IsNNEvaPackage)' != 'true'">enable</Nullable>
+
+    <!--
+      .NET analyzers (CA rules) for both platforms, the set "recommended" of the SDK 10. The version of the set is fixed:
+      a new SDK does not add warnings (which are errors here). The rules disabled for 1.x are in .editorconfig with the reasons
+    -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+
+    <!-- A warning is an error: the build has none, new ones do not accumulate (before, 18 warnings) -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(IsNNEvaPackage)' == 'true'">
     <IsPackable>true</IsPackable>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -18,9 +18,9 @@ namespace NN.Eva.NUnitTest
 
             public EventId EventId { get; set; }
 
-            public string Message { get; set; }
+            public string Message { get; set; } = string.Empty;
 
-            public Exception Exception { get; set; }
+            public Exception? Exception { get; set; }
         }
 
         private readonly object _sync = new object();
@@ -79,7 +79,7 @@ namespace NN.Eva.NUnitTest
             return true;
         }
 
-        public IDisposable BeginScope<TState>(TState state)
+        public IDisposable? BeginScope<TState>(TState state)
         {
             return null;
         }

@@ -22,10 +22,10 @@ namespace NN.Eva
     {
         // NetworksTeacher is obsolete only as a public type (it will be internal in 2.0); the facade keeps using it:
 #pragma warning disable CS0618
-        private NetworksTeacher _networkTeacher = null;
+        private NetworksTeacher _networkTeacher;
 #pragma warning restore CS0618
 
-        private NetworkStructure _networkStructure = null;
+        private NetworkStructure _networkStructure;
 
         private readonly object _trainingSync = new object();
 

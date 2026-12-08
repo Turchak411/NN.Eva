@@ -207,12 +207,12 @@ namespace NN.Eva.NUnitTest
 
             while (!File.Exists(Path.Combine(folder, "docs", "database", "schema.sql")))
             {
-                folder = Path.GetDirectoryName(folder);
+                folder = Path.GetDirectoryName(folder)!;
                 ClassicAssert.IsNotNull(folder, "docs/database/schema.sql is not found");
             }
 
             var tables = new Dictionary<string, List<string>>();
-            List<string> columns = null;
+            List<string>? columns = null;
 
             foreach (string rawLine in File.ReadAllLines(Path.Combine(folder, "docs", "database", "schema.sql")))
             {
@@ -223,11 +223,11 @@ namespace NN.Eva.NUnitTest
                     columns = new List<string>();
                     tables.Add(line.Split('`')[1], columns);
                 }
-                else if (columns != null && line.StartsWith("`", StringComparison.Ordinal))
+                else if (columns != null && line.StartsWith('`'))
                 {
                     columns.Add(line.Split('`')[1]);
                 }
-                else if (line.StartsWith(")", StringComparison.Ordinal))
+                else if (line.StartsWith(')'))
                 {
                     columns = null;
                 }

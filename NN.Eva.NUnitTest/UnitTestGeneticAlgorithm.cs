@@ -53,7 +53,7 @@ namespace NN.Eva.NUnitTest
             Chromosome.Save(chromosome, Structure, _memoryPath);
         }
 
-        private GeneticAlgorithmTeacher CreateTeacher(int seed, bool xor = false)
+        private static GeneticAlgorithmTeacher CreateTeacher(int seed, bool xor = false)
         {
             return new GeneticAlgorithmTeacher
             {
@@ -64,7 +64,7 @@ namespace NN.Eva.NUnitTest
             };
         }
 
-        private static TrainingProgressReporter Reporter(IProgress<TrainingProgress> progress = null, int interval = 0)
+        private static TrainingProgressReporter Reporter(IProgress<TrainingProgress>? progress = null, int interval = 0)
         {
             return new TrainingProgressReporter(TrainingAlgorithmType.GeneticAlg, interval, int.MaxValue, progress);
         }
@@ -215,7 +215,7 @@ namespace NN.Eva.NUnitTest
     /// <summary>
     /// Progress receiver that keeps the reports (System.Progress&lt;T&gt; reports asynchronously)
     /// </summary>
-    internal class ProgressList : IProgress<TrainingProgress>
+    internal sealed class ProgressList : IProgress<TrainingProgress>
     {
         public List<TrainingProgress> Items { get; } = new List<TrainingProgress>();
 
