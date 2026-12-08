@@ -53,16 +53,21 @@ namespace NN.Eva.Core
         /// not once per neuron as before
         /// </summary>
         internal NeuralNetwork(NetworkMemory memory, int[] neuronsNumberByLayers, double alpha)
-            : this(memory, neuronsNumberByLayers, alpha, ActivationFunction.Sigmoid) { }
+            : this(memory, memory.Metadata.InputVectorLength, neuronsNumberByLayers, alpha, ActivationFunction.Sigmoid) { }
 
         /// <summary>
         /// Network from already loaded memory with the layers, Alpha and the activation function of the structure
         /// </summary>
         internal NeuralNetwork(NetworkMemory memory, NetworkStructure networkStructure)
-            : this(memory, networkStructure.NeuronsByLayers, networkStructure.Alpha, networkStructure.ActivationFunction) { }
+            : this(memory, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers, networkStructure.Alpha, networkStructure.ActivationFunction) { }
 
-        private NeuralNetwork(NetworkMemory memory, int[] neuronsNumberByLayers, double alpha, ActivationFunction activationFunction)
+        /// <exception cref="System.IO.InvalidDataException">The memory does not match the structure: another metadata,
+        /// a missing or duplicated neuron, a wrong count of weights. Before, a missing neuron was found only by its index,
+        /// and a wrong count of weights failed later (or, if there were fewer weights, inputs were ignored silently)</exception>
+        private NeuralNetwork(NetworkMemory memory, int inputVectorLength, int[] neuronsNumberByLayers, double alpha, ActivationFunction activationFunction)
         {
+            MemoryChecker.CheckMatches(memory, new NetworkStructure { InputVectorLength = inputVectorLength, NeuronsByLayers = neuronsNumberByLayers });
+
             _layerList = new Layer[neuronsNumberByLayers.Length];
 
             for (int i = 0; i < neuronsNumberByLayers.Length; i++)

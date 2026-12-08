@@ -300,7 +300,7 @@ namespace NN.Eva.Core
                 ? MemoryLocation.NetworkMemoryFilePath
                 : Path.Combine(memoryFolder, MemoryLocation.NetworkMemoryFileName);
 
-            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure, MemoryLocation);
+            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure);
 
             if (memoryProblem == null)
             {

@@ -46,8 +46,12 @@ namespace NN.Eva.Core.ResilientPropagation
         /// <summary>
         /// Network from already loaded memory (the memory file is read once for all layers)
         /// </summary>
+        /// <exception cref="System.IO.InvalidDataException">The memory does not match the structure (before, a wrong count of weights
+        /// was found only when the network computed)</exception>
         internal NeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure, NetworkMemory memory)
         {
+            MemoryChecker.CheckMatches(memory, networkStructure);
+
             Layers = new LayerRProp[networkStructure.NeuronsByLayers.Length];
 
             for (int i = 0; i < Layers.Length; i++)

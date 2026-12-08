@@ -393,7 +393,7 @@ namespace NN.Eva.RL.Services
 
             string memoryFilePath = _memoryLocation.NetworkMemoryFilePath;
 
-            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure, _memoryLocation);
+            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure);
 
             if (memoryProblem == null)
             {

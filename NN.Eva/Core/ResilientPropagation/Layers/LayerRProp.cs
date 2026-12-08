@@ -100,6 +100,13 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
             {
                 NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
 
+                // Before, weights of another count were loaded, and the error showed up only when the layer computed:
+                if (neuronMemory.Weights.Length != _inputsCount)
+                {
+                    throw new InvalidDataException($"Memory file \"{memory.Path}\": layer_{layerNumber} neuron_{i} has {neuronMemory.Weights.Length} weights, " +
+                                                   $"the layer has {_inputsCount} inputs.");
+                }
+
                 // The network gets its own copy of the weights: networks loaded from one memory object are independent
                 _neurons[i].Weights = (double[])neuronMemory.Weights.Clone();
                 // The bias is offsetValue · offsetWeight, as BProp reads it (before, offsetValue was ignored,

@@ -168,7 +168,7 @@ namespace NN.Eva.NUnitTest
 
         private string FindMemoryProblem(NetworkStructure networkStructure)
         {
-            return new MemoryChecker().FindMemoryProblem(NetworkMemoryPath, networkStructure, new MemoryLocation(_memoryFolder));
+            return new MemoryChecker().FindMemoryProblem(NetworkMemoryPath, networkStructure);
         }
 
         [Test]
@@ -212,15 +212,120 @@ namespace NN.Eva.NUnitTest
         }
 
         [Test]
-        public void FindMemoryProblem_MuchSmallerThanClearMemory_Explained()
+        public void FindMemoryProblem_MuchSmallerThanClearMemory_Valid()
         {
-            // Valid structure, but every weight is "0": the file is much smaller than the clear memory
+            // Every weight is "0": the file is much smaller than the clear memory, but it is a valid memory.
+            // Before, the size was compared with the clear memory (±50%), and such a file was rejected
             List<string> lines = File.ReadAllLines(ClearMemoryPath)
                                      .Select((line, index) => index == 0 ? line : ZeroWeights(line))
                                      .ToList();
             File.WriteAllLines(NetworkMemoryPath, lines);
 
-            StringAssert.Contains("size differs from the clear memory", FindMemoryProblem(TestStructure));
+            Assert.IsNull(FindMemoryProblem(TestStructure));
+        }
+
+        [Test]
+        public void FindMemoryProblem_MissingNeuron_NeuronInMessage()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines.RemoveAt(9); // layer_1 neuron_1
+            File.WriteAllLines(NetworkMemoryPath, lines);
+
+            StringAssert.Contains("has no memory of layer_1 neuron_1", FindMemoryProblem(TestStructure));
+            StringAssert.Contains("has no memory of layer_1 neuron_1", FindMemoryProblem(null), "Checked by the file's own metadata too");
+        }
+
+        [Test]
+        public void FindMemoryProblem_WrongWeightsCount_NeuronInMessage()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines[2] += " 0.5"; // layer_0 neuron_1
+            File.WriteAllLines(NetworkMemoryPath, lines);
+
+            StringAssert.Contains("layer_0 neuron_1 has 6 weights", FindMemoryProblem(TestStructure));
+        }
+
+        [Test]
+        public void FindMemoryProblem_DuplicatedLine_Explained()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines.Add(lines[1]);
+            File.WriteAllLines(NetworkMemoryPath, lines);
+
+            StringAssert.Contains("has 13 neuron lines", FindMemoryProblem(TestStructure));
+        }
+
+        [TestCase("")]
+        [TestCase("5")]
+        [TestCase("5 7 x 2")]
+        [TestCase("5 0 3 2")]
+        [TestCase("-5 7 3 2")]
+        public void ReadNetworkMetadata_WrongFirstLine_InvalidData(string firstLine)
+        {
+            // Before: an empty file - NullReferenceException, a wrong number - FormatException, a layer of 0 neurons was accepted
+            File.WriteAllText(NetworkMemoryPath, firstLine);
+
+            Assert.Throws<InvalidDataException>(() => new MemoryChecker().ReadNetworkMetadata(NetworkMemoryPath));
+            Assert.IsFalse(new MemoryChecker().IsFileNotCorrupted(NetworkMemoryPath));
+        }
+
+        [Test]
+        public void IsFileNotCorrupted_StrictCheck()
+        {
+            var memoryChecker = new MemoryChecker();
+            Assert.IsTrue(memoryChecker.IsFileNotCorrupted(ClearMemoryPath));
+
+            // Before, every line with at least two values passed:
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines[3] = "layer_0 neuron_2";
+            File.WriteAllLines(NetworkMemoryPath, lines);
+            Assert.IsFalse(memoryChecker.IsFileNotCorrupted(NetworkMemoryPath), "A neuron line without its values");
+
+            lines = File.ReadAllLines(ClearMemoryPath).Take(5).ToList();
+            File.WriteAllLines(NetworkMemoryPath, lines);
+            Assert.IsFalse(memoryChecker.IsFileNotCorrupted(NetworkMemoryPath), "A cut file");
+        }
+
+        [Test]
+        public void IsValidQuickCheck_NullStructure_ByMetadata()
+        {
+            var memoryChecker = new MemoryChecker();
+
+            // Before, a null structure gave NullReferenceException:
+            Assert.IsTrue(memoryChecker.IsValidQuickCheck(ClearMemoryPath, null));
+            Assert.IsFalse(memoryChecker.IsValidQuickCheck(ClearMemoryPath, new NetworkStructure { InputVectorLength = 5 }));
+            Assert.IsFalse(memoryChecker.IsValidQuickCheck(ClearMemoryPath, new NetworkStructure { InputVectorLength = 5, NeuronsByLayers = new[] { 7, 3 } }));
+        }
+
+        [Test]
+        public void LoadMemory_MissingNeuron_InvalidData()
+        {
+            double offsetValue = 0;
+            double offsetWeight = 0;
+
+            // Before, an empty array of weights was returned:
+            var exception = Assert.Throws<InvalidDataException>(() => FileManager.LoadMemory(5, 0, ref offsetValue, ref offsetWeight));
+            StringAssert.Contains("layer_5 neuron_0", exception.Message);
+        }
+
+        [Test]
+        public void Network_MemoryOfOtherStructure_InvalidDataOnLoading()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines[8] += " 0.5"; // layer_1 neuron_0
+            File.WriteAllLines(NetworkMemoryPath, lines);
+
+            NetworkMemory memory = FileManager.ReadMemoryFile(NetworkMemoryPath);
+
+            // Before, a wrong count of weights failed only when the network computed:
+            var exception = Assert.Throws<InvalidDataException>(() => new Core.NeuralNetwork(memory, TestStructure));
+            StringAssert.Contains("layer_1 neuron_0 has 8 weights", exception.Message);
+
+            Assert.Throws<InvalidDataException>(() => new Core.ResilientPropagation.NeuralNetworkRProp(
+                Core.ResilientPropagation.ActivationFunctions.ActivationFunctionFactory.Create(TestStructure), TestStructure, memory));
+
+            Assert.Throws<InvalidDataException>(() => new Core.NeuralNetwork(FileManager.ReadMemoryFile(ClearMemoryPath), new[] { 7, 4, 2 }, 1),
+                                                "The layers differ from the metadata of the memory");
         }
 
         private static string ZeroWeights(string neuronLine)

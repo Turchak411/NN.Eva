@@ -116,22 +116,13 @@ namespace NN.Eva.Services
         /// </summary>
         /// <param name="memoryPathToCheck">Memory file in the memory folder of the last created network</param>
         /// <returns></returns>
+        [Obsolete("Compares only the sizes of the files (±50%), not the structure: a valid memory can differ in size, a broken one can be of the same size. The library no longer uses it. Use MemoryChecker.IsValid. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public static bool IsMemoryEqualsDefault(string memoryPathToCheck)
         {
             MemoryLocation memoryLocation = GetGlobalMemoryLocation();
 
-            return IsMemoryEqualsDefault(memoryLocation, memoryLocation.GetFilePath(memoryPathToCheck));
-        }
-
-        /// <summary>
-        /// Checking the size of a memory file against the clear memory of the memory folder
-        /// </summary>
-        /// <param name="memoryLocation"></param>
-        /// <param name="memoryFilePath">Full path of the memory file to check</param>
-        internal static bool IsMemoryEqualsDefault(MemoryLocation memoryLocation, string memoryFilePath)
-        {
             FileInfo fileDefaultMemory = new FileInfo(memoryLocation.ClearMemoryFilePath);
-            FileInfo fileToCheck = new FileInfo(memoryFilePath);
+            FileInfo fileToCheck = new FileInfo(memoryLocation.GetFilePath(memoryPathToCheck));
 
             // Возвращает false, если вес проверяемого файла памяти отличается от файла с чистой памятью больше чем на 50%
             return Math.Abs(fileDefaultMemory.Length - fileToCheck.Length) < fileDefaultMemory.Length * 0.5;
@@ -165,43 +156,34 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
-        /// Searching the line of one neuron (only the matching line is split and parsed).
+        /// Searching the line of one neuron (only the matching line is parsed, by the same rules as ReadMemoryFile).
         /// To load the whole network use ReadMemoryFile: it reads the file once instead of once per neuron
         /// </summary>
+        /// <exception cref="InvalidDataException">The file has no line of the neuron, or the line does not match the format
+        /// (before, a missing neuron gave an empty array of weights)</exception>
         private static double[] LoadNeuronMemory(string fullMemoryPath, int layerNumber, int neuronNumber, ref double offsetValue, ref double offsetWeight)
         {
-            string linePrefix = "layer_" + layerNumber + " neuron_" + neuronNumber + " ";
+            string linePrefix = "layer_" + layerNumber.ToString(CultureInfo.InvariantCulture) +
+                                " neuron_" + neuronNumber.ToString(CultureInfo.InvariantCulture) + " ";
 
             using (StreamReader fileReader = new StreamReader(fullMemoryPath))
             {
+                int lineNumber = 0;
                 string line;
 
                 while ((line = fileReader.ReadLine()) != null)
                 {
-                    if (line.StartsWith(linePrefix, StringComparison.Ordinal))
-                    {
-                        string[] readedLine = line.Split(' ');
+                    lineNumber++;
 
-                        offsetValue = FileNumberFormat.Parse(readedLine[2]);
-                        offsetWeight = FileNumberFormat.Parse(readedLine[3]);
-                        return GetWeights(readedLine);
+                    if (lineNumber > 1 && line.StartsWith(linePrefix, StringComparison.Ordinal))
+                    {
+                        ParseNeuronLine(line, lineNumber, fullMemoryPath, out _, out _, out offsetValue, out offsetWeight, out double[] weights);
+                        return weights;
                     }
                 }
             }
 
-            return new double[0];
-        }
-
-        private static double[] GetWeights(string[] readedLine)
-        {
-            double[] weights = new double[readedLine.Length - 4];
-
-            for (int i = 0; i < weights.Length; i++)
-            {
-                weights[i] = FileNumberFormat.Parse(readedLine[i + 4]);
-            }
-
-            return weights;
+            throw new InvalidDataException($"Memory file \"{fullMemoryPath}\" has no memory of layer_{layerNumber} neuron_{neuronNumber}!");
         }
 
         /// <summary>
@@ -278,26 +260,8 @@ namespace NN.Eva.Services
                 {
                     lineNumber++;
 
-                    string[] readedLine = line.Split(' ');
-
-                    if (readedLine.Length < 4 ||
-                        !TryParseIndex(readedLine[0], "layer_", out int layerNumber) ||
-                        !TryParseIndex(readedLine[1], "neuron_", out int neuronNumber) ||
-                        !FileNumberFormat.TryParse(readedLine[2], out double offsetValue) ||
-                        !FileNumberFormat.TryParse(readedLine[3], out double offsetWeight))
-                    {
-                        throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong format of a neuron's memory!");
-                    }
-
-                    double[] weights = new double[readedLine.Length - 4];
-
-                    for (int i = 0; i < weights.Length; i++)
-                    {
-                        if (!FileNumberFormat.TryParse(readedLine[i + 4], out weights[i]))
-                        {
-                            throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong weight value \"{readedLine[i + 4]}\"!");
-                        }
-                    }
+                    ParseNeuronLine(line, lineNumber, fullMemoryPath, out int layerNumber, out int neuronNumber,
+                                    out double offsetValue, out double offsetWeight, out double[] weights);
 
                     memory.Add(layerNumber, neuronNumber, new NeuronMemory(offsetValue, offsetWeight, weights));
                 }
@@ -306,11 +270,56 @@ namespace NN.Eva.Services
             }
         }
 
+        /// <summary>
+        /// Parsing a neuron's line "layer_N neuron_M offsetValue offsetWeight weight0 weight1 ..."
+        /// </summary>
+        /// <exception cref="InvalidDataException">The line does not match the format</exception>
+        private static void ParseNeuronLine(string line, int lineNumber, string fullMemoryPath, out int layerNumber, out int neuronNumber,
+                                            out double offsetValue, out double offsetWeight, out double[] weights)
+        {
+            string[] readedLine = line.Split(' ');
+
+            neuronNumber = -1;
+            offsetValue = 0;
+            offsetWeight = 0;
+
+            if (readedLine.Length < 4 ||
+                !TryParseIndex(readedLine[0], "layer_", out layerNumber) ||
+                !TryParseIndex(readedLine[1], "neuron_", out neuronNumber) ||
+                !FileNumberFormat.TryParse(readedLine[2], out offsetValue) ||
+                !FileNumberFormat.TryParse(readedLine[3], out offsetWeight))
+            {
+                throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong format of a neuron's memory!");
+            }
+
+            weights = new double[readedLine.Length - 4];
+
+            for (int i = 0; i < weights.Length; i++)
+            {
+                if (!FileNumberFormat.TryParse(readedLine[i + 4], out weights[i]))
+                {
+                    throw new InvalidDataException($"Memory file \"{fullMemoryPath}\", line {lineNumber}: wrong weight value \"{readedLine[i + 4]}\"!");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reading only the metadata (the first line) of a memory file
+        /// </summary>
+        /// <exception cref="InvalidDataException">The file is empty or its first line is not the metadata</exception>
+        internal static NetworkStructure ReadMemoryMetadata(string fullMemoryPath)
+        {
+            using (StreamReader fileReader = new StreamReader(fullMemoryPath))
+            {
+                return ParseMemoryMetadata(fileReader.ReadLine(), fullMemoryPath);
+            }
+        }
+
         private static NetworkStructure ParseMemoryMetadata(string line, string fullMemoryPath)
         {
             string[] readedLine = line?.Split(' ');
 
-            // As in MemoryChecker.IsFileNotCorrupted, every line must have at least two values:
+            // The input vector length and at least one layer:
             if (readedLine == null || readedLine.Length < 2)
             {
                 throw new InvalidDataException($"Memory file \"{fullMemoryPath}\" has no network metadata!");
@@ -320,9 +329,11 @@ namespace NN.Eva.Services
 
             for (int i = 0; i < readedLine.Length; i++)
             {
-                if (!int.TryParse(readedLine[i], NumberStyles.None, CultureInfo.InvariantCulture, out values[i]))
+                // Positive integers only (before, a layer of 0 neurons was accepted):
+                if (!int.TryParse(readedLine[i], NumberStyles.None, CultureInfo.InvariantCulture, out values[i]) || values[i] == 0)
                 {
-                    throw new InvalidDataException($"Memory file \"{fullMemoryPath}\": wrong network metadata!");
+                    throw new InvalidDataException($"Memory file \"{fullMemoryPath}\": wrong network metadata \"{line}\" " +
+                                                   "(positive input vector length and neurons count of every layer are expected)!");
                 }
             }
 
