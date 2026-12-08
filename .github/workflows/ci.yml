@@ -42,6 +42,18 @@ jobs:
       - name: Run the example of the RL agent
         run: dotnet run --project NN.Eva.Test --configuration Release --no-build -- rl
 
+      # The packages are made once: on Linux. dotnet pack also compares the public API of NN.Eva with the published version
+      - name: Pack
+        if: runner.os == 'Linux'
+        run: dotnet pack NN.Eva.sln --configuration Release --no-build --output artifacts
+
+      - name: Upload the packages
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts
+
       - name: Upload the test results and coverage
         if: always()
         uses: actions/upload-artifact@v4

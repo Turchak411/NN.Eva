@@ -4,24 +4,35 @@
 
 Всё, что исчезнет в 2.0 и имеет замену, в текущей версии 1.x помечено атрибутом `[Obsolete]`. Компилятор выдаёт предупреждение CS0618 со ссылкой на этот документ. Если в вашей сборке нет таких предупреждений, разделы 2 и 3 и подразделы «Устаревшие методы» разделов 6, 11, 12, 13, 14, 15, 17, 19 и 21 вас не касаются. Классы механики, которые станут `internal` без замены, скрыты из IntelliSense (раздел 2, «Механика библиотеки»).
 
-## 1. Ловушка `NetworksTeacher.TrainNet` (с версии 1.0.3.5)
+## 1. Методы, изменённые в 1.0.3.5, и `NetworksTeacher.TrainNet`
 
-В 1.0.3.5 у метода `TrainNet` изменился смысл третьего параметра:
+Последняя версия на nuget.org — 1.0.3.4. В 1.0.3.5 (она есть только в репозитории) часть методов `NetworksTeacher` и `DatasetChecker` удалили или изменили, а у `TrainNet` сменился смысл третьего параметра. С 1.1.0 сигнатуры 1.0.3.4 восстановлены с пометкой `[Obsolete]`, поэтому код, собранный под 1.0.3.4, работает без пересборки (раньше он падал с `MissingMethodException`):
+
+- `NetworksTeacher.TrainNet(config, n, unsafeTrainingMode)`, `PrintLearningStatistic(config, withLogging, elapsedTime)`, `CheckDatasets(inputPath, outputPath, structure)`, `CheckSingleDataset(path, checker, structure, isInput)`;
+- `DatasetChecker.CheckInputDataset`, `CheckOutputDataset` и `CheckTrainingSetsCounts` с путями к файлам.
+
+Вызовы `TrainNet` означают то же, что в 1.0.3.4:
 
 ```csharp
-// 1.0.3.4 и раньше
-public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool unsafeTrainingMode = false)
+// 1.0.3.4 и 1.1.0
+public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool unsafeTrainingMode)
 
-// 1.0.3.5 и позже
-public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = true, bool unsafeTrainingMode = false)
+// 1.0.3.5 и 1.1.0 (в 1.0.3.5 printLearnStatistic по умолчанию был true)
+public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = false, bool unsafeTrainingMode = false)
 ```
 
-Старый вызов `TrainNet(config, n, true)` компилируется без ошибок, но теперь он **включает вывод статистики, а не небезопасный режим**. Небезопасного режима больше нет: длины входов проверяются всегда (раздел 19).
+| Вызов | 1.0.3.4 | 1.0.3.5 | 1.1.0 |
+|---|---|---|---|
+| `TrainNet(config, n)` | без статистики | со статистикой | без статистики |
+| `TrainNet(config, n, true)` | небезопасный режим | **со статистикой** | без статистики, параметр игнорируется |
+| `TrainNet(config, n, printLearnStatistic: true)` | — | со статистикой | со статистикой |
 
-Что сделать: найдите все вызовы `TrainNet` с тремя и более позиционными аргументами и перейдите на `ServiceEvaNN.Train` (раздел 2). Если пока нужен именно `TrainNet`, укажите аргументы по имени:
+Небезопасного режима больше нет: длины входов проверяются всегда (раздел 19).
+
+Что сделать: перейдите на `ServiceEvaNN.Train` (раздел 2). Если вы обновлялись с 1.0.3.5 и включали статистику позиционным аргументом `TrainNet(config, n, true)`, передайте его по имени:
 
 ```csharp
-teacher.TrainNet(config, iterationsToPause: n, printLearnStatistic: false);
+teacher.TrainNet(config, iterationsToPause: n, printLearnStatistic: true);
 ```
 
 Порядок параметров у `ServiceEvaNN.Train` другой, поэтому и там лучше передавать их по имени:
@@ -57,7 +68,7 @@ service.Train(config, printLearnStatistic: false, iterationsToPause: n);
 | `CheckInputDataset`, `CheckOutputDataset`, `CheckTrainingSetsCounts` | Отдельной замены нет: проверки выполняет `service.Train` и печатает их результат |
 | `DoSimilarityGraphicReport(...)` | `service.CheckDatasetsVectorsSimilarity(...)`. Имя отчёта выбирается автоматически: `report_dataset_<ticks>` |
 
-В 1.0.3.5 методы `DatasetChecker` стали принимать `TrainingConfiguration` вместо путей к файлам. Если вы перешли на эти перегрузки, переходите сразу на `ServiceEvaNN`.
+В 1.0.3.5 методы `DatasetChecker` стали принимать `TrainingConfiguration` вместо путей к файлам; в 1.1.0 перегрузки с путями вернулись (раздел 1). Если вы перешли на перегрузки с `TrainingConfiguration`, переходите сразу на `ServiceEvaNN`.
 
 ### Тренеры, агент и вспомогательные классы
 
@@ -422,6 +433,13 @@ var config = new TrainingConfiguration
 - **Отчёт о похожести векторов работает на любой ОС.** Картинку `.png` пишет сама библиотека: та же картинка, тот же размер и те же цвета, но формат пикселей — RGB без альфа-канала, а не ARGB. Сжатие и размер файла могут немного отличаться от прежних.
 - **Сведения о системе в логе обучения.** Вместо строк `OS Version`, `Name: -` и `CurrentClockSpeed: -` пишутся строки `OS: <описание ОС> (<архитектура>)`, `Runtime: <среда выполнения> (<архитектура процесса>)` и, как раньше, `Processors count`. Название и частоту процессора на Windows и раньше не записывали: в лог всегда попадал `-`. Раньше на Linux и macOS запись лога (`printLearnStatistic = true`) бросала исключение, и успешное обучение заканчивалось ошибкой `Network training error!`.
 
+### Пакеты и версии
+
+- **Версии по SemVer.** После 1.0.3.4 выходит 1.1.0: новое API и пометки `[Obsolete]` повышают второе число, исправления — третье, удаление API — первое (2.0). Четырёхкомпонентных версий больше нет.
+- **NN.Eva.RL — отдельный пакет NuGet.** Раньше агент был доступен только из исходников. Пакет зависит ровно от той же версии NN.Eva (`[1.1.0]`), потому что пользуется её внутренним API: обновляйте оба пакета вместе.
+- **В пакетах есть XML-документация** (подсказки IntelliSense), символы (`.snupkg`) и SourceLink: в отладчике можно зайти в код библиотеки.
+- **Совместимость с 1.0.3.4 проверяется при каждой сборке пакета.** Методы, которые 1.0.3.5 удалила, восстановлены (раздел 1).
+
 ## 17. Приоритет процесса
 
 Библиотека больше не меняет приоритет процесса. Раньше `ServiceEvaNN.Train` выставлял его при каждом вызове и не восстанавливал, а `ServiceEvaRL.TrainingTick` — на каждом тике. По умолчанию выставлялся `Normal`, поэтому приоритет, заданный приложением, сбрасывался. На Linux повышение приоритета без прав бросало `Win32Exception`.
@@ -629,7 +647,7 @@ Logger.Target = NullLogger.Instance;
 ## 25. Что сделать сейчас
 
 1. Соберите проект и просмотрите предупреждения CS0618 о NN.Eva.
-2. Найдите вызовы `TrainNet` с позиционными аргументами (раздел 1).
+2. Если ваш код собирался под 1.0.3.5 из репозитория, проверьте вызовы `TrainNet` с позиционными аргументами (раздел 1).
 3. Замените `NetworksTeacher` и `DatasetChecker` на `ServiceEvaNN` (раздел 2).
 4. Уберите обращения к `FileManager.MemoryFolderPath` и `DefaultMemoryFilePath` (раздел 3).
 5. Сохраните копию папок памяти, если может понадобиться откат на 1.0.3.5 и раньше (раздел 4).

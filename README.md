@@ -7,9 +7,18 @@
 | Пакет | Что внутри |
 |---|---|
 | NN.Eva | Сеть (`ServiceEvaNN`), алгоритмы обучения BProp, RProp, ParallelRProp и генетический алгоритм, сохранение памяти в файл и БД |
-| NN.Eva.RL | Агент RL (`ServiceEvaRL`), см. [docs/RL.md](docs/RL.md) |
+| NN.Eva.RL | Агент RL (`ServiceEvaRL`), см. [docs/RL.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RL.md) |
 
 Целевые платформы: `netstandard2.0` (.NET Framework, .NET Core, .NET 5+) и `net10.0`. Библиотека работает на Windows и Linux. Зависимости: MySql.Data (сохранение в БД) и Microsoft.Extensions.Logging.Abstractions (логирование).
+
+```sh
+dotnet add package NN.Eva
+dotnet add package NN.Eva.RL   # агент RL; ставит NN.Eva той же версии
+```
+
+NN.Eva.RL пользуется внутренним API NN.Eva, поэтому зависит ровно от той же версии NN.Eva, а не от «этой или новее».
+
+Версии следуют [семантическому версионированию](https://semver.org/lang/ru/): исправления повышают третье число, новое API и пометки `[Obsolete]` — второе, удаление устаревшего API — первое (2.0). При упаковке публичное API NN.Eva сравнивается с последней опубликованной версией: удалённый или изменённый член ломает `dotnet pack`.
 
 ## Быстрый старт
 
@@ -49,7 +58,7 @@ service.Train(config, printLearnStatistic: true);
 double[] answer = service.Handle(new double[10]);   // null - ошибка, причина в логе
 ```
 
-Полный пример — прогноз временного ряда: [SimulationForecast.cs](NN.Eva.Test/SimulationExamples/SimulationForecast.cs). Пример агента RL, который учится играть в упрощённый блэкджек: [SimulationBlackJack.cs](NN.Eva.Test/SimulationExamples/SimulationBlackJack.cs).
+Полный пример — прогноз временного ряда: [SimulationForecast.cs](https://github.com/Turchak411/NN.Eva/blob/master/NN.Eva.Test/SimulationExamples/SimulationForecast.cs). Пример агента RL, который учится играть в упрощённый блэкджек: [SimulationBlackJack.cs](https://github.com/Turchak411/NN.Eva/blob/master/NN.Eva.Test/SimulationExamples/SimulationBlackJack.cs).
 
 ## Логирование
 
@@ -71,17 +80,26 @@ dotnet run --project NN.Eva.Test -- nn   # прогноз ряда (по умо�
 dotnet run --project NN.Eva.Test -- rl   # агент RL
 ```
 
-Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](.github/workflows/ci.yml).
+Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](https://github.com/Turchak411/NN.Eva/blob/master/.github/workflows/ci.yml).
+
+Пакеты собирает `dotnet pack` (при сборке они больше не создаются):
+
+```sh
+dotnet pack NN.Eva.sln -c Release -o artifacts                            # NN.Eva и NN.Eva.RL, с .snupkg
+dotnet pack NN.Eva.sln -c Release -o artifacts -p:VersionSuffix=preview.1  # предварительная версия
+```
+
+Версия задаётся в [Directory.Build.props](https://github.com/Turchak411/NN.Eva/blob/master/Directory.Build.props), общей для обоих пакетов. В пакеты входят README, XML-документация для IntelliSense, символы и SourceLink — отладчик открывает исходники библиотеки с GitHub.
 
 ## Документация
 
-- [docs/MIGRATION.md](docs/MIGRATION.md) — что изменилось в 1.x и как подготовиться к 2.0;
-- [docs/RL.md](docs/RL.md) — как устроен агент RL и чему он может научиться;
-- [docs/database/schema.sql](docs/database/schema.sql) — схема БД для сохранения памяти;
-- [docs/CODE_REVIEW.md](docs/CODE_REVIEW.md) — ревью кода и статус исправлений;
-- [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) — план версии 2.0;
-- [CHANGELOG.md](CHANGELOG.md) — история изменений.
+- [docs/MIGRATION.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/MIGRATION.md) — что изменилось в 1.x и как подготовиться к 2.0;
+- [docs/RL.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RL.md) — как устроен агент RL и чему он может научиться;
+- [docs/database/schema.sql](https://github.com/Turchak411/NN.Eva/blob/master/docs/database/schema.sql) — схема БД для сохранения памяти;
+- [docs/CODE_REVIEW.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/CODE_REVIEW.md) — ревью кода и статус исправлений;
+- [docs/IMPROVEMENTS.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/IMPROVEMENTS.md) — план версии 2.0;
+- [CHANGELOG.md](https://github.com/Turchak411/NN.Eva/blob/master/CHANGELOG.md) — история изменений.
 
 ## Лицензия
 
-[MIT](LICENSE)
+[MIT](https://github.com/Turchak411/NN.Eva/blob/master/LICENSE)

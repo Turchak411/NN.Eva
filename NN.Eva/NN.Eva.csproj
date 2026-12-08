@@ -3,15 +3,12 @@
   <PropertyGroup>
     <!-- netstandard2.0 - .NET Framework 4.6.1+ and Unity; net10.0 - the current LTS (net6.0 is out of support since November 2024) -->
     <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <Version>1.0.3.5</Version>
-    <Description>Library of FeedForward - Neural Network named Eva.</Description>
-    <Authors>Turchak Alexander</Authors>
-    <PackageProjectUrl>https://github.com/Turchak411/NN.Eva</PackageProjectUrl>
-    <PackageTags>AI, Artificial Intelligence, ML, MachineLearning, NN, NeuralNetworks, FeedForwad NeuralNetwork</PackageTags>
-    <RepositoryUrl>https://github.com/Turchak411/NN.Eva</RepositoryUrl>
-    <AssemblyVersion>1.0.3.5</AssemblyVersion>
-    <FileVersion>1.0.3.5</FileVersion>
+    <!-- The version, authors, license and other properties of the package are in Directory.Build.props.
+         Before, GeneratePackageOnBuild packed the package on every build, Debug too: the package is made by dotnet pack -->
+    <Description>Feed-forward neural network: training by backpropagation, RProp, parallel RProp and a genetic algorithm on datasets from files; the memory of the network in a file or MySQL.</Description>
+    <PackageTags>AI ArtificialIntelligence ML MachineLearning NN NeuralNetwork NeuralNetworks FeedForward Backpropagation RProp GeneticAlgorithm</PackageTags>
+    <!-- The last published version: the public API of 1.x stays compatible with it (see Directory.Build.props) -->
+    <PackageValidationBaselineVersion>1.0.3.4</PackageValidationBaselineVersion>
     <!-- Report known vulnerabilities in transitive dependencies too, not only in direct ones -->
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>

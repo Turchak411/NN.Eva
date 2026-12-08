@@ -20,6 +20,17 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
+        /// Checking the input dataset from a file (in the default format, all rows)
+        /// </summary>
+        /// <remarks>Restored in 1.1.0: it was removed in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use CheckInputDataset(ref string, TrainingConfiguration, NetworkStructure) or ServiceEvaNN.Train, which checks the datasets itself. " +
+                  "Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public bool CheckInputDataset(ref string errorMessage, string datasetFilepath, NetworkStructure networkStructure)
+        {
+            return CheckInputDataset(ref errorMessage, FileManager.LoadTrainingDataset(datasetFilepath), networkStructure);
+        }
+
+        /// <summary>
         /// Checking already loaded input dataset (all rows)
         /// </summary>
         internal bool CheckInputDataset(ref string errorMessage, List<double[]> dataset, NetworkStructure networkStructure)
@@ -47,6 +58,17 @@ namespace NN.Eva.Services
         public bool CheckOutputDataset(ref string errorMessage, TrainingConfiguration trainConfig, NetworkStructure networkStructure)
         {
             return CheckOutputDataset(ref errorMessage, FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename, trainConfig), networkStructure);
+        }
+
+        /// <summary>
+        /// Checking the output dataset from a file (in the default format, all rows)
+        /// </summary>
+        /// <remarks>Restored in 1.1.0: it was removed in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use CheckOutputDataset(ref string, TrainingConfiguration, NetworkStructure) or ServiceEvaNN.Train, which checks the datasets itself. " +
+                  "Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public bool CheckOutputDataset(ref string errorMessage, string datasetFilepath, NetworkStructure networkStructure)
+        {
+            return CheckOutputDataset(ref errorMessage, FileManager.LoadTrainingDataset(datasetFilepath), networkStructure);
         }
 
         /// <summary>
@@ -94,6 +116,19 @@ namespace NN.Eva.Services
             return CheckTrainingSetsCounts(ref errorMessage,
                                            FileManager.LoadTrainingDataset(trainConfig.InputDatasetFilename, trainConfig),
                                            FileManager.LoadTrainingDataset(trainConfig.OutputDatasetFilename, trainConfig));
+        }
+
+        /// <summary>
+        /// Checking the rows counts of the datasets from files (in the default format)
+        /// </summary>
+        /// <remarks>Restored in 1.1.0: it was removed in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use CheckTrainingSetsCounts(ref string, TrainingConfiguration) or ServiceEvaNN.Train, which checks the datasets itself. " +
+                  "Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public bool CheckTrainingSetsCounts(ref string errorMessage, string inputSetFilepath, string outputSetFilepath)
+        {
+            return CheckTrainingSetsCounts(ref errorMessage,
+                                           FileManager.LoadTrainingDataset(inputSetFilepath),
+                                           FileManager.LoadTrainingDataset(outputSetFilepath));
         }
 
         /// <summary>

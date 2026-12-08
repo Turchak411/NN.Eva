@@ -152,6 +152,24 @@ namespace NN.Eva.Core
         }
 
         /// <summary>
+        /// Printing learning statistic on all rows of the datasets from the training configuration
+        /// </summary>
+        /// <param name="trainingConfig"></param>
+        /// <param name="withLogging">Writing the result to the training log too</param>
+        /// <param name="elapsedTime">Training time for the training log</param>
+        /// <remarks>Restored in 1.1.0: it became private in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use ServiceEvaNN.CalculateStatistic. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public void PrintLearningStatistic(TrainingConfiguration trainingConfig, bool withLogging = false, string elapsedTime = "")
+        {
+            if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputDataSets, out List<double[]> outputDataSets))
+            {
+                return;
+            }
+
+            PrintLearningStatistic(trainingConfig, inputDataSets, outputDataSets, withLogging, elapsedTime);
+        }
+
+        /// <summary>
         /// Printing the share of correct answers of the current network (the same network that Handle() uses)
         /// </summary>
         private void PrintLearningStatistic(TrainingConfiguration trainingConfig, List<double[]> inputSets, List<double[]> outputSets, bool withLogging = false, string elapsedTime = "")
@@ -285,6 +303,20 @@ namespace NN.Eva.Core
         }
 
         /// <summary>
+        /// Checking the datasets from files (in the default format, all rows)
+        /// </summary>
+        /// <remarks>Restored in 1.1.0: it was removed in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use ServiceEvaNN.Train, which checks the datasets itself. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public bool CheckDatasets(string inputDatasetFilename, string outputDatasetFilename, NetworkStructure networkStructure)
+        {
+            return CheckDatasets(new TrainingConfiguration
+            {
+                InputDatasetFilename = inputDatasetFilename,
+                OutputDatasetFilename = outputDatasetFilename
+            }, networkStructure);
+        }
+
+        /// <summary>
         /// Checking already loaded datasets (all rows): the files are not read again
         /// </summary>
         internal bool CheckDatasets(TrainingConfiguration trainConfig, NetworkStructure networkStructure, List<double[]> inputSets, List<double[]> outputSets)
@@ -318,6 +350,28 @@ namespace NN.Eva.Core
             try
             {
                 dataset = FileManager.LoadTrainingDataset(datasetFilename, trainConfig);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ErrorType.SetMissing, ex);
+                return false;
+            }
+
+            return CheckSingleDataset(datasetFilename, dataset, datasetChecker, networkStructure, isItInputDataset);
+        }
+
+        /// <summary>
+        /// Checking one dataset from a file (in the default format, all rows)
+        /// </summary>
+        /// <remarks>Restored in 1.1.0: it was removed in 1.0.3.5, and the code compiled against 1.0.3.4 failed with MissingMethodException</remarks>
+        [Obsolete("Use ServiceEvaNN.Train, which checks the datasets itself. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public bool CheckSingleDataset(string datasetFilename, DatasetChecker datasetChecker, NetworkStructure networkStructure, bool isItInputDataset)
+        {
+            List<double[]> dataset;
+
+            try
+            {
+                dataset = FileManager.LoadTrainingDataset(datasetFilename);
             }
             catch (Exception ex)
             {
@@ -408,16 +462,33 @@ namespace NN.Eva.Core
         #region Training
 
         /// <summary>
+        /// Training network with the parameters of 1.0.3.4: without printing the statistic
+        /// </summary>
+        /// <param name="trainingConfig"></param>
+        /// <param name="iterationsToPause"></param>
+        /// <param name="unsafeTrainingMode">Ignored: the lengths of the input vectors are always checked, once before the training</param>
+        /// <remarks>Restored in 1.1.0. In 1.0.3.5 a call TrainNet(config, n, true) compiled against the overload with
+        /// printLearnStatistic and turned on the statistic instead of the unsafe mode; the code compiled against 1.0.3.4
+        /// failed with MissingMethodException. Now such a call means what it meant in 1.0.3.4</remarks>
+        [Obsolete("unsafeTrainingMode is ignored: the lengths of the input vectors are always checked. Use ServiceEvaNN.Train. " +
+                  "NetworksTeacher will be internal in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool unsafeTrainingMode)
+        {
+            TrainNet(trainingConfig, iterationsToPause, printLearnStatistic: false, unsafeTrainingMode: unsafeTrainingMode);
+        }
+
+        /// <summary>
         /// Training network
         /// </summary>
         /// <param name="trainingConfig"></param>
         /// <param name="iterationsToPause"></param>
-        /// <param name="printLearnStatistic"></param>
+        /// <param name="printLearnStatistic">Printing the statistic after the training. Before (1.0.3.5), true by default:
+        /// TrainNet(config, n) printed it, while in 1.0.3.4 it did not</param>
         /// <param name="unsafeTrainingMode">Ignored: the lengths of the input vectors are always checked, once before the training</param>
-        [Obsolete("Since 1.0.3.5 the third parameter is printLearnStatistic (before it was unsafeTrainingMode): " +
-                  "a call TrainNet(config, n, true) compiles, but means something else. Use named arguments or ServiceEvaNN.Train. " +
+        [Obsolete("Use ServiceEvaNN.Train. A call with three positional arguments TrainNet(config, n, true) is the overload of 1.0.3.4 " +
+                  "(the third parameter is unsafeTrainingMode, without the statistic); pass printLearnStatistic by name. " +
                   "NetworksTeacher will be internal in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
-        public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = true, bool unsafeTrainingMode = false)
+        public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = false, bool unsafeTrainingMode = false)
         {
             TrainingSchedule.Validate(trainingConfig, iterationsToPause, nameof(trainingConfig));
 

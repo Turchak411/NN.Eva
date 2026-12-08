@@ -6,7 +6,7 @@
 
 ## Статус исправлений
 
-✅ — исправлено: 60 из 62. Номера совпадают с разделами ревью; в столбце «Топ-10» — номер строки в таблице [«Топ-10 к исправлению»](#топ-10-к-исправлению). Мелкие замечания по стилю собраны в разделе [15](#15-стиль-кода-и-мелкие-замечания) без нумерации.
+✅ — исправлено: 61 из 62. Номера совпадают с разделами ревью; в столбце «Топ-10» — номер строки в таблице [«Топ-10 к исправлению»](#топ-10-к-исправлению). Мелкие замечания по стилю собраны в разделе [15](#15-стиль-кода-и-мелкие-замечания) без нумерации.
 
 | № | Пункт | Важность | Топ-10 |
 |---|---|---|---|
@@ -70,7 +70,7 @@
 | ✅ [14.1](#141-тесты) | Тесты | Высокая |  |
 | ✅ [14.2](#142-устаревшая-инфраструктура-тестов) | Устаревшая инфраструктура тестов | Средняя |  |
 | ✅ [14.3](#143-нет-ci-readme-и-документации) | Нет CI, README и документации | Средняя |  |
-| [14.4](#144-пакет-nuget) | Пакет NuGet | Средняя |  |
+| ✅ [14.4](#144-пакет-nuget) | Пакет NuGet | Средняя |  |
 | [14.5](#145-качество-сборки) | Качество сборки | Низкая |  |
 
 ## Содержание
@@ -180,7 +180,7 @@ RProp, ParallelRProp и ГА обучают *отдельные* объекты 
    - `DatasetChecker`: `CheckInputDataset`, `CheckOutputDataset`, `CheckTrainingSetsCounts` и `DoSimilarityGraphicReport` вместо путей к файлам принимают `TrainingConfiguration`;
    - `NetworksTeacher`: `PrintLearningStatistic` стал закрытым, `CheckDatasets`, `CheckSingleDataset` и `CheckDatasetsVectorsSimilarity` принимают `TrainingConfiguration`, а в `TrainNet` на место третьего параметра `unsafeTrainingMode` встал `printLearnStatistic`. Старый вызов `TrainNet(config, n, true)` компилируется, но значит другое.
 
-   **Решение:** в 1.x восстановлены методы фасада `ServiceEvaNN` и нужные им `FileManager.LoadTrainingDataset` и `DatasetChecker.DoSimilarityGraphicReport(string, string)`. `NetworksTeacher` и `DatasetChecker` помечены `[Obsolete]` и в 2.0 станут `internal`. У `TrainNet` отдельное предупреждение о смене смысла третьего параметра. Замены и ловушка `TrainNet(config, n, true)` описаны в [MIGRATION.md](MIGRATION.md); см. также [IMPROVEMENTS.md, 5.5](IMPROVEMENTS.md#55-совместимость-с-1x).
+   **Решение:** в 1.x восстановлены методы фасада `ServiceEvaNN` и нужные им `FileManager.LoadTrainingDataset` и `DatasetChecker.DoSimilarityGraphicReport(string, string)`. `NetworksTeacher` и `DatasetChecker` помечены `[Obsolete]` и в 2.0 станут `internal`. У `TrainNet` отдельное предупреждение о смене смысла третьего параметра. Замены и ловушка `TrainNet(config, n, true)` описаны в [MIGRATION.md](MIGRATION.md); см. также [IMPROVEMENTS.md, 5.5](IMPROVEMENTS.md#55-совместимость-с-1x). Остальные удалённые члены и прежний смысл `TrainNet(config, n, true)` восстановлены в пункте [14.4](#144-пакет-nuget).
 
 **Что сделать:** при пустой валидационной выборке считать по обучающей или явно сообщать «нет данных». Сравнивать по абсолютному допуску, а для классификации — по `argmax` или порогу 0,5:
 
@@ -1244,11 +1244,28 @@ transaction.Commit();
 - `GeneratePackageOnBuild` упаковывает пакет при каждой сборке, включая Debug. `Version`, `AssemblyVersion` и `FileVersion` дублируются вручную.
 - RL-проект в NuGet не публикуется (метаданных пакета нет) — RL-API доступен только из исходников.
 
+**Решение:** общие свойства пакетов вынесены в [Directory.Build.props](../Directory.Build.props), в `.csproj` остались только описание и теги.
+
+- **Версии по SemVer.** Версия задаётся один раз — `VersionPrefix` 1.1.0; `AssemblyVersion` и `FileVersion` выводятся из неё, а не дублируются вручную. Следующая версия — 1.1.0: после 1.0.3.4 добавлено API и пометки `[Obsolete]`. Предварительная сборка — `dotnet pack -p:VersionSuffix=preview.1`.
+- **Ломающие изменения 1.0.3.5 закрыты.** На nuget.org последняя версия — 1.0.3.4, а 1.0.3.5 есть только в репозитории. Включена проверка пакета (`EnablePackageValidation`, базовая версия 1.0.3.4): `dotnet pack` сравнивает публичное API с опубликованным пакетом и падает, если член удалён или изменён. Проверка нашла семь членов, которые удалили в 1.0.3.5 и не вернули в пункте 3.2; код, собранный под 1.0.3.4, падал на них с `MissingMethodException`. Они восстановлены с пометкой `[Obsolete]` и работают через текущие проверки:
+  - `NetworksTeacher.TrainNet(config, n, unsafeTrainingMode)`, `PrintLearningStatistic(config, withLogging, elapsedTime)`, `CheckDatasets(inputPath, outputPath, structure)`, `CheckSingleDataset(path, checker, structure, isInput)`;
+  - `DatasetChecker.CheckInputDataset`, `CheckOutputDataset` и `CheckTrainingSetsCounts` с путями к файлам.
+
+  С перегрузкой 1.0.3.4 ловушка `TrainNet(config, n, true)` закрыта: три позиционных аргумента снова выбирают её, и вызов значит то же, что в 1.0.3.4. Значение `printLearnStatistic` по умолчанию возвращено к `false`, как было в 1.0.3.4: `TrainNet(config, n)` не печатает статистику. Статистику включает именованный аргумент `printLearnStatistic: true`. Осталось одно отличие — CP0008 для четырёх `enum`: в 1.0.3.4 была сборка `net6.0`, а теперь .NET 6–9 получают `netstandard2.0`, в справочной сборке которой у `System.Enum` нет `ISpanFormattable`. Во время выполнения `enum` наследуется от `System.Enum` среды и реализует интерфейс, как раньше, поэтому отличие подавлено с объяснением в [CompatibilitySuppressions.xml](../NN.Eva/CompatibilitySuppressions.xml).
+- **Метаданные пакета:** `PackageLicenseExpression` MIT, README внутри пакета (ссылки в нём абсолютные, чтобы работали на nuget.org), `Copyright`, `RepositoryType`, ссылка на CHANGELOG в `PackageReleaseNotes`. Описание переписано, теги — через пробел, без опечатки `FeedForwad`.
+- **XML-документация** (`GenerateDocumentationFile`) — подсказки IntelliSense в пакете. Предупреждения о членах и параметрах без комментария (CS1591, CS1573) отключены: комментарии есть не везде. Некорректный XML в комментарии (CS1570, неэкранированный `&` в ссылке в `ActivationElliottSymmetric`) исправлен и остаётся предупреждением.
+- **Символы и SourceLink:** `.snupkg`, `PublishRepositoryUrl`, `EmbedUntrackedSources`; SourceLink для GitHub встроен в .NET SDK 8+. В CI включается `ContinuousIntegrationBuild`, чтобы пути в символах не зависели от машины сборки. Проверено: pdb ссылается на `raw.githubusercontent.com/Turchak411/NN.Eva/<commit>`.
+- **`GeneratePackageOnBuild` убран:** пакеты собирает `dotnet pack`. CI собирает их на Linux (вместе с проверкой API) и сохраняет артефактом.
+- **NN.Eva.RL — отдельный пакет** с теми же метаданными. Он пользуется внутренним API NN.Eva (`InternalsVisibleTo`), поэтому зависит ровно от той же версии: `[1.1.0]`, а не «1.1.0 или новее». Иначе обновление одного NN.Eva могло бы сломать агента. Для первой версии NN.Eva.RL проверка API отключена: сравнивать не с чем.
+- **Иконки нет:** в репозитории нет изображения, а выбрать его должен автор. Достаточно добавить `PackageIcon` и файл в `Directory.Build.props`.
+
+Тесты [UnitTestPackageCompatibility](../NN.Eva.NUnitTest/UnitTestPackageCompatibility.cs) проверяют, что восстановленные члены публичны и помечены `[Obsolete]`, что `TrainNet` с двумя и тремя позиционными аргументами работает как в 1.0.3.4 и что проверки датасетов по путям работают. 310 тестов проходят, сборка без предупреждений; `dotnet pack` создаёт `NN.Eva.1.1.0` и `NN.Eva.RL.1.1.0` с `.snupkg`. Изменения для пользователей описаны в [MIGRATION.md, разделы 1 и 16](MIGRATION.md#1-методы-изменённые-в-1035-и-networksteachertrainnet).
+
 ### 14.5. Качество сборки
 
 **Важность: низкая.**
 
-18 предупреждений при сборке. Не включены `Nullable`, анализаторы, `TreatWarningsAsErrors`; нет общего `Directory.Build.props`.
+18 предупреждений при сборке. Не включены `Nullable`, анализаторы, `TreatWarningsAsErrors`; нет общего `Directory.Build.props`. Обновление: `Directory.Build.props` появился в пункте 14.4 — в нём версия и свойства пакетов; остальное из этого пункта не сделано.
 
 ---
 
