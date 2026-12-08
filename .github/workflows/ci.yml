@@ -1,8 +1,11 @@
 name: CI
 
+# dev - development of 2.0, release/1.x - fixes of 1.x (docs/RELEASING.md).
+# A tag version-X.Y.Z builds the packages of the release; they are published to NuGet by hand from the artifact "packages"
 on:
   push:
-    branches: [master]
+    branches: [master, dev, 'release/**']
+    tags: ['version-*']
   pull_request:
   workflow_dispatch:
 
@@ -42,7 +45,18 @@ jobs:
       - name: Run the example of the RL agent
         run: dotnet run --project NN.Eva.Test --configuration Release --no-build -- rl
 
-      # The packages are made once: on Linux. dotnet pack also compares the public API of NN.Eva with the published version
+      # The tag of a release must name the version of the packages: version-1.1.1 packs 1.1.1, not 1.1.0
+      - name: Check the version of the tag
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/version-')
+        run: |
+          version=$(dotnet msbuild NN.Eva/NN.Eva.csproj -getProperty:Version)
+          if [ "version-$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match the version $version of the packages (Directory.Build.props)"
+            exit 1
+          fi
+
+      # The packages are made once: on Linux. dotnet pack also validates the public API of the packages
+      # (with the baseline version of the branch, if it has one: docs/RELEASING.md)
       - name: Pack
         if: runner.os == 'Linux'
         run: dotnet pack NN.Eva.sln --configuration Release --no-build --output artifacts

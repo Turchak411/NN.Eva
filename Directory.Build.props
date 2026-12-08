@@ -7,9 +7,12 @@
       The version of the packages, of the assemblies and of the files (AssemblyVersion and FileVersion are derived from it).
       Semantic versioning: MAJOR.MINOR.PATCH - a patch fixes bugs, a minor version adds API and marks API [Obsolete],
       a major version (2.0) removes it. Before, the versions had four numbers and the breaking changes went out in 1.0.3.5.
-      A pre-release build: dotnet pack -p:VersionSuffix=preview.1
+      The branch dev develops 2.0, so its builds are pre-releases 2.0.0-preview.N: increase N before every preview
+      release and remove VersionSuffix for the release 2.0.0. The fixes of 1.x go to the branch release/1.x
+      (docs/RELEASING.md). Before, dev had 1.1.0
     -->
-    <VersionPrefix>1.1.0</VersionPrefix>
+    <VersionPrefix>2.0.0</VersionPrefix>
+    <VersionSuffix>preview.1</VersionSuffix>
 
     <Authors>Turchak Alexander</Authors>
     <Copyright>Copyright (c) Turchak Alexander</Copyright>
@@ -69,7 +72,11 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
 
-    <!-- The public API is compared with the last published version: a removed or changed member fails dotnet pack -->
+    <!--
+      Package validation compares the API of netstandard2.0 and net10.0 in the package. Before, it also compared
+      the API with the published 1.0.3.4: 2.0 is a new major version and may break the API of 1.x, so there is no
+      baseline until 2.0.0 is released; then PackageValidationBaselineVersion is 2.0.0 (docs/RELEASING.md)
+    -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 

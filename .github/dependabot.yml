@@ -1,0 +1,25 @@
+# Updates of the dependencies (docs/IMPROVEMENTS.md, section 12). Dependabot reads this file from the default branch (master)
+# and opens the pull requests to dev: the development branch
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+    # The dependencies of the packages are minimum versions on purpose: MySql.Data 9.2.0 is the lowest version without
+    # vulnerable dependencies, Microsoft.Extensions.Logging.Abstractions 2.1.1 the lowest one with ILogger for netstandard2.0.
+    # Raising a minimum forces it on the users of the package; a vulnerability fails the build anyway (NuGet audit)
+    ignore:
+      - dependency-name: MySql.Data
+      - dependency-name: Microsoft.Extensions.Logging.Abstractions
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
