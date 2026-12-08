@@ -42,18 +42,9 @@ namespace NN.Eva.RL
 
             if (FileManager.PrepareMemory(trainingConfiguration.MemoryFolder, networkStructure))
             {
-                try
-                {
 #pragma warning disable CS0618 // See the field
-                    _RLManager = new RLManager(networkStructure, configModel, trainingConfiguration, new MemoryLocation(trainingConfiguration.MemoryFolder));
+                return TrySetAgent(() => new RLManager(networkStructure, configModel, trainingConfiguration, new MemoryLocation(trainingConfiguration.MemoryFolder)));
 #pragma warning restore CS0618
-                }
-                catch
-                {
-                    return false;
-                }
-
-                return true;
             }
             else
             {
@@ -76,18 +67,9 @@ namespace NN.Eva.RL
 
             if (FileManager.PrepareMemory(memoryFolder, networkStructure))
             {
-                try
-                {
 #pragma warning disable CS0618 // See the field
-                    _RLManager = new RLManager(networkStructure, configModel, new MemoryLocation(memoryFolder));
+                return TrySetAgent(() => new RLManager(networkStructure, configModel, new MemoryLocation(memoryFolder)));
 #pragma warning restore CS0618
-                }
-                catch
-                {
-                    return false;
-                }
-
-                return true;
             }
             else
             {
@@ -95,11 +77,43 @@ namespace NN.Eva.RL
             }
         }
 
+#pragma warning disable CS0618 // See the field
+        /// <summary>
+        /// The created agent replaces the previous one only if its memory is loaded. Before, an agent whose memory
+        /// could not be loaded was kept, CreateAgent returned true, and UseAgent returned zero Q-values;
+        /// an exception of the creation was not logged
+        /// </summary>
+        private bool TrySetAgent(Func<RLManager> createAgent)
+        {
+            RLManager agent;
+
+            try
+            {
+                agent = createAgent();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ErrorType.MemoryInitializeError, ex);
+                return false;
+            }
+
+            // The reason is logged by the agent:
+            if (!agent.IsNetworkLoaded)
+            {
+                return false;
+            }
+
+            _RLManager = agent;
+            return true;
+        }
+#pragma warning restore CS0618
+
         /// <summary>
         /// Handling data by Agent
         /// </summary>
         /// <param name="environmentInteractionModel">Environment interaction model</param>
-        /// <returns>Vector-classes</returns>
+        /// <returns>Q-values of the actions; null - an error (it is logged with the whole exception:
+        /// before, the agent returned zero Q-values instead, and the reason was not logged)</returns>
         public double[] UseAgent(RLWorkingModel environmentInteractionModel)
         {
             if (_RLManager == null)
@@ -112,8 +126,14 @@ namespace NN.Eva.RL
             {
                 return _RLManager.UseAgent(environmentInteractionModel);
             }
-            catch
+            catch (Exception ex)
             {
+                // Logged by the agent, also an exception it did not expect:
+                if (!Logger.IsLogged(ex))
+                {
+                    Logger.LogError(ErrorType.UnknownError, ex, "Agent using failed!");
+                }
+
                 return null;
             }
         }
@@ -141,37 +161,32 @@ namespace NN.Eva.RL
         /// Training tick for RL-Agent. The priority of the process is not changed
         /// </summary>
         /// <param name="workingModel"></param>
+        /// <returns>Q-values of the actions (the action chosen ε-greedy has the greatest value);
+        /// null - the environment is the failure one, and the agent is re-trained</returns>
+        /// <exception cref="InvalidOperationException">The agent is not created, its memory is invalid
+        /// or it is created without a training configuration (before, Exception)</exception>
+        /// <exception cref="ArgumentException">The length of the environment does not match the network
+        /// (before, zero Q-values were returned)</exception>
         public double[] TrainingTick(RLWorkingModel workingModel)
         {
             // Check for unexistent network:
             if (_RLManager == null)
             {
                 Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Training tick failed!");
-                throw new Exception("Training tick failed!");
+                throw new InvalidOperationException("Training tick failed: the agent is not created.");
             }
 
             // A tick prints nothing if everything is right (before, the start of the memory check, its result
             // and the time of the tick were printed on every tick):
-            if (_RLManager.CheckMemory(false))
+            if (!_RLManager.CheckMemory(false))
             {
-                double[] agentResult;
-
-                try
-                {
-                    agentResult = _RLManager.UseAgent(workingModel, true);
-                }
-                catch(Exception ex)
-                {
-                    throw ex;
-                }
-
-                return agentResult;
+                // The problem of the memory is logged by the check (before, "Training tick failed!" was also printed):
+                throw new InvalidOperationException("Training tick failed: the agent's memory is invalid, see the log.");
             }
-            else
-            {
-                Console.WriteLine("Training tick failed!");
-                throw new Exception("Training tick failed!");
-            }
+
+            // An error is logged by the agent and thrown with its stack (before, catch (Exception ex) { throw ex; } lost it,
+            // and most errors were not thrown at all: the agent returned zero Q-values):
+            return _RLManager.UseAgent(workingModel, true);
         }
 
         /// <summary>
@@ -220,7 +235,7 @@ namespace NN.Eva.RL
 
         private bool Backup(string memoryFolder, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
-            return FacadeCall.TryRun(_RLManager, "Database memory backuping failed!", () =>
+            return FacadeCall.TryRun(_RLManager, ErrorType.MemoryBackupError, "Database memory backuping failed!", () =>
             {
                 if (!_RLManager.CheckMemory())
                 {
@@ -240,7 +255,7 @@ namespace NN.Eva.RL
         /// <returns>State of operation success: false if there is no backup to delete or deleting failed</returns>
         public bool DBMemoryAbort(DatabaseConfig dbConfig)
         {
-            return FacadeCall.TryRun(_RLManager, "Database memory aborting failed!", () =>
+            return FacadeCall.TryRun(_RLManager, ErrorType.DBDeleteError, "Database memory aborting failed!", () =>
             {
                 _RLManager.DBMemoryAbort(dbConfig);
                 return true;
@@ -257,7 +272,7 @@ namespace NN.Eva.RL
         /// <returns>State of operation success: false if the network is not found, its data is inconsistent or loading failed</returns>
         public bool DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
-            return FacadeCall.TryRun(_RLManager, "Database memory loading failed!", () =>
+            return FacadeCall.TryRun(_RLManager, ErrorType.DBMemoryLoadError, "Database memory loading failed!", () =>
             {
                 _RLManager.DBMemoryLoad(dbConfig, networkID, destinationMemoryFilePath);
                 return true;

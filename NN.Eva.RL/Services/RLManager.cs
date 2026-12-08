@@ -39,6 +39,11 @@ namespace NN.Eva.RL.Services
         public int IterationsDone { get; private set; } = 0;
 
         /// <summary>
+        /// The memory of the agent is loaded: false - its creation failed (the reason is logged)
+        /// </summary>
+        internal bool IsNetworkLoaded => _keeper.Network != null;
+
+        /// <summary>
         /// Agent from the memory folder of the last created network (FileManager.MemoryFolderPath)
         /// </summary>
         public RLManager(NetworkStructure networkStructure, RLConfigModelTraining configModel, TrainingConfigurationLite trainingConfiguration)
@@ -76,21 +81,27 @@ namespace NN.Eva.RL.Services
             _keeper.LoadInitialNetwork();
         }
 
+        /// <summary>
+        /// Q-values of the actions in the current environment. With training: a failure environment re-trains the agent
+        /// (the result is null), otherwise the action is chosen ε-greedy and remembered in the history.
+        /// An error is logged and thrown: before, the agent logged it and returned zero Q-values,
+        /// which the caller could not tell from an answer
+        /// </summary>
+        /// <exception cref="ArgumentException">The length of the environment plus the count of actions differs from
+        /// the network's input vector length (before, NullReferenceException was caught, and zeros were returned)</exception>
+        /// <exception cref="InvalidOperationException">The agent's memory is not loaded, or a failure environment
+        /// with training and the agent is created without a training configuration</exception>
         public double[] UseAgent(RLWorkingModel workingModel, bool withTraining = false)
         {
-            try 
+            try
             {
-                if(Enumerable.SequenceEqual(workingModel.CurrentEnvironment, workingModel.FailureEnvironment) &&
-                   withTraining)
+                // withTraining is checked first: the inference does not need FailureEnvironment (before, null threw
+                // ArgumentNullException, and the agent returned zero Q-values):
+                if (withTraining && workingModel.FailureEnvironment != null &&
+                    Enumerable.SequenceEqual(workingModel.CurrentEnvironment, workingModel.FailureEnvironment))
                 {
-                    try
-                    {
-                        HandleAgentFailure();
-                    }
-                    catch (Exception ex)
-                    {
-                        throw ex;
-                    }
+                    // Before, it was wrapped in catch (Exception ex) { throw ex; }, which lost the stack:
+                    HandleAgentFailure();
 
                     return null;
                 }
@@ -99,30 +110,46 @@ namespace NN.Eva.RL.Services
             }
             catch (Exception ex)
             {
-                Logger.LogError(ErrorType.TrainError, ex);
-                return new double[_configModel.ActionsCount];
+                // Logged once: the errors found by Handle and HandleAgentFailure are logged there with their own types
+                if (!Logger.IsLogged(ex))
+                {
+                    Logger.LogError(withTraining ? ErrorType.TrainError : ErrorType.UnknownError, ex);
+                }
+
+                throw;
             }
         }
 
         private double[] Handle(RLWorkingModel workingModel, bool withTraining = false)
         {
-            string handlingErrorText = "";
             double[] agentQValues = new double[_configModel.ActionsCount];
 
             // One network for all actions (DBMemoryLoad can replace it):
             NeuralNetwork network = _keeper.Network;
+
+            if (network == null)
+            {
+                throw new InvalidOperationException("The agent's memory is not loaded: see the error of its creation in the log.");
+            }
 
             for(int i = 0; i < agentQValues.Length; i++)
             {
                 double[] actionsVector = new double[_configModel.ActionsCount];
                 actionsVector[i] = 1;
 
-                agentQValues[i] = network.Handle(workingModel.CurrentEnvironment.Concat(actionsVector).ToArray(), ref handlingErrorText)[0];
-            }
+                string handlingErrorText = "";
+                double[] result = network.Handle(workingModel.CurrentEnvironment.Concat(actionsVector).ToArray(), ref handlingErrorText);
 
-            if(handlingErrorText != "")
-            {
-                Logger.LogError(ErrorType.UnknownError, handlingErrorText);
+                // Before, [0] of null threw NullReferenceException, and the check of the error text after the loop was unreachable:
+                if (result == null)
+                {
+                    var error = new ArgumentException(handlingErrorText + "\n(the input vector is the environment and " +
+                                                   _configModel.ActionsCount + " values of the action)", nameof(workingModel));
+                    Logger.LogError(ErrorType.NonEqualsInputLengths, error, "");
+                    throw error;
+                }
+
+                agentQValues[i] = result[0];
             }
 
             if (withTraining)
@@ -131,16 +158,17 @@ namespace NN.Eva.RL.Services
                 double[] newEnvironment = new double[workingModel.CurrentEnvironment.Length];
                 Array.Copy(workingModel.CurrentEnvironment, newEnvironment, workingModel.CurrentEnvironment.Length);
 
-                // User greedy strategy feature:
-                agentQValues = UseGreedyStrategy(agentQValues);
+                // ε-greedy: with the probability GreedyChance a random action is explored instead of the best one
+                int actionIndex = ChooseAction(agentQValues);
 
-                // Writing to history tail:
+                // Writing to history tail: the Q-values of the network and the chosen action. Before, the Q-values were swapped,
+                // so that the random action looked the best, and the swapped vector was the target of the re-training:
                 _configModel.MainTail.Add(
                 new RLTail
                 {
                     Environment = newEnvironment,
                     QValues = agentQValues,
-                    ActionIndex = GetMaxIndex(agentQValues)
+                    ActionIndex = actionIndex
                 });
 
                 if (_configModel.MainTail.Count > _configModel.MainTailMaxLength)
@@ -160,12 +188,16 @@ namespace NN.Eva.RL.Services
                         _configModel.FantomTail.RemoveAt(0);
                     }
                 }
+
+                // The caller takes the action with the greatest value (as before): the chosen action is the greatest one in the result.
+                // A copy: the history keeps the values of the network (the caller can change the returned array)
+                return WithChosenActionGreatest(agentQValues, actionIndex);
             }
 
             return agentQValues;
         }
 
-        private int GetMaxIndex(double[] qValues)
+        private static int GetMaxIndex(double[] qValues)
         {
             double maxValue = qValues.Max();
 
@@ -180,23 +212,39 @@ namespace NN.Eva.RL.Services
             return qValues.Length - 1;
         }
 
-        private double[] UseGreedyStrategy(double[] values)
+        /// <summary>
+        /// One generator for the whole agent (before, a new Random on every call: the calls within one tick of the clock
+        /// on .NET Framework got the same sequence)
+        /// </summary>
+        private readonly Random _random = RandomFactory.Create();
+
+        /// <summary>
+        /// ε-greedy choice of the action: a random one with the probability GreedyChance, otherwise the best one
+        /// </summary>
+        private int ChooseAction(double[] qValues)
         {
-            Random rnd = new Random();
-
-            if(rnd.NextDouble() < _configModel.GreedyChance)
+            if (_random.NextDouble() < _configModel.GreedyChance)
             {
-                int fakeIndex = rnd.Next(values.Length);
-                int maxIndex = GetMaxIndex(values);
-
-                double temp = values[fakeIndex];
-                values[fakeIndex] = values[maxIndex];
-                values[maxIndex] = temp;
-
                 // Before, "Used Greedy Strategy!" was printed here: on a large part of the agent's actions
+                return _random.Next(qValues.Length);
             }
 
-            return values;
+            return GetMaxIndex(qValues);
+        }
+
+        /// <summary>
+        /// Copy of the Q-values where the chosen action has the greatest value: its value and the greatest one are swapped
+        /// </summary>
+        internal static double[] WithChosenActionGreatest(double[] qValues, int actionIndex)
+        {
+            double[] result = (double[])qValues.Clone();
+            int maxIndex = GetMaxIndex(result);
+
+            double temp = result[actionIndex];
+            result[actionIndex] = result[maxIndex];
+            result[maxIndex] = temp;
+
+            return result;
         }
 
         #region Training
@@ -205,8 +253,10 @@ namespace NN.Eva.RL.Services
         {
             if(_trainingConfiguration == null)
             {
-                Logger.LogError(ErrorType.NoTrainingConfiguration);
-                throw new Exception("No training configuration!");
+                // InvalidOperationException (before, Exception): the agent is used correctly, but it can't be re-trained
+                var error = new InvalidOperationException("No training configuration! Create the agent with TrainingConfigurationLite to train it.");
+                Logger.LogError(ErrorType.NoTrainingConfiguration, error, "");
+                throw error;
             }
 
             // Updating values for tails:
@@ -223,7 +273,7 @@ namespace NN.Eva.RL.Services
             // Save memory:
             _keeper.Network.SaveMemory(_keeper.MemoryLocation.NetworkMemoryFilePath, _networkStructure);
 
-            Console.WriteLine("Correcting success for Agent's memory!");
+            Logger.Info("Correcting success for Agent's memory!");
         }
 
         private List<RLTail> UpdateTail(List<RLTail> tail, double changingValue)
@@ -258,7 +308,7 @@ namespace NN.Eva.RL.Services
             List<double[]> inputDataSets = _datasetGenerator.CreateInputSets(_configModel.FantomTail.Concat(_configModel.MainTail).ToList());
             List<double[]> outputDataSets = _datasetGenerator.CreateOutputSets(_configModel.FantomTail.Concat(_configModel.MainTail).ToList());
 
-            Console.WriteLine("Re-training start...");
+            Logger.Info("Re-training start...");
             try
             {
                 var wholeRetraining = new TrainingConfiguration
@@ -294,7 +344,7 @@ namespace NN.Eva.RL.Services
                 // В общем случае - получение данных обученной сети от "подучителя":
                 _keeper.Network = netSubTeacher.Network;
 
-                Console.WriteLine("Re-training success!");
+                Logger.Info("Re-training success!");
             }
             catch (Exception ex)
             {

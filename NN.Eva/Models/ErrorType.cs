@@ -26,6 +26,14 @@ namespace NN.Eva.Models
         NonEqualsInputLengths,
         OperationWithNonexistentNetwork,
         NoTrainingConfiguration,
-        MemoryFolderNotSet
+        MemoryFolderNotSet,
+        /// <summary>
+        /// Saving the local backup of the memory failed (before, the facade returned false without a log)
+        /// </summary>
+        MemoryBackupError,
+        /// <summary>
+        /// Creating the similarity report failed (before, only ex.Message was printed to the console)
+        /// </summary>
+        ReportError
     }
 }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using NN.Eva.Models.Database;
 using System.Diagnostics;
+using System.IO;
 
 namespace NN.Eva.Core
 {
@@ -44,6 +45,11 @@ namespace NN.Eva.Core
         internal MemoryLocation MemoryLocation => _keeper.MemoryLocation;
 
         /// <summary>
+        /// The memory of the network is loaded: false - its creation failed (the reason is logged)
+        /// </summary>
+        internal bool IsNetworkLoaded => _keeper.Network != null;
+
+        /// <summary>
         /// Teacher of the network from the memory folder of the last created network (FileManager.MemoryFolderPath)
         /// </summary>
         /// <param name="networkStructure"></param>
@@ -74,6 +80,9 @@ namespace NN.Eva.Core
             // One network for all test vectors (a training in another thread can replace it):
             NeuralNetwork net = _keeper.Network;
 
+            // One line of the answers: before, it was printed to the console part by part
+            var parts = new List<(string Text, ConsoleColor Color)>();
+
             for (int k = 0; k < TestVectors.Count; k++)
             {
                 // Получение ответа:
@@ -85,22 +94,18 @@ namespace NN.Eva.Core
                     // All outputs of the network (before, only the first one); one output is printed as before:
                     if (outputVector.Length == 1)
                     {
-                        Console.ForegroundColor = GetColorByActivation(outputVector[0]);
-                        Console.Write($"{outputVector[0]:f5}\t");
+                        parts.Add(($"{outputVector[0]:f5}\t", GetColorByActivation(outputVector[0])));
                         continue;
                     }
 
-                    Console.ForegroundColor = ConsoleColor.Gray;
-                    Console.Write('[');
+                    parts.Add(("[", ConsoleColor.Gray));
 
                     for (int i = 0; i < outputVector.Length; i++)
                     {
-                        Console.ForegroundColor = GetColorByActivation(outputVector[i]);
-                        Console.Write(i == 0 ? $"{outputVector[i]:f5}" : $" {outputVector[i]:f5}");
+                        parts.Add((i == 0 ? $"{outputVector[i]:f5}" : $" {outputVector[i]:f5}", GetColorByActivation(outputVector[i])));
                     }
 
-                    Console.ForegroundColor = ConsoleColor.Gray;
-                    Console.Write("]\t");
+                    parts.Add(("]\t", ConsoleColor.Gray));
                 }
                 else
                 {
@@ -109,8 +114,7 @@ namespace NN.Eva.Core
                 }
             }
 
-            Console.ForegroundColor = ConsoleColor.Gray;
-            Console.Write('\n');
+            Logger.InfoParts(parts);
         }
 
         private ConsoleColor GetColorByActivation(double value)
@@ -152,17 +156,17 @@ namespace NN.Eva.Core
         /// </summary>
         private void PrintLearningStatistic(TrainingConfiguration trainingConfig, List<double[]> inputSets, List<double[]> outputSets, bool withLogging = false, string elapsedTime = "")
         {
-            Console.WriteLine("Start calculating statistic...");
+            Logger.Info("Start calculating statistic...");
 
             if (inputSets.Count == 0)
             {
-                Console.WriteLine("There is no data to calculate statistic!");
+                Logger.Info("There is no data to calculate statistic!");
                 return;
             }
 
             bool isClassification = IsClassificationSet(outputSets);
 
-            Console.WriteLine(isClassification
+            Logger.Info(isClassification
                 ? "All targets are 0 or 1: an answer is correct if it is on the right side of " + ClassificationThreshold
                 : "An answer is correct if its relative error is at most " + RegressionRelativeTolerance * 100 + "%");
 
@@ -204,9 +208,9 @@ namespace NN.Eva.Core
             }
 
             // inputSets is not empty here, so the sum is not zero:
-            Console.WriteLine("Test passed: {0}\nTest failed: {1}\nPercent learned: {2:f2}", testPassed,
-                                                                                             testFailed,
-                                                                                             (double)testPassed * 100 / (testPassed + testFailed));
+            Logger.Info(string.Format("Test passed: {0}\nTest failed: {1}\nPercent learned: {2:f2}", testPassed,
+                                                                                                    testFailed,
+                                                                                                    (double)testPassed * 100 / (testPassed + testFailed)));
         }
 
         /// <summary>
@@ -285,7 +289,7 @@ namespace NN.Eva.Core
         /// </summary>
         internal bool CheckDatasets(TrainingConfiguration trainConfig, NetworkStructure networkStructure, List<double[]> inputSets, List<double[]> outputSets)
         {
-            Console.WriteLine("Start datasets cheсking...");
+            Logger.Info("Start datasets cheсking...");
 
             DatasetChecker datasetChecker = new DatasetChecker();
 
@@ -294,17 +298,12 @@ namespace NN.Eva.Core
 
             if (isDatasetsRowsCountEquals)
             {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("Dataset's rows counts is valid!");
+                Logger.Success("Dataset's rows counts is valid!");
             }
             else
             {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"Dataset's rows counts is invalid!");
-                Console.WriteLine(errorMessage);
+                Logger.Problem("Dataset's rows counts is invalid!\n" + errorMessage);
             }
-
-            Console.ForegroundColor = ConsoleColor.Gray;
 
             return CheckSingleDataset(trainConfig.InputDatasetFilename, inputSets, datasetChecker, networkStructure, true) &&
                    CheckSingleDataset(trainConfig.OutputDatasetFilename, outputSets, datasetChecker, networkStructure, false) && isDatasetsRowsCountEquals;
@@ -333,46 +332,53 @@ namespace NN.Eva.Core
         {
             bool isValid = true;
 
-            Console.WriteLine($"Start dataset \"{datasetFilename}\" cheсking...");
+            Logger.Info($"Start dataset \"{datasetFilename}\" cheсking...");
 
             string errorMessage = "";
 
-            bool isCurrentDatasetValid = isItInputDataset ? 
+            bool isCurrentDatasetValid = isItInputDataset ?
                                          datasetChecker.CheckInputDataset(ref errorMessage, dataset, networkStructure) :
                                          datasetChecker.CheckOutputDataset(ref errorMessage, dataset, networkStructure);
 
             if (isCurrentDatasetValid)
             {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine($"\"{datasetFilename}\" is valid for inputed network structure!");
+                Logger.Success($"\"{datasetFilename}\" is valid for inputed network structure!");
             }
             else
             {
                 isValid = false;
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine($"\"{datasetFilename}\" - is invalid!");
-                Console.WriteLine(errorMessage);
+                Logger.Problem($"\"{datasetFilename}\" - is invalid!\n" + errorMessage);
             }
-
-            Console.ForegroundColor = ConsoleColor.Gray;
 
             return isValid;
         }
 
         public void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig)
         {
-            // The input dataset is read in the format of the training configuration:
-            CheckDatasetsVectorsSimilarity((datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(trainConfig, reportName));
+            CheckDatasetsVectorsSimilarity(trainConfig, null);
         }
 
         public void CheckDatasetsVectorsSimilarity(string inputDatasetFilename)
         {
-            CheckDatasetsVectorsSimilarity((datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(inputDatasetFilename, reportName));
+            CheckDatasetsVectorsSimilarity(inputDatasetFilename, null);
         }
 
-        private void CheckDatasetsVectorsSimilarity(Action<DatasetChecker, string> doReport)
+        /// <param name="reportFolder">Folder of the report; null - the current folder (as before)</param>
+        internal void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig, string reportFolder)
         {
-            Console.WriteLine("Starting dataset's vectors similarity...");
+            // The input dataset is read in the format of the training configuration:
+            MakeSimilarityReport(reportFolder, (datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(trainConfig, reportName));
+        }
+
+        /// <param name="reportFolder">Folder of the report; null - the current folder (as before)</param>
+        internal void CheckDatasetsVectorsSimilarity(string inputDatasetFilename, string reportFolder)
+        {
+            MakeSimilarityReport(reportFolder, (datasetChecker, reportName) => datasetChecker.DoSimilarityGraphicReport(inputDatasetFilename, reportName));
+        }
+
+        private void MakeSimilarityReport(string reportFolder, Action<DatasetChecker, string> doReport)
+        {
+            Logger.Info("Starting dataset's vectors similarity...");
 
             DatasetChecker datasetChecker = new DatasetChecker();
 
@@ -380,19 +386,21 @@ namespace NN.Eva.Core
             {
                 string reportName = "report_dataset_" + DateTime.Now.Ticks;
 
+                if (reportFolder != null)
+                {
+                    Directory.CreateDirectory(reportFolder);
+                    reportName = Path.Combine(reportFolder, reportName);
+                }
+
                 doReport(datasetChecker, reportName);
 
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("Report created successfully!\nFilename: " + reportName + ".zip");
+                Logger.Success("Report created successfully!\nFilename: " + reportName + ".zip");
             }
             catch (Exception ex)
             {
-                // The reason is printed (before, only "Error in report creating!"):
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("Error in report creating: " + ex.Message);
+                // The whole exception is logged (before, ex.Message was printed to the console, and before that - only "Error in report creating!"):
+                Logger.LogError(ErrorType.ReportError, ex);
             }
-
-            Console.ForegroundColor = ConsoleColor.Gray;
         }
 
         #endregion
@@ -470,7 +478,7 @@ namespace NN.Eva.Core
 
             #endregion
 
-            Console.WriteLine("Training start...");
+            Logger.Info("Training start...");
             try
             {
                 // All settings are copied to the parts (learning rate, shuffling...); the learning rate decreases
@@ -506,11 +514,11 @@ namespace NN.Eva.Core
                     return;
                 }
 
-                Console.WriteLine("Training success!");
+                Logger.Info("Training success!");
 
                 // Print spend time in [HH:MM:SS]:
                 string elapsedTime = Logger.FormatElapsedTime(stopWatch.Elapsed);
-                Console.WriteLine("Time spend: " + elapsedTime);
+                Logger.Info("Time spend: " + elapsedTime);
 
                 if(printLearnStatistic)
                 {
@@ -520,7 +528,7 @@ namespace NN.Eva.Core
                     }
                     else
                     {
-                        Console.WriteLine("Validation set is empty (ValidationSetSize = 0): statistic is calculated on the training set.");
+                        Logger.Info("Validation set is empty (ValidationSetSize = 0): statistic is calculated on the training set.");
                         PrintLearningStatistic(trainingConfig, inputDataSets_training, outputDataSets_training, true, elapsedTime);
                     }
                 }
@@ -528,7 +536,7 @@ namespace NN.Eva.Core
             catch (OperationCanceledException)
             {
                 // Canceled by the user, not an error: the network and its memory stay after the last finished part
-                Console.WriteLine("Training canceled.");
+                Logger.Info("Training canceled.");
                 throw;
             }
             catch (Exception ex)
@@ -604,27 +612,35 @@ namespace NN.Eva.Core
 
         #region Handling
 
+        /// <summary>
+        /// Answer of the network; null - an error, it is logged (before, an exception gave null without a log)
+        /// </summary>
         public double[] Handle(double[] data)
         {
-            try
-            {
-                string handlingErrorText = "";
-                double[] netResult = _keeper.Network.Handle(data, ref handlingErrorText);
+            // One network for the call (a training in another thread can replace it):
+            NeuralNetwork network = _keeper.Network;
 
-                if (netResult == null)
-                {
-                    Logger.LogError(ErrorType.NonEqualsInputLengths, handlingErrorText);
-                    return null;
-                }
-                else
-                {
-                    return netResult;
-                }
-            }
-            catch
+            if (network == null)
             {
+                Logger.LogError(ErrorType.MemoryInitializeError, "Handling failed: the network's memory is not loaded!");
                 return null;
             }
+
+            if (data == null)
+            {
+                Logger.LogError(ErrorType.NonEqualsInputLengths, "Handling failed: the input vector is null!");
+                return null;
+            }
+
+            string handlingErrorText = "";
+            double[] netResult = network.Handle(data, ref handlingErrorText);
+
+            if (netResult == null)
+            {
+                Logger.LogError(ErrorType.NonEqualsInputLengths, handlingErrorText);
+            }
+
+            return netResult;
         }
 
         #endregion

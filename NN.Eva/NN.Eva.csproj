@@ -25,12 +25,15 @@
     Versions are minimums (no [x] brackets), so consumers of the package can move to newer patched versions themselves.
     MySql.Data 9.2.0 is the lowest version without vulnerable transitive dependencies
     (8.x and 9.0-9.1 pull vulnerable System.Text.Json or BouncyCastle.Cryptography).
-    The database driver is the only dependency: System.Drawing.Common (image of the similarity report) and System.Management
+    The database driver and the logging abstractions are the only dependencies: System.Drawing.Common (image of the similarity report) and System.Management
     (processor of the training log) worked on Windows only; they are replaced by PngWriter and RuntimeInformation.
     MySQL storage moves to a separate package in 2.0 (docs/IMPROVEMENTS.md, section 10).
+    Microsoft.Extensions.Logging.Abstractions 2.1.1 is the lowest version with ILogger and NullLogger for netstandard2.0,
+    and it has no dependencies of its own: Logger.Target receives the messages of the library (ILogger of the application).
   -->
   <ItemGroup>
     <PackageReference Include="MySql.Data" Version="9.2.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="2.1.1" />
   </ItemGroup>
 
 </Project>

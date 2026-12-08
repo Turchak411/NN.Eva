@@ -240,7 +240,8 @@ namespace NN.Eva.Services
             Directory.CreateDirectory(reportFilename);
 
             // Drawing result image:
-            CreateVisualisationFiles(Path.Combine(reportFilename, reportFilename), inputSets, avgSimilarities, imgHeight);
+            // The files are named after the report, not after its path (before, a path put them next to the folder):
+            CreateVisualisationFiles(Path.Combine(reportFilename, Path.GetFileName(reportFilename)), inputSets, avgSimilarities, imgHeight);
 
             // Zipping all files:
             ZipFile.CreateFromDirectory(reportFilename, reportFilename + ".zip");

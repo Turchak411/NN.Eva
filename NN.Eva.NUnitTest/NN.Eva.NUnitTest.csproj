@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" />
+    <ProjectReference Include="..\NN.Eva.RL\NN.Eva.RL.csproj" />
   </ItemGroup>
 
 </Project>

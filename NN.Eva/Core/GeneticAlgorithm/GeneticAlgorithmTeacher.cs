@@ -172,10 +172,10 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 {
                     int replacedCount = DoCataclysm(_population, Settings.CataclysmPercent);
 
-                    Console.WriteLine("=========================\n" +
-                                      "Corrective \"cataclysm\"!\n" +
-                                      $"Removed: {replacedCount}\n" +
-                                      "=========================");
+                    Logger.Info("=========================\n" +
+                                "Corrective \"cataclysm\"!\n" +
+                                $"Removed: {replacedCount}\n" +
+                                "=========================");
 
                     // Clear values trace for avoid multiple cataclysms by old data:
                     _fitnessValuesTrace.Clear();

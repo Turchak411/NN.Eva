@@ -112,11 +112,16 @@ namespace NN.Eva.Services
 
                 new Generator().GenerateMemory(netStructure.InputVectorLength, netStructure.NeuronsByLayers, memoryLocation.ClearMemoryFilePath);
             }
-            else if (!new MemoryChecker().IsValid(memoryLocation.ClearMemoryFilePath, netStructure))
+            else
             {
-                // The clear memory exists, but does not match the structure:
-                Logger.LogError(ErrorType.MemoryInitializeError);
-                return false;
+                // The clear memory exists, but does not match the structure (before, the reason was not logged):
+                string problem = new MemoryChecker().FindMemoryProblem(memoryLocation.ClearMemoryFilePath, netStructure);
+
+                if (problem != null)
+                {
+                    Logger.LogError(ErrorType.MemoryInitializeError, problem);
+                    return false;
+                }
             }
 
             CreateNetworkMemoryIfMissing(memoryLocation, MemoryLocation.NetworkMemoryFileName);

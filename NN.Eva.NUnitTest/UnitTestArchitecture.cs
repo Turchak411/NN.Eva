@@ -198,12 +198,12 @@ namespace NN.Eva.NUnitTest
         {
             bool called = false;
 
-            Assert.IsFalse(FacadeCall.TryRun(null, "No network!", () => called = true));
+            Assert.IsFalse(FacadeCall.TryRun(null, ErrorType.UnknownError, "No network!", () => called = true));
             Assert.IsFalse(called, "The operation is not called without a network");
 
-            Assert.IsFalse(FacadeCall.TryRun(new object(), "No network!", () => throw new InvalidOperationException()));
-            Assert.IsFalse(FacadeCall.TryRun(new object(), "No network!", () => false));
-            Assert.IsTrue(FacadeCall.TryRun(new object(), "No network!", () => true));
+            Assert.IsFalse(FacadeCall.TryRun(new object(), ErrorType.UnknownError, "No network!", () => throw new InvalidOperationException()));
+            Assert.IsFalse(FacadeCall.TryRun(new object(), ErrorType.UnknownError, "No network!", () => false));
+            Assert.IsTrue(FacadeCall.TryRun(new object(), ErrorType.UnknownError, "No network!", () => true));
         }
 
         [Test]

@@ -246,8 +246,8 @@ namespace NN.Eva.Core.Database
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Insert-error in table \"{table.Name}\"!");
-                Logger.LogError(ErrorType.DBInsertError, $"Table '{table.Name}'.\n" + ex);
+                // The whole exception, logged once (before, also printed to the console):
+                Logger.LogError(ErrorType.DBInsertError, ex, $"Insert-error in table \"{table.Name}\"!");
             }
         }
     }

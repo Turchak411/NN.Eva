@@ -45,16 +45,31 @@ namespace NN.Eva
 
             if (FileManager.PrepareMemory(memoryFolderName, networkStructure))
             {
+#pragma warning disable CS0618 // See the field
+                NetworksTeacher networkTeacher;
+#pragma warning restore CS0618
+
                 try
                 {
 #pragma warning disable CS0618 // See the field
-                    _networkTeacher = new NetworksTeacher(networkStructure, new MemoryLocation(memoryFolderName));
+                    networkTeacher = new NetworksTeacher(networkStructure, new MemoryLocation(memoryFolderName));
 #pragma warning restore CS0618
                 }
-                catch
+                catch (Exception ex)
+                {
+                    // Before, it was not logged:
+                    Logger.LogError(ErrorType.MemoryInitializeError, ex);
+                    return false;
+                }
+
+                // The reason is logged by the teacher. Before, a network whose memory could not be loaded was kept,
+                // CreateNetwork returned true, and Handle returned null:
+                if (!networkTeacher.IsNetworkLoaded)
                 {
                     return false;
                 }
+
+                _networkTeacher = networkTeacher;
 
                 if (testDatasetPath != null)
                 {
@@ -172,7 +187,7 @@ namespace NN.Eva
                     !FileManager.TryLoadTrainingDatasets(trainingConfiguration, out var inputSets, out var outputSets) ||
                     !_networkTeacher.CheckDatasets(trainingConfiguration, _networkStructure, inputSets, outputSets))
                 {
-                    Console.WriteLine("Training failed!");
+                    Logger.Problem("Training failed!");
                     return;
                 }
 
@@ -184,7 +199,7 @@ namespace NN.Eva
         /// Handling vector data
         /// </summary>
         /// <param name="data"></param>
-        /// <returns>Vector-classes</returns>
+        /// <returns>Vector-classes; null - an error, it is logged (a wrong length of the input - as NonEqualsInputLengths)</returns>
         public double[] Handle(double[] data)
         {
             if (_networkTeacher == null)
@@ -197,8 +212,10 @@ namespace NN.Eva
             {
                 return _networkTeacher.Handle(data);
             }
-            catch
+            catch (Exception ex)
             {
+                // Before, null without a log:
+                Logger.LogError(ErrorType.UnknownError, ex, "Handling failed!");
                 return null;
             }
         }
@@ -219,10 +236,20 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// Checking datasets vector similarity
+        /// Checking datasets vector similarity: the report "report_dataset_{ticks}.zip" is created in the current folder
         /// </summary>
         /// <param name="inputDatasetFilename">Input dataset file</param>
         public void CheckDatasetsVectorsSimilarity(string inputDatasetFilename)
+        {
+            CheckDatasetsVectorsSimilarity(inputDatasetFilename, null);
+        }
+
+        /// <summary>
+        /// Checking datasets vector similarity: the report "report_dataset_{ticks}.zip" is created in the folder
+        /// </summary>
+        /// <param name="inputDatasetFilename">Input dataset file</param>
+        /// <param name="reportFolder">Folder of the report (created if missing); null - the current folder</param>
+        public void CheckDatasetsVectorsSimilarity(string inputDatasetFilename, string reportFolder)
         {
             if (_networkTeacher == null)
             {
@@ -230,22 +257,33 @@ namespace NN.Eva
                 return;
             }
 
-            _networkTeacher.CheckDatasetsVectorsSimilarity(inputDatasetFilename);
+            _networkTeacher.CheckDatasetsVectorsSimilarity(inputDatasetFilename, reportFolder);
         }
 
         /// <summary>
-        /// Checking datasets vector similarity
+        /// Checking datasets vector similarity: the report "report_dataset_{ticks}.zip" is created in the current folder
         /// </summary>
         /// <param name="trainConfig"></param>
         public void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig)
         {
+            CheckDatasetsVectorsSimilarity(trainConfig, null);
+        }
+
+        /// <summary>
+        /// Checking datasets vector similarity: the report "report_dataset_{ticks}.zip" is created in the folder
+        /// </summary>
+        /// <param name="trainConfig"></param>
+        /// <param name="reportFolder">Folder of the report (created if missing); null - the current folder</param>
+        public void CheckDatasetsVectorsSimilarity(TrainingConfiguration trainConfig, string reportFolder)
+        {
             if (_networkTeacher == null)
             {
-                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Calculate statistic failed!");
+                // Before, "Calculate statistic failed!":
+                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Checking datasets vectors similarity failed!");
                 return;
             }
 
-            _networkTeacher.CheckDatasetsVectorsSimilarity(trainConfig);
+            _networkTeacher.CheckDatasetsVectorsSimilarity(trainConfig, reportFolder);
         }
 
         /// <summary>
@@ -294,7 +332,7 @@ namespace NN.Eva
 
         private bool Backup(string memoryFolder, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
-            return FacadeCall.TryRun(_networkTeacher, "Database memory backuping failed!", () =>
+            return FacadeCall.TryRun(_networkTeacher, ErrorType.MemoryBackupError, "Database memory backuping failed!", () =>
             {
                 if (!_networkTeacher.CheckMemory(memoryFolder))
                 {
@@ -314,7 +352,7 @@ namespace NN.Eva
         /// <returns>State of operation success: false if there is no backup to delete or deleting failed</returns>
         public bool DBMemoryAbort(DatabaseConfig dbConfig)
         {
-            return FacadeCall.TryRun(_networkTeacher, "Database memory aborting failed!", () =>
+            return FacadeCall.TryRun(_networkTeacher, ErrorType.DBDeleteError, "Database memory aborting failed!", () =>
             {
                 _networkTeacher.DBMemoryAbort(dbConfig);
                 return true;
@@ -330,7 +368,7 @@ namespace NN.Eva
         /// <returns>State of operation success: false if the network is not found, its data is inconsistent or loading failed</returns>
         public bool DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
-            return FacadeCall.TryRun(_networkTeacher, "Database memory loading failed!", () =>
+            return FacadeCall.TryRun(_networkTeacher, ErrorType.DBMemoryLoadError, "Database memory loading failed!", () =>
             {
                 _networkTeacher.DBMemoryLoad(dbConfig, networkID, destinationMemoryFilePath);
                 return true;

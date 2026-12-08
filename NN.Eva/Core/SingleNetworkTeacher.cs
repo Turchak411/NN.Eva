@@ -206,12 +206,12 @@ namespace NN.Eva.Core
                 // The flag is the result of this part only (it is reset by every Train() call):
                 if (!LastTrainingSuccess)
                 {
-                    Console.WriteLine($"{trainingName} failed on iterations {part.StartIteration}-{part.EndIteration}! See the error log.");
+                    Logger.Info($"{trainingName} failed on iterations {part.StartIteration}-{part.EndIteration}! See the error log.");
                     return false;
                 }
 
                 // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
-                Console.WriteLine("Iterations already finished: " + part.EndIteration);
+                Logger.Info("Iterations already finished: " + part.EndIteration);
 
                 afterPart?.Invoke(part);
             }

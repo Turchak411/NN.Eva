@@ -349,13 +349,6 @@ namespace NN.Eva.NUnitTest
             Assert.IsFalse(FileManager.PrepareMemory(memoryFolder, TestStructure));
         }
 
-        private static int CountErrorLogs()
-        {
-            string errorLogsFolder = Path.Combine(".logs", "errorLogs");
-
-            return Directory.Exists(errorLogsFolder) ? Directory.GetFiles(errorLogsFolder).Length : 0;
-        }
-
         private string CreateEmptyFolder(string name)
         {
             string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, name);
@@ -373,12 +366,15 @@ namespace NN.Eva.NUnitTest
         {
             string folder = CreateEmptyFolder("MemoryPrepareTest");
             var location = new MemoryLocation(folder);
-            int errorLogsCount = CountErrorLogs();
 
-            Assert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
+            using (var log = CapturingLogger.Capture())
+            {
+                Assert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
 
-            // Before, the first start was logged as the error "Memory is missing!":
-            Assert.AreEqual(errorLogsCount, CountErrorLogs(), "A first start is not an error");
+                // Before, the first start was logged as the error "Memory is missing!":
+                CollectionAssert.IsEmpty(log.Errors, "A first start is not an error");
+            }
+
             Assert.IsTrue(new MemoryChecker().IsValid(location.ClearMemoryFilePath, TestStructure));
             Assert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(location.NetworkMemoryFilePath),
                             "memory.txt is created from the clear memory");

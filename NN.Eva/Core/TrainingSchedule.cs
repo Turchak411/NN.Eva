@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NN.Eva.Models;
+using NN.Eva.Services;
 
 namespace NN.Eva.Core
 {
@@ -87,7 +88,7 @@ namespace NN.Eva.Core
                 parts.Add(wholeTraining.ForPart(part.Start, part.End));
             }
 
-            Console.WriteLine("Train sub-configuration objects created!");
+            Logger.Info("Train sub-configuration objects created!");
 
             return parts;
         }

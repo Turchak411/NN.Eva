@@ -55,7 +55,7 @@ namespace NN.Eva.Services
             }
             else
             {
-                Console.WriteLine(progress);
+                Logger.Info(progress.ToString());
             }
         }
     }

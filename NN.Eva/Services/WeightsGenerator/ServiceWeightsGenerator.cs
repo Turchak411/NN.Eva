@@ -48,7 +48,7 @@ namespace NN.Eva.Services.WeightsGenerator
             Generator generator = new Generator();
             generator.GenerateMemory(inputVectorLength, netScheme, dataPath);
 
-            Console.WriteLine("Memory generated!");
+            Logger.Info("Memory generated!");
         }
 
         /// <summary>
@@ -66,7 +66,7 @@ namespace NN.Eva.Services.WeightsGenerator
 
             generator.GenerateMemory(inputVectorLength, netScheme, dataPath);
 
-            Console.WriteLine("Memory generated!");
+            Logger.Info("Memory generated!");
         }
 
         private static int[] InputNetScheme()

@@ -235,14 +235,18 @@ namespace NN.Eva.NUnitTest
             File.SetLastWriteTimeUtc(memoryA, OldWriteTime);
 
             TrainingConfiguration trainingConfig = CreateTrainingConfigurationA(TrainingAlgorithmType.BProp, otherFolder);
-            int errorLogsCount = CountErrorLogs();
 
-            networkA.Train(trainingConfig, false);
+            using (var log = CapturingLogger.Capture())
+            {
+                networkA.Train(trainingConfig, false);
+
+                Assert.AreEqual(1, log.Warnings.Count(w => w.EventId.Id == 2000 + (int)WarningType.TrainingMemoryFolderIgnored),
+                                "The warning about the ignored folder is logged");
+            }
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
             Assert.IsFalse(Directory.Exists(otherFolder));
             Assert.AreEqual(otherFolder, trainingConfig.MemoryFolder, "The configuration of the user is not changed");
-            Assert.AreEqual(errorLogsCount + 1, CountErrorLogs(), "The warning about the ignored folder is logged");
         }
 
         [TestCase(null)]
@@ -260,23 +264,17 @@ namespace NN.Eva.NUnitTest
             File.SetLastWriteTimeUtc(memoryA, OldWriteTime);
 
             TrainingConfiguration trainingConfig = CreateTrainingConfigurationA(TrainingAlgorithmType.RProp, memoryFolder);
-            int errorLogsCount = CountErrorLogs();
 
-            networkA.Train(trainingConfig, false);
+            using (var log = CapturingLogger.Capture())
+            {
+                networkA.Train(trainingConfig, false);
+
+                CollectionAssert.IsEmpty(log.Warnings, "The default folder is not reported as an ignored one");
+                CollectionAssert.IsEmpty(log.Errors);
+            }
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
             Assert.AreEqual("Memory", trainingConfig.MemoryFolder, "The default folder of the model, the configuration is not changed by Train");
-            Assert.AreEqual(errorLogsCount, CountErrorLogs(), "The default folder is not reported as an ignored one");
-        }
-
-        /// <summary>
-        /// Count of files in the error logs folder (warnings are written there too)
-        /// </summary>
-        private static int CountErrorLogs()
-        {
-            string errorLogsFolder = Path.Combine(".logs", "errorLogs");
-
-            return Directory.Exists(errorLogsFolder) ? Directory.GetFiles(errorLogsFolder).Length : 0;
         }
 
         [Test]

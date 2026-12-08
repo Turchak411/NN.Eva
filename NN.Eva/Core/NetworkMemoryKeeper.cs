@@ -51,13 +51,16 @@ namespace NN.Eva.Core
 
         /// <summary>
         /// Loading the network when it is created: the clear memory must match the structure.
-        /// A failure is logged, Network stays null
+        /// A failure is logged with its reason, Network stays null: CreateNetwork and CreateAgent return false
+        /// (before, they returned true, and the next Handle returned null)
         /// </summary>
         public void LoadInitialNetwork()
         {
-            if (!_memoryChecker.IsValid(MemoryLocation.ClearMemoryFilePath, NetworkStructure))
+            string problem = _memoryChecker.FindMemoryProblem(MemoryLocation.ClearMemoryFilePath, NetworkStructure);
+
+            if (problem != null)
             {
-                Logger.LogError(ErrorType.MemoryInitializeError);
+                Logger.LogError(ErrorType.MemoryInitializeError, problem);
                 return;
             }
 
@@ -91,7 +94,7 @@ namespace NN.Eva.Core
         {
             if (printValidResult)
             {
-                Console.WriteLine("Start memory cheсking...");
+                Logger.Info("Start memory cheсking...");
             }
 
             string memoryFilePath = memoryFolder == null
@@ -104,18 +107,13 @@ namespace NN.Eva.Core
             {
                 if (printValidResult)
                 {
-                    Console.ForegroundColor = ConsoleColor.Green;
-                    Console.WriteLine("memory.txt is valid.");
+                    Logger.Success("memory.txt is valid.");
                 }
             }
             else
             {
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("memory.txt - is invalid!");
-                Console.WriteLine(memoryProblem);
+                Logger.Problem("memory.txt - is invalid!\n" + memoryProblem);
             }
-
-            Console.ForegroundColor = ConsoleColor.Gray;
 
             return memoryProblem == null;
         }
@@ -147,12 +145,12 @@ namespace NN.Eva.Core
 
             if (dbConfig != null)
             {
-                Console.WriteLine("Backuping memory to database...");
+                Logger.Info("Backuping memory to database...");
 
                 SaveMemoryToDB(network, dbConfig, networkStructureInfo, userId, iterations);
             }
 
-            Console.WriteLine("Memory backuped!");
+            Logger.Info("Memory backuped!");
         }
 
         private void SaveMemoryToDB(NeuralNetwork network, DatabaseConfig dbConfig, string networkStructureInfo, Guid userId, int iterations)
@@ -165,14 +163,13 @@ namespace NN.Eva.Core
                 // Remembered only when saved, so DBMemoryAbort deletes the last saved backup:
                 _lastDBBackupNetworkId = network.Id;
 
-                Console.WriteLine("Networks memory backuped to database successfully!");
+                Logger.Info("Networks memory backuped to database successfully!");
             }
             catch (Exception ex)
             {
-                Logger.LogError(ErrorType.DBInsertError, "Save memory to database error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now} Save memory to database error!\n {ex}");
-
-                // Before, the error was only logged, and BackupMemory of the facades returned true:
+                // Logged once, with the whole exception: the facade does not log it again (Logger.IsLogged).
+                // Before, it was logged and printed to the console, and BackupMemory of the facades returned true:
+                Logger.LogError(ErrorType.DBInsertError, ex, "Save memory to database error!");
                 throw;
             }
         }
@@ -185,7 +182,7 @@ namespace NN.Eva.Core
         {
             if (_lastDBBackupNetworkId == null)
             {
-                Logger.LogError(ErrorType.DBDeleteError, "There is no database backup of the network to abort!");
+                // Logged by the caller (before, also here: the facade logged it twice):
                 throw new InvalidOperationException("There is no database backup of the network to abort.");
             }
 
@@ -194,12 +191,12 @@ namespace NN.Eva.Core
                 new DBDeleter(dbConfig).DeleteNetwork(_lastDBBackupNetworkId.Value);
                 _lastDBBackupNetworkId = null;
 
-                Console.WriteLine("Another network's memory backup aborted successfully!");
+                Logger.Info("Another network's memory backup aborted successfully!");
             }
             catch (Exception ex)
             {
-                Logger.LogError(ErrorType.DBDeleteError, "DB Memory backup aborting error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now} DB Memory backup aborting error!\n {ex}");
+                // Logged once, with the whole exception (see SaveMemoryToDB):
+                Logger.LogError(ErrorType.DBDeleteError, ex, "DB Memory backup aborting error!");
                 throw;
             }
         }
@@ -223,8 +220,8 @@ namespace NN.Eva.Core
             }
             catch (Exception ex)
             {
-                Logger.LogError(ErrorType.DBMemoryLoadError, "DB Memory loading error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now} DB Memory loading error!\n {ex}");
+                // Logged once, with the whole exception (see SaveMemoryToDB):
+                Logger.LogError(ErrorType.DBMemoryLoadError, ex, "DB Memory loading error!");
                 throw;
             }
         }
