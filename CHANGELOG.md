@@ -2,7 +2,7 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/). Публичный API 1.x не удаляется: устаревшее помечено `[Obsolete]` и будет удалено в 2.0. Что проверить при обновлении, описано в [docs/MIGRATION.md](docs/MIGRATION.md), подробности исправлений — в [docs/CODE_REVIEW.md](docs/CODE_REVIEW.md).
 
-## [1.1.0] — не выпущена
+## [1.1.0] — 2026-12-10
 
 ### Безопасность
 
