@@ -21,7 +21,7 @@
 
   <!--
     NN.Eva.RL uses the internal API of NN.Eva (InternalsVisibleTo), which may change in any version of NN.Eva.
-    So the package depends on exactly the same version of NN.Eva ([1.1.0]), not on "1.1.0 or newer"
+    So the package depends on exactly the same version of NN.Eva (for example, [2.0.0-preview.1]), not on "this version or newer"
   -->
   <Target Name="PinNNEvaPackageVersion" AfterTargets="_GetProjectReferenceVersions">
     <ItemGroup>

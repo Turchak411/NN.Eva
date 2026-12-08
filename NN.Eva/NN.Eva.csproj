@@ -7,8 +7,6 @@
          Before, GeneratePackageOnBuild packed the package on every build, Debug too: the package is made by dotnet pack -->
     <Description>Feed-forward neural network: training by backpropagation, RProp, parallel RProp and a genetic algorithm on datasets from files; the memory of the network in a file or MySQL.</Description>
     <PackageTags>AI ArtificialIntelligence ML MachineLearning NN NeuralNetwork NeuralNetworks FeedForward Backpropagation RProp GeneticAlgorithm</PackageTags>
-    <!-- The last published version: the public API of 1.x stays compatible with it (see Directory.Build.props) -->
-    <PackageValidationBaselineVersion>1.0.3.4</PackageValidationBaselineVersion>
     <!-- Report known vulnerabilities in transitive dependencies too, not only in direct ones -->
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
