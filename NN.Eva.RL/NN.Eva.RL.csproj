@@ -7,8 +7,9 @@
          Before, the RL project had no package: the RL API was available from the sources only -->
     <Description>Reinforcement learning agent on the feed-forward network of NN.Eva: learning from the failure signal (see docs/RL.md).</Description>
     <PackageTags>AI ArtificialIntelligence ML MachineLearning NN NeuralNetwork ReinforcementLearning RL Agent</PackageTags>
-    <!-- The first package of NN.Eva.RL: there is no published version to compare the API with -->
-    <EnablePackageValidation>false</EnablePackageValidation>
+    <!-- The last published version of 1.x: the public API of 1.1.x stays compatible with it (see Directory.Build.props).
+         Before, the validation was off: 1.1.0 was the first package of NN.Eva.RL, there was nothing to compare with -->
+    <PackageValidationBaselineVersion>1.1.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>
