@@ -41,7 +41,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(Path.Combine(_folder, "Memory"));
-            Assert.IsTrue(FileManager.CheckMemoryIntegrity(_memoryLocation, Structure));
+            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         private NeuralNetwork CreateNetwork()

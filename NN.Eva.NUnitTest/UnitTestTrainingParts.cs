@@ -33,7 +33,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.CheckMemoryIntegrity(_memoryLocation, Structure));
+            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         #region 3.5: parameters

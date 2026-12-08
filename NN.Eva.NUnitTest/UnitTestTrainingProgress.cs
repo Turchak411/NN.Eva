@@ -28,7 +28,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.CheckMemoryIntegrity(_memoryLocation, Structure));
+            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         /// <summary>

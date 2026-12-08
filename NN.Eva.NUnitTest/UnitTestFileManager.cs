@@ -31,7 +31,10 @@ namespace NN.Eva.NUnitTest
             }
 
             // Generates the clear memory and sets FileManager's memory folder:
-            Assert.IsTrue(FileManager.CheckMemoryIntegrity(TestStructure, _memoryFolder));
+            Assert.IsTrue(FileManager.PrepareMemory(_memoryFolder, TestStructure));
+
+            // The tests of the memory checker write memory.txt themselves:
+            File.Delete(NetworkMemoryPath);
         }
 
         #region Memory
@@ -340,7 +343,114 @@ namespace NN.Eva.NUnitTest
         [TestCase(" ")]
         public void CheckMemoryIntegrity_NoMemoryFolder_False(string memoryFolder)
         {
+#pragma warning disable CS0618 // CheckMemoryIntegrity will be removed in 2.0
             Assert.IsFalse(FileManager.CheckMemoryIntegrity(TestStructure, memoryFolder));
+#pragma warning restore CS0618
+            Assert.IsFalse(FileManager.PrepareMemory(memoryFolder, TestStructure));
+        }
+
+        private static int CountErrorLogs()
+        {
+            string errorLogsFolder = Path.Combine(".logs", "errorLogs");
+
+            return Directory.Exists(errorLogsFolder) ? Directory.GetFiles(errorLogsFolder).Length : 0;
+        }
+
+        private string CreateEmptyFolder(string name)
+        {
+            string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, name);
+
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+
+            return folder;
+        }
+
+        [Test]
+        public void PrepareMemory_FirstStart_GeneratesMemoryWithoutError()
+        {
+            string folder = CreateEmptyFolder("MemoryPrepareTest");
+            var location = new MemoryLocation(folder);
+            int errorLogsCount = CountErrorLogs();
+
+            Assert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
+
+            // Before, the first start was logged as the error "Memory is missing!":
+            Assert.AreEqual(errorLogsCount, CountErrorLogs(), "A first start is not an error");
+            Assert.IsTrue(new MemoryChecker().IsValid(location.ClearMemoryFilePath, TestStructure));
+            Assert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(location.NetworkMemoryFilePath),
+                            "memory.txt is created from the clear memory");
+
+            // The second time the existing memory is kept:
+            File.WriteAllLines(location.NetworkMemoryFilePath,
+                               File.ReadAllLines(location.ClearMemoryFilePath).Select((line, index) => index == 0 ? line : ZeroWeights(line)));
+            string networkMemory = File.ReadAllText(location.NetworkMemoryFilePath);
+
+            Assert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
+            Assert.IsTrue(FileManager.PrepareMemory(location, null), "Without a structure the clear memory is checked by its metadata");
+            Assert.AreEqual(networkMemory, File.ReadAllText(location.NetworkMemoryFilePath));
+        }
+
+        [Test]
+        public void PrepareMemory_NoStructureAndNoMemory_FalseWithoutConsoleInput()
+        {
+            string folder = CreateEmptyFolder("MemoryPrepareTest");
+            var location = new MemoryLocation(folder);
+            TextReader consoleInput = Console.In;
+
+            try
+            {
+                // Before, the structure was read from the console: an empty input failed with an exception, no input hung
+                Console.SetIn(new StringReader("5\n7 3 2\n"));
+
+                Assert.IsFalse(FileManager.PrepareMemory(location, null));
+                Assert.AreEqual("5", Console.In.ReadLine(), "The console is not read");
+            }
+            finally
+            {
+                Console.SetIn(consoleInput);
+            }
+
+            Assert.IsFalse(File.Exists(location.ClearMemoryFilePath));
+            Assert.IsFalse(File.Exists(location.NetworkMemoryFilePath));
+        }
+
+        [TestCase(0, new[] { 7, 2 })]
+        [TestCase(5, new int[0])]
+        [TestCase(5, null)]
+        [TestCase(5, new[] { 7, 0, 2 })]
+        public void PrepareMemory_WrongStructure_False(int inputVectorLength, int[] neuronsByLayers)
+        {
+            string folder = CreateEmptyFolder("MemoryPrepareTest");
+            var location = new MemoryLocation(folder);
+
+            Assert.IsFalse(FileManager.PrepareMemory(location, new NetworkStructure { InputVectorLength = inputVectorLength, NeuronsByLayers = neuronsByLayers }));
+            Assert.IsFalse(File.Exists(location.ClearMemoryFilePath));
+        }
+
+        [Test]
+        public void ReadingMemory_NoNetworkMemory_ClearMemoryWithoutCreatingFiles()
+        {
+            var location = new MemoryLocation(_memoryFolder);
+            string otherMemoryPath = location.GetFilePath("memoryOther.txt");
+
+            NetworkMemory clearMemory = FileManager.ReadClearMemory(location);
+            NetworkMemory memory = FileManager.ReadNetworkMemory(location, MemoryLocation.NetworkMemoryFileName);
+
+            double offsetValue = 0;
+            double offsetWeight = 0;
+            double[] weights = FileManager.LoadMemory(1, 2, "memoryOther.txt", ref offsetValue, ref offsetWeight);
+
+            // Before, reading copied the clear memory to the file:
+            Assert.IsFalse(File.Exists(NetworkMemoryPath));
+            Assert.IsFalse(File.Exists(otherMemoryPath));
+
+            CollectionAssert.AreEqual(clearMemory.GetNeuron(2, 1).Weights, memory.GetNeuron(2, 1).Weights);
+            CollectionAssert.AreEqual(clearMemory.GetNeuron(1, 2).Weights, weights);
+            Assert.AreEqual(clearMemory.GetNeuron(1, 2).OffsetValue, offsetValue);
+            Assert.AreEqual(clearMemory.GetNeuron(1, 2).OffsetWeight, offsetWeight);
         }
 
         [Test]

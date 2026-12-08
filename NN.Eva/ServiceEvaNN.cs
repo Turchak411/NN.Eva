@@ -43,7 +43,7 @@ namespace NN.Eva
         {
             _networkStructure = networkStructure;
 
-            if (FileManager.CheckMemoryIntegrity(networkStructure, memoryFolderName))
+            if (FileManager.PrepareMemory(memoryFolderName, networkStructure))
             {
                 try
                 {

@@ -152,9 +152,10 @@ namespace NN.Eva.NUnitTest
         public void NetworkMemoryCreatedFromClearMemory_WithoutTemporaryFile()
         {
             var location = new MemoryLocation(_folder);
-            Assert.IsTrue(FileManager.CheckMemoryIntegrity(location, Structure));
+            Assert.IsTrue(FileManager.PrepareMemory(location, Structure));
+            File.Delete(location.NetworkMemoryFilePath);
 
-            string memoryPath = FileManager.GetNetworkMemoryPath(location, MemoryLocation.NetworkMemoryFileName);
+            string memoryPath = FileManager.CreateNetworkMemoryIfMissing(location, MemoryLocation.NetworkMemoryFileName);
 
             Assert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(memoryPath));
             Assert.IsFalse(File.Exists(memoryPath + ".tmp"));

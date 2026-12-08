@@ -10,28 +10,28 @@ namespace NN.Eva.Services
     public static class FileManager
     {
         /// <summary>
-        /// Name of the clear memory file of the last network created by CheckMemoryIntegrity
+        /// Name of the clear memory file of the last network created by ServiceEvaNN.CreateNetwork, ServiceEvaRL.CreateAgent or CheckMemoryIntegrity
         /// </summary>
         [Obsolete("Global state: it is overwritten by every created network. The library does not use it anymore: every network keeps its own memory folder. It will be removed in 2.0.")]
         public static string DefaultMemoryFilePath;
 
         /// <summary>
-        /// Memory folder of the last network created by CheckMemoryIntegrity
+        /// Memory folder of the last network created by ServiceEvaNN.CreateNetwork, ServiceEvaRL.CreateAgent or CheckMemoryIntegrity
         /// </summary>
         [Obsolete("Global state: it is overwritten by every created network. The library does not use it anymore: every network keeps its own memory folder. It will be removed in 2.0.")]
         public static string MemoryFolderPath;
 
         /// <summary>
-        /// Memory location of the last network created by CheckMemoryIntegrity.
+        /// Memory location of the last network created by ServiceEvaNN.CreateNetwork, ServiceEvaRL.CreateAgent or CheckMemoryIntegrity.
         /// Used only by the public members of previous versions that do not get a memory folder
         /// </summary>
-        /// <exception cref="InvalidOperationException">No memory folder was set by CheckMemoryIntegrity</exception>
+        /// <exception cref="InvalidOperationException">No network was created yet</exception>
         internal static MemoryLocation GetGlobalMemoryLocation()
         {
 #pragma warning disable CS0618 // The global fields are read only for compatibility
             if (string.IsNullOrWhiteSpace(MemoryFolderPath))
             {
-                throw new InvalidOperationException("Memory folder is not set: create a network (CheckMemoryIntegrity) first.");
+                throw new InvalidOperationException("Memory folder is not set: create a network (ServiceEvaNN.CreateNetwork) first.");
             }
 
             return new MemoryLocation(MemoryFolderPath,
@@ -40,75 +40,111 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
-        /// Chack for correct memory at all
+        /// Not only a check: prepares the memory folder as PrepareMemory does (creates the folder,
+        /// generates the clear memory, creates memory.txt from it) and sets the global MemoryFolderPath and DefaultMemoryFilePath
         /// </summary>
-        /// <param name="netStructure"></param>
+        /// <param name="netStructure">Structure of the network; null - the clear memory must exist (it is checked by its metadata)</param>
         /// <param name="memoryFolderPath"></param>
         /// <param name="defaultMemoryFilePath"></param>
-        /// <returns>State of memory integrity</returns>
+        /// <returns>The memory folder is ready: the clear memory exists and matches the structure</returns>
+        [Obsolete("Not only checks the memory: creates the memory folder, generates the clear memory and memory.txt, and sets the global FileManager.MemoryFolderPath. Create a network by ServiceEvaNN.CreateNetwork (an agent by ServiceEvaRL.CreateAgent); to check a memory file without changes use MemoryChecker.IsValid. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public static bool CheckMemoryIntegrity(NetworkStructure netStructure = null, string memoryFolderPath = MemoryLocation.DefaultFolderPath, string defaultMemoryFilePath = MemoryLocation.DefaultClearMemoryFileName)
         {
-            if (string.IsNullOrWhiteSpace(memoryFolderPath) || string.IsNullOrWhiteSpace(defaultMemoryFilePath))
+            return PrepareMemory(memoryFolderPath, netStructure, defaultMemoryFilePath);
+        }
+
+        /// <summary>
+        /// Preparing the memory folder of a network being created (see PrepareMemory(MemoryLocation, NetworkStructure)).
+        /// Also sets the global MemoryFolderPath and DefaultMemoryFilePath: the public members of previous versions
+        /// without a memory folder (FileManager.LoadMemory, new NeuralNetwork(layers, "memory.txt", alpha) etc.) work with them
+        /// </summary>
+        /// <returns>The memory folder is ready (an error is logged otherwise)</returns>
+        internal static bool PrepareMemory(string memoryFolderPath, NetworkStructure netStructure, string clearMemoryFileName = MemoryLocation.DefaultClearMemoryFileName)
+        {
+            if (string.IsNullOrWhiteSpace(memoryFolderPath) || string.IsNullOrWhiteSpace(clearMemoryFileName))
             {
                 Logger.LogError(ErrorType.MemoryFolderNotSet,
-                                $"Memory folder: \"{memoryFolderPath}\", clear memory file: \"{defaultMemoryFilePath}\".");
+                                $"Memory folder: \"{memoryFolderPath}\", clear memory file: \"{clearMemoryFileName}\".");
                 return false;
             }
 
             // Kept for code that still reads the global fields; the library itself does not:
 #pragma warning disable CS0618
-            DefaultMemoryFilePath = defaultMemoryFilePath;
+            DefaultMemoryFilePath = clearMemoryFileName;
             MemoryFolderPath = memoryFolderPath;
 #pragma warning restore CS0618
 
-            return CheckMemoryIntegrity(new MemoryLocation(memoryFolderPath, defaultMemoryFilePath), netStructure);
+            return PrepareMemory(new MemoryLocation(memoryFolderPath, clearMemoryFileName), netStructure);
         }
 
         /// <summary>
-        /// Checking the clear memory in the memory folder; it is generated if it does not exist
+        /// Preparing the memory folder of a network being created - the only method that creates memory files before training:
+        /// creates the folder; generates the clear memory if it does not exist (a first start is not an error),
+        /// otherwise checks it against the structure; creates memory.txt from the clear memory if it does not exist.
+        /// Reading the memory (ReadNetworkMemory, LoadMemory) does not create files.
+        /// Before, a missing clear memory was logged as the error "Memory is missing!",
+        /// and without a structure the generator read the structure from the console
         /// </summary>
-        internal static bool CheckMemoryIntegrity(MemoryLocation memoryLocation, NetworkStructure netStructure)
+        /// <param name="netStructure">Structure of the network; null - the clear memory must exist (it is checked by its metadata)</param>
+        /// <returns>The memory folder is ready (an error is logged otherwise)</returns>
+        internal static bool PrepareMemory(MemoryLocation memoryLocation, NetworkStructure netStructure)
         {
-            // Check for existing memory folder:
-            if (!Directory.Exists(memoryLocation.FolderPath))
-            {
-                Directory.CreateDirectory(memoryLocation.FolderPath);
-            }
+            Directory.CreateDirectory(memoryLocation.ClearMemoryFolderPath);
 
-            // Запуск процесса генерации памяти в случае ее отсутствия:
             if (!File.Exists(memoryLocation.ClearMemoryFilePath))
             {
-                Logger.LogError(ErrorType.MemoryMissing);
+                string structureProblem = FindStructureProblem(netStructure);
 
-                Directory.CreateDirectory(memoryLocation.ClearMemoryFolderPath);
-
-                Console.WriteLine("Start generating process...");
-                ServiceWeightsGenerator weightsGenerator = new ServiceWeightsGenerator();
-
-                if (netStructure != null)
+                if (structureProblem != null)
                 {
-                    weightsGenerator.GenerateMemory(memoryLocation.ClearMemoryFilePath, netStructure.InputVectorLength, netStructure.NeuronsByLayers);
-                }
-                else
-                {
-                    weightsGenerator.GenerateMemory(memoryLocation.ClearMemoryFilePath);
-                }
-
-                return true;
-            }
-            else
-            {
-                // Дополнительная проверка, если файл памяти существует, но не подходит по структуре
-                MemoryChecker memoryChecker = new MemoryChecker();
-
-                if (!memoryChecker.IsValid(memoryLocation.ClearMemoryFilePath, netStructure))
-                {
-                    Logger.LogError(ErrorType.MemoryInitializeError);
+                    Logger.LogError(ErrorType.MemoryGenerateError,
+                                    $"Clear memory \"{memoryLocation.ClearMemoryFilePath}\" does not exist and can't be generated: {structureProblem}");
                     return false;
                 }
 
-                return true;
+                new Generator().GenerateMemory(netStructure.InputVectorLength, netStructure.NeuronsByLayers, memoryLocation.ClearMemoryFilePath);
             }
+            else if (!new MemoryChecker().IsValid(memoryLocation.ClearMemoryFilePath, netStructure))
+            {
+                // The clear memory exists, but does not match the structure:
+                Logger.LogError(ErrorType.MemoryInitializeError);
+                return false;
+            }
+
+            CreateNetworkMemoryIfMissing(memoryLocation, MemoryLocation.NetworkMemoryFileName);
+
+            return true;
+        }
+
+        /// <summary>
+        /// Why the clear memory can't be generated for the structure, or null
+        /// </summary>
+        private static string FindStructureProblem(NetworkStructure netStructure)
+        {
+            if (netStructure == null)
+            {
+                return "the network structure is not set.";
+            }
+
+            if (netStructure.InputVectorLength <= 0)
+            {
+                return $"the input vector length is {netStructure.InputVectorLength}, a positive one is expected.";
+            }
+
+            if (netStructure.NeuronsByLayers == null || netStructure.NeuronsByLayers.Length == 0)
+            {
+                return "the network structure has no layers.";
+            }
+
+            for (int i = 0; i < netStructure.NeuronsByLayers.Length; i++)
+            {
+                if (netStructure.NeuronsByLayers[i] <= 0)
+                {
+                    return $"layer {i} has {netStructure.NeuronsByLayers[i]} neurons, a positive count is expected.";
+                }
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -142,7 +178,8 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
-        /// Loading network's exists memory from memory-file (in the memory folder of the last created network)
+        /// Loading network's exists memory from memory-file (in the memory folder of the last created network).
+        /// If the file does not exist, the clear memory is loaded (before, the clear memory was copied to the file)
         /// </summary>
         /// <param name="layerNumber"></param>
         /// <param name="neuronNumber"></param>
@@ -152,7 +189,7 @@ namespace NN.Eva.Services
         /// <returns></returns>
         public static double[] LoadMemory(int layerNumber, int neuronNumber, string memoryPath, ref double offsetValue, ref double offsetWeight)
         {
-            return LoadNeuronMemory(GetNetworkMemoryPath(GetGlobalMemoryLocation(), memoryPath), layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
+            return LoadNeuronMemory(GetMemoryPathToRead(GetGlobalMemoryLocation(), memoryPath), layerNumber, neuronNumber, ref offsetValue, ref offsetWeight);
         }
 
         /// <summary>
@@ -187,10 +224,22 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
-        /// Path of the network's memory file in the memory folder.
-        /// The file is created from the clear memory if it does not exist yet
+        /// Path of the memory file to read: the network's memory file in the memory folder,
+        /// or the clear memory if the file does not exist yet. Nothing is created
         /// </summary>
-        internal static string GetNetworkMemoryPath(MemoryLocation memoryLocation, string memoryPath)
+        private static string GetMemoryPathToRead(MemoryLocation memoryLocation, string memoryPath)
+        {
+            string fullMemoryPath = memoryLocation.GetFilePath(memoryPath);
+
+            return File.Exists(fullMemoryPath) ? fullMemoryPath : memoryLocation.ClearMemoryFilePath;
+        }
+
+        /// <summary>
+        /// Path of the network's memory file in the memory folder.
+        /// The file is created from the clear memory if it does not exist yet: used only where the memory is prepared
+        /// (PrepareMemory) or written (the genetic algorithm), never by reading
+        /// </summary>
+        internal static string CreateNetworkMemoryIfMissing(MemoryLocation memoryLocation, string memoryPath)
         {
             string fullMemoryPath = memoryLocation.GetFilePath(memoryPath);
 
@@ -225,7 +274,7 @@ namespace NN.Eva.Services
 
         /// <summary>
         /// Reading the memory of the last created network in one pass
-        /// (the file is created from the clear memory if it does not exist yet)
+        /// (the clear memory, if the file does not exist yet; nothing is created)
         /// </summary>
         internal static NetworkMemory ReadNetworkMemory(string memoryPath)
         {
@@ -234,11 +283,11 @@ namespace NN.Eva.Services
 
         /// <summary>
         /// Reading the network's memory from the memory folder in one pass
-        /// (the file is created from the clear memory if it does not exist yet)
+        /// (the clear memory, if the file does not exist yet; nothing is created)
         /// </summary>
         internal static NetworkMemory ReadNetworkMemory(MemoryLocation memoryLocation, string memoryPath)
         {
-            return ReadMemoryFile(GetNetworkMemoryPath(memoryLocation, memoryPath));
+            return ReadMemoryFile(GetMemoryPathToRead(memoryLocation, memoryPath));
         }
 
         /// <summary>

@@ -37,7 +37,7 @@ namespace NN.Eva.RL
 
             _networkStructure = networkStructure;
 
-            if (FileManager.CheckMemoryIntegrity(networkStructure, trainingConfiguration.MemoryFolder))
+            if (FileManager.PrepareMemory(trainingConfiguration.MemoryFolder, networkStructure))
             {
                 try
                 {
@@ -69,7 +69,7 @@ namespace NN.Eva.RL
         {
             _networkStructure = networkStructure;
 
-            if (FileManager.CheckMemoryIntegrity(networkStructure, memoryFolder))
+            if (FileManager.PrepareMemory(memoryFolder, networkStructure))
             {
                 try
                 {

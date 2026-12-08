@@ -383,8 +383,8 @@ namespace NN.Eva.Core
 
         private void TrainingGeneticAlg(bool unsafeMode = false)
         {
-            // memory.txt is created from the clear memory if it does not exist yet (as RProp does when it reads the memory):
-            string memoryFilePath = FileManager.GetNetworkMemoryPath(NetworkMemoryLocation, MemoryLocation.NetworkMemoryFileName);
+            // The genetic algorithm reads and overwrites the file, so memory.txt is created from the clear memory if it was deleted after CreateNetwork:
+            string memoryFilePath = FileManager.CreateNetworkMemoryIfMissing(NetworkMemoryLocation, MemoryLocation.NetworkMemoryFileName);
 
             // The previous part's teacher continues with its population; a new one creates it from the memory file:
             GeneticAlgorithmTeacher geneticAlgTeacher = TakeTrainer<GeneticAlgorithmTeacher>(memoryFilePath)

@@ -29,7 +29,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.CheckMemoryIntegrity(_memoryLocation, Structure));
+            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         #region Learning rate
@@ -193,7 +193,7 @@ namespace NN.Eva.NUnitTest
                 Directory.Delete(location.FolderPath, true);
             }
 
-            Assert.IsTrue(FileManager.CheckMemoryIntegrity(location, structure));
+            Assert.IsTrue(FileManager.PrepareMemory(location, structure));
             NetworkMemory memory = FileManager.ReadClearMemory(location);
 
             for (int layer = 0; layer < structure.NeuronsByLayers.Length; layer++)
