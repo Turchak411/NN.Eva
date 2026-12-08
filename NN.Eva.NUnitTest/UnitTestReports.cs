@@ -129,6 +129,40 @@ namespace NN.Eva.NUnitTest
         }
 
         [Test]
+        public void SimilarityReport_Image_ColumnPerRow()
+        {
+            // Rows 1 and 2 are the least similar (red), row 3 - the most similar (green)
+            MakeReport(WriteDataset("image.txt", "1 0\n-1 0\n0 1\n"));
+
+            using (ZipArchive archive = ZipFile.OpenRead(Path.Combine(_workFolder, "report.zip")))
+            using (Stream png = archive.GetEntry("report.png").Open())
+            using (var buffer = new MemoryStream())
+            {
+                png.CopyTo(buffer);
+                buffer.Position = 0;
+
+                using (var image = new System.Drawing.Bitmap(buffer))
+                {
+                    Assert.AreEqual(3, image.Width);
+                    Assert.AreEqual(75, image.Height);
+
+                    int[] expected = { System.Drawing.Color.FromArgb(255, 0, 0).ToArgb(),
+                                       System.Drawing.Color.FromArgb(255, 0, 0).ToArgb(),
+                                       System.Drawing.Color.FromArgb(0, 255, 0).ToArgb() };
+
+                    // Every column has one color (the pixels are copied by rows, before - set one by one):
+                    for (int x = 0; x < image.Width; x++)
+                    {
+                        for (int y = 0; y < image.Height; y++)
+                        {
+                            Assert.AreEqual(expected[x], image.GetPixel(x, y).ToArgb(), $"Pixel ({x}, {y})");
+                        }
+                    }
+                }
+            }
+        }
+
+        [Test]
         public void SimilarityReport_OppositeVectors_ReportCreated()
         {
             // Average similarities are negative or zero: before, Color.FromArgb threw an exception

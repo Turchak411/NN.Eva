@@ -212,10 +212,14 @@ namespace NN.Eva.Services
         {
             string fullMemoryPath = memoryLocation.GetFilePath(memoryPath);
 
-            // Создание памяти для отдельного класса в случае отсутствия таковой:
+            // Создание памяти для отдельного класса в случае отсутствия таковой
+            // (через временный файл: копирование, прерванное посередине, не оставляет обрезанный файл памяти):
             if (!File.Exists(fullMemoryPath))
             {
-                File.Copy(memoryLocation.ClearMemoryFilePath, fullMemoryPath);
+                string tempPath = fullMemoryPath + TempFileExtension;
+
+                File.Copy(memoryLocation.ClearMemoryFilePath, tempPath, true);
+                File.Move(tempPath, fullMemoryPath);
             }
 
             return fullMemoryPath;
@@ -341,24 +345,74 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
+        /// Extension of the temporary file a memory file is written to before it replaces the memory file
+        /// </summary>
+        internal const string TempFileExtension = ".tmp";
+
+        /// <summary>
+        /// Extension of the previous version of a memory file, kept when the file is overwritten
+        /// </summary>
+        internal const string BackupFileExtension = ".bak";
+
+        private static readonly System.Text.Encoding MemoryFileEncoding = new System.Text.UTF8Encoding(false);
+
+        /// <summary>
+        /// Writing a memory file atomically: the content is written by one writer to "{path}.tmp" next to the file,
+        /// flushed to the disk, and then replaces the file; the previous version is kept as "{path}.bak".
+        /// An exception or a stop of the process while writing leaves the previous file whole
+        /// (before, the file was deleted and then written neuron by neuron, every neuron opening it again)
+        /// </summary>
+        /// <param name="path">Memory file to create or overwrite</param>
+        /// <param name="write">Writes the whole content: the metadata line and all neurons</param>
+        internal static void WriteMemoryFile(string path, Action<TextWriter> write)
+        {
+            string fullPath = Path.GetFullPath(path);
+            string tempPath = fullPath + TempFileExtension;
+
+            try
+            {
+                using (FileStream stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    using (StreamWriter fileWriter = new StreamWriter(stream, MemoryFileEncoding, 65536, true))
+                    {
+                        write(fileWriter);
+                    }
+
+                    // The content is on the disk before the file replaces the previous one:
+                    stream.Flush(true);
+                }
+
+                if (File.Exists(fullPath))
+                {
+                    File.Replace(tempPath, fullPath, fullPath + BackupFileExtension);
+                }
+                else
+                {
+                    File.Move(tempPath, fullPath);
+                }
+            }
+            catch
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+
+                throw;
+            }
+        }
+
+        /// <summary>
         /// Used in saving method for preparing memory files to saving procedure
         /// </summary>
         /// <param name="path"></param>
         /// <param name="networkStructure"></param>
+        [Obsolete("Writes the memory file neuron by neuron (with SaveMemory), not atomically: an exception in the middle leaves a cut file. Use NeuralNetwork.SaveMemory or NeuralNetworkRProp.SaveMemory. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public static void PrepareToSaveMemory(string path, NetworkStructure networkStructure)
         {
-            try
-            {
-                File.Delete(path);
-            }
-            catch { }
-
-            WriteNetworkMetadata(networkStructure, path);
-        }
-
-        private static void WriteNetworkMetadata(NetworkStructure networkStructure, string path)
-        {
-            // Запись мета данных в начало файла памяти:
+            // StreamWriter overwrites the file (before, it was deleted first, and an error of the deletion was ignored):
             using (StreamWriter fileWriter = new StreamWriter(path))
             {
                 WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
@@ -405,42 +459,51 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
-        /// Main method of saving memory
+        /// Writing a whole neuron's line: "layer_N neuron_M offsetValue offsetWeight w0 w1 ..."
+        /// </summary>
+        internal static void WriteNeuron(TextWriter fileWriter, int layerNumber, int neuronNumber, double[] weights, double offsetValue, double offsetWeight)
+        {
+            WriteNeuronMetadata(fileWriter, layerNumber, neuronNumber, offsetValue, offsetWeight);
+
+            for (int i = 0; i < weights.Length; i++)
+            {
+                WriteMemoryValue(fileWriter, weights[i]);
+            }
+
+            fileWriter.WriteLine();
+        }
+
+        /// <summary>
+        /// Main method of saving memory: appends the neuron's line to the file
         /// </summary>
         /// <param name="layerNumber"></param>
         /// <param name="neuronNumber"></param>
         /// <param name="weights"></param>
         /// <param name="path"></param>
+        [Obsolete("Opens the memory file for every neuron and writes it not atomically: an exception in the middle leaves a cut file. Use NeuralNetwork.SaveMemory or NeuralNetworkRProp.SaveMemory. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public static void SaveMemory(int layerNumber, int neuronNumber, double[] weights, double offsetValue, double offsetWeight, string path)
         {
             using (StreamWriter fileWriter = new StreamWriter(path, true))
             {
-                WriteNeuronMetadata(fileWriter, layerNumber, neuronNumber, offsetValue, offsetWeight);
-
-                for (int i = 0; i < weights.Length; i++)
-                {
-                    WriteMemoryValue(fileWriter, weights[i]);
-                }
-
-                fileWriter.WriteLine();
+                WriteNeuron(fileWriter, layerNumber, neuronNumber, weights, offsetValue, offsetWeight);
             }
         }
 
         /// <summary>
-        /// Saving memory from textList memory-model
+        /// Saving memory from textList memory-model (atomically, see WriteMemoryFile)
         /// </summary>
         /// <param name="memoryInTextList"></param>
         public static void SaveMemoryFromModel(NetworkStructure networkStructure, List<string> memoryInTextList, string destinationMemoryFilePath)
         {
-            WriteNetworkMetadata(networkStructure, destinationMemoryFilePath);
-
-            using(StreamWriter fileWriter = new StreamWriter(destinationMemoryFilePath, true))
+            WriteMemoryFile(destinationMemoryFilePath, fileWriter =>
             {
+                WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
+
                 for (int i = 0; i < memoryInTextList.Count; i++)
                 {
                     fileWriter.WriteLine(memoryInTextList[i]);
                 }
-            }
+            });
         }
 
         /// <summary>
@@ -469,7 +532,7 @@ namespace NN.Eva.Services
             double offsetValue = 0.5;
             double offsetWeight = -1;
 
-            using (StreamWriter fileWriter = new StreamWriter(destinationMemoryFilePath))
+            WriteMemoryFile(destinationMemoryFilePath, fileWriter =>
             {
                 WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
 
@@ -490,7 +553,7 @@ namespace NN.Eva.Services
                         fileWriter.WriteLine();
                     }
                 }
-            }
+            });
         }
 
         [Obsolete("Reads only the weights, without the biases. The genetic algorithm no longer uses it (its chromosome has the biases too). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]

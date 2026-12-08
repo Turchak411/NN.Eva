@@ -67,8 +67,12 @@ namespace NN.Eva.NUnitTest
                 {
                     string path = Path.Combine(_testFolder, "memory_" + cultureName + ".txt");
 
-                    FileManager.PrepareToSaveMemory(path, structure);
-                    FileManager.SaveMemory(0, 0, weights, 0.5, -0.25, path);
+                    // The writer the library saves memory with (the public neuron-by-neuron methods are obsolete):
+                    FileManager.WriteMemoryFile(path, fileWriter =>
+                    {
+                        FileManager.WriteNetworkMetadata(fileWriter, structure.InputVectorLength, structure.NeuronsByLayers);
+                        FileManager.WriteNeuron(fileWriter, 0, 0, weights, 0.5, -0.25);
+                    });
 
                     StringAssert.DoesNotContain(",", File.ReadAllText(path), $"Culture \"{cultureName}\"");
 

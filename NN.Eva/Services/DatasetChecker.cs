@@ -6,6 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace NN.Eva.Services
 {
@@ -154,11 +155,14 @@ namespace NN.Eva.Services
             // Before, the sum started from 5.0 instead of 0:
             double[] similaritySums = new double[inputSets.Count];
 
+            // The norm of every vector is calculated once (before, for every pair):
+            double[] norms = inputSets.Select(GetNorm).ToArray();
+
             for (int i = 0; i < inputSets.Count; i++)
             {
                 for (int k = i + 1; k < inputSets.Count; k++)
                 {
-                    double similarity = GetSimilarity(inputSets[i], inputSets[k]);
+                    double similarity = GetSimilarity(inputSets[i], inputSets[k], norms[i], norms[k]);
 
                     similaritySums[i] += similarity;
                     similaritySums[k] += similarity;
@@ -174,20 +178,35 @@ namespace NN.Eva.Services
         /// <summary>
         /// Cosine similarity of two vectors: 1 - the same direction, 0 - orthogonal (or a zero vector), -1 - opposite
         /// </summary>
-        private double GetSimilarity(double[] set0, double[] set1)
+        /// <param name="set0"></param>
+        /// <param name="set1"></param>
+        /// <param name="norm0">GetNorm(set0)</param>
+        /// <param name="norm1">GetNorm(set1)</param>
+        private static double GetSimilarity(double[] set0, double[] set1, double norm0, double norm1)
         {
             double upValue = 0;
-            double downValueLeft = 0;
-            double downValueRight = 0;
 
             for (int i = 0; i < set0.Length; i++)
             {
                 upValue += set0[i] * set1[i];
-                downValueLeft += set0[i] * set0[i] + 1e-16;
-                downValueRight += set1[i] * set1[i] + 1e-16;
             }
 
-            return upValue / (Math.Sqrt(downValueLeft) * Math.Sqrt(downValueRight));
+            return upValue / (norm0 * norm1);
+        }
+
+        /// <summary>
+        /// Norm of a vector; 1e-16 is added to every square, so a zero vector has a non-zero norm (the similarity is 0, not NaN)
+        /// </summary>
+        private static double GetNorm(double[] set)
+        {
+            double sum = 0;
+
+            for (int i = 0; i < set.Length; i++)
+            {
+                sum += set[i] * set[i] + 1e-16;
+            }
+
+            return Math.Sqrt(sum);
         }
 
         /// <summary>
@@ -240,23 +259,37 @@ namespace NN.Eva.Services
 
             // One column of the image per data row: green - the most similar to the other rows, red - the least similar.
             // The Bitmap is disposed (before, its GDI+ resources were left to the finalizer):
-            using (Bitmap bitmapImg = new Bitmap(avgSimilarities.Count, imgHeight))
+            int[] rowPixels = new int[avgSimilarities.Count];
+
+            for (int x = 0; x < rowPixels.Length; x++)
             {
-                for (int x = 0; x < bitmapImg.Width; x++)
+                double percent = normalizedSimilarities[x];
+
+                if (percent < LeastSimilarRowsThreshold)
                 {
-                    double percent = normalizedSimilarities[x];
+                    leastSimilarRows.Add(x);
+                }
 
-                    if (percent < LeastSimilarRowsThreshold)
+                rowPixels[x] = Color.FromArgb((int)(255 * (1 - percent)), (int)(255 * percent), 0).ToArgb();
+            }
+
+            using (Bitmap bitmapImg = new Bitmap(avgSimilarities.Count, imgHeight, PixelFormat.Format32bppArgb))
+            {
+                // All image rows are the same: every row is copied into the locked pixels at once
+                // (before, Bitmap.SetPixel was called for every pixel):
+                BitmapData pixels = bitmapImg.LockBits(new Rectangle(0, 0, bitmapImg.Width, bitmapImg.Height),
+                                                       ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+
+                try
+                {
+                    for (int y = 0; y < pixels.Height; y++)
                     {
-                        leastSimilarRows.Add(x);
+                        Marshal.Copy(rowPixels, 0, IntPtr.Add(pixels.Scan0, y * pixels.Stride), rowPixels.Length);
                     }
-
-                    Color columnColor = Color.FromArgb((int)(255 * (1 - percent)), (int)(255 * percent), 0);
-
-                    for (int y = 0; y < bitmapImg.Height; y++)
-                    {
-                        bitmapImg.SetPixel(x, y, columnColor);
-                    }
+                }
+                finally
+                {
+                    bitmapImg.UnlockBits(pixels);
                 }
 
                 bitmapImg.Save(generalFilePath + ".png", ImageFormat.Png);

@@ -381,16 +381,21 @@ namespace NN.Eva.Core.ResilientPropagation
             }
         }
 
+        /// <summary>
+        /// Saving the memory file. The file is written atomically by one writer: an exception in the middle leaves
+        /// the previous file whole, and the previous version is kept as "{path}.bak" (see FileManager.WriteMemoryFile)
+        /// </summary>
         public void SaveMemory(string path, NetworkStructure networkStructure)
         {
-            // Deleting old memory file:
-            FileManager.PrepareToSaveMemory(path, networkStructure);
-
-            // Saving
-            for (int i = 0; i < Layers.Length; i++)
+            FileManager.WriteMemoryFile(path, fileWriter =>
             {
-                Layers[i].SaveMemory(i, path);
-            }
+                FileManager.WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
+
+                for (int i = 0; i < Layers.Length; i++)
+                {
+                    Layers[i].WriteMemory(fileWriter, i);
+                }
+            });
         }
 
         private int Sign(double v)

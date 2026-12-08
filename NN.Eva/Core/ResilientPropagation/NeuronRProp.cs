@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Services;
 
@@ -88,11 +89,9 @@ namespace NN.Eva.Core.ResilientPropagation
 
             // initial sum value
             double sum = 0.0;
-            int foreachIndex = 0;
-            foreach (var weight in _weights)
+            for (int i = 0; i < _weights.Length; i++)
             {
-                sum += weight * input[foreachIndex];
-                foreachIndex++;
+                sum += _weights[i] * input[i];
             }
 
             // compute weighted sum of inputs
@@ -102,10 +101,22 @@ namespace NN.Eva.Core.ResilientPropagation
         }
 
 
+        [Obsolete("Appends the neuron to the memory file, opening it for every neuron; the file is not written atomically. Use NeuralNetworkRProp.SaveMemory. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void SaveMemory(int layerNumber, int neuronNumber, string memoryPath)
         {
+            using (StreamWriter fileWriter = new StreamWriter(memoryPath, true))
+            {
+                WriteMemory(fileWriter, layerNumber, neuronNumber);
+            }
+        }
+
+        /// <summary>
+        /// Writing the neuron's line of the memory file
+        /// </summary>
+        internal void WriteMemory(TextWriter fileWriter, int layerNumber, int neuronNumber)
+        {
             // The bias b is saved as offsetValue = 1, offsetWeight = b (BProp and the genetic algorithm read it as their product):
-            FileManager.SaveMemory(layerNumber, neuronNumber, _weights, Neuron.BiasOffsetValue, _threshold, memoryPath);
+            FileManager.WriteNeuron(fileWriter, layerNumber, neuronNumber, _weights, Neuron.BiasOffsetValue, _threshold);
         }
 
     }

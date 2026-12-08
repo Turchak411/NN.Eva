@@ -80,7 +80,8 @@ namespace NN.Eva.Core.ResilientPropagation
 
         public void Reset(double rate)
         {
-            Parallel.For(0, WeightsUpdates.Length, i =>
+            // One loop: a thread per layer cost more than filling a few layers (6.8)
+            for (int i = 0; i < WeightsUpdates.Length; i++)
             {
                 for (int j = 0; j < WeightsUpdates[i].Length; j++)
                 for (int k = 0; k < WeightsUpdates[i][j].Length; k++)
@@ -88,7 +89,7 @@ namespace NN.Eva.Core.ResilientPropagation
 
                 for (int j = 0; j < ThresholdsUpdates[i].Length; j++)
                     ThresholdsUpdates[i][j] = rate;
-            });
+            }
         }
 
         /// <summary>
@@ -96,12 +97,13 @@ namespace NN.Eva.Core.ResilientPropagation
         /// </summary>
         protected override void ResetGradient()
         {
-            Parallel.For(0, WeightsDerivatives.Length, i =>
+            // One loop: before, Parallel.For over the 3-4 layers cost more than clearing them
+            for (int i = 0; i < WeightsDerivatives.Length; i++)
             {
                 for (int j = 0; j < WeightsDerivatives[i].Length; j++)
                     Array.Clear(WeightsDerivatives[i][j], 0, WeightsDerivatives[i][j].Length);
                 Array.Clear(ThresholdsDerivatives[i], 0, ThresholdsDerivatives[i].Length);
-            });
+            }
         }
 
         #region Block computations

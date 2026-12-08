@@ -137,17 +137,21 @@ namespace NN.Eva.Core.Database
                 }
             }
 
-            // Saving through the same methods as NeuralNetwork.SaveMemory, so the file format is identical:
-            FileManager.PrepareToSaveMemory(destinationMemoryFilePath, networkStructure);
-
-            for (int i = 0; i < layers.Count; i++)
+            // Saving through the same methods as NeuralNetwork.SaveMemory, so the file format is identical,
+            // and atomically: the existing memory file is replaced only by a whole new one
+            FileManager.WriteMemoryFile(destinationMemoryFilePath, fileWriter =>
             {
-                for (int k = 0; k < layers[i].Count; k++)
+                FileManager.WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
+
+                for (int i = 0; i < layers.Count; i++)
                 {
-                    NeuronRecord neuron = layers[i][k];
-                    FileManager.SaveMemory(i, k, neuron.Weights, neuron.OffsetValue, neuron.OffsetWeight, destinationMemoryFilePath);
+                    for (int k = 0; k < layers[i].Count; k++)
+                    {
+                        NeuronRecord neuron = layers[i][k];
+                        FileManager.WriteNeuron(fileWriter, i, k, neuron.Weights, neuron.OffsetValue, neuron.OffsetWeight);
+                    }
                 }
-            }
+            });
 
             return networkStructure;
         }

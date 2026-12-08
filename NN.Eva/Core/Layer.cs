@@ -1,6 +1,7 @@
 ﻿using NN.Eva.Services;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NN.Eva.Core.Database;
 using NN.Eva.Models;
@@ -134,23 +135,17 @@ namespace NN.Eva.Core
 
         public void CalcErrorAsOut(double[] rightAnswersSet)
         {
-            int foreachIndex = 0;
-
-            foreach (Neuron neuron in _neuronList)
+            for (int i = 0; i < _neuronList.Length; i++)
             {
-                neuron.CalcErrorForOutNeuron(rightAnswersSet[foreachIndex]);
-                foreachIndex++;
+                _neuronList[i].CalcErrorForOutNeuron(rightAnswersSet[i]);
             }
         }
 
         public void CalcErrorAsHidden(double[][] nextLayerWeights, double[] nextLayerErrors)
         {
-            int foreachIndex = 0;
-
-            foreach (Neuron neuron in _neuronList)
+            for (int i = 0; i < _neuronList.Length; i++)
             {
-                neuron.CalcErrorForHiddenNeuron(foreachIndex, nextLayerWeights, nextLayerErrors);
-                foreachIndex++;
+                _neuronList[i].CalcErrorForHiddenNeuron(i, nextLayerWeights, nextLayerErrors);
             }
         }
 
@@ -199,12 +194,9 @@ namespace NN.Eva.Core
         {
             double[] lastAnswers = new double[_neuronList.Length];
 
-            int foreachIndex = 0;
-
-            foreach (double lastAnswer in lastAnswers)
+            for (int i = 0; i < _neuronList.Length; i++)
             {
-                lastAnswers[foreachIndex] = _neuronList[foreachIndex].LastAnswer;
-                foreachIndex++;
+                lastAnswers[i] = _neuronList[i].LastAnswer;
             }
 
             return lastAnswers;
@@ -214,12 +206,9 @@ namespace NN.Eva.Core
         {
             double[][] weights = new double[_neuronList.Length][];
 
-            int foreachIndex = 0;
-
-            foreach (Neuron neuron in _neuronList)
+            for (int i = 0; i < _neuronList.Length; i++)
             {
-                weights[foreachIndex] = neuron.Weights;
-                foreachIndex++;
+                weights[i] = _neuronList[i].Weights;
             }
 
             return weights;
@@ -229,12 +218,9 @@ namespace NN.Eva.Core
         {
             double[] errors = new double[_neuronList.Length];
 
-            int foreachIndex = 0;
-
-            foreach (Neuron neuron in _neuronList)
+            for (int i = 0; i < _neuronList.Length; i++)
             {
-                errors[foreachIndex] = neuron.Error;
-                foreachIndex++;
+                errors[i] = _neuronList[i].Error;
             }
 
             return errors;
@@ -244,14 +230,23 @@ namespace NN.Eva.Core
 
         #region Memory operations
 
+        [Obsolete("Appends the layer to the memory file, opening it for every neuron; the file is not written atomically. Use NeuralNetwork.SaveMemory. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void SaveMemory(int layerNumber, string path)
         {
-            int foreachIndex = 0;
-
-            foreach (Neuron neuron in _neuronList)
+            using (StreamWriter fileWriter = new StreamWriter(path, true))
             {
-                neuron.SaveMemory(layerNumber, foreachIndex, path);
-                foreachIndex++;
+                WriteMemory(fileWriter, layerNumber);
+            }
+        }
+
+        /// <summary>
+        /// Writing the lines of the layer's neurons to the memory file
+        /// </summary>
+        internal void WriteMemory(TextWriter fileWriter, int layerNumber)
+        {
+            for (int i = 0; i < _neuronList.Length; i++)
+            {
+                _neuronList[i].WriteMemory(fileWriter, layerNumber, i);
             }
         }
 
@@ -263,12 +258,9 @@ namespace NN.Eva.Core
             dbInserter.InsertLayer(Id, userId, networkId, number);
 
             // Saving neurons info:
-            int foreachIndex = 0;
-
-            foreach (Neuron neuron in _neuronList)
+            for (int i = 0; i < _neuronList.Length; i++)
             {
-                neuron.SaveMemoryToDB(Id, userId, foreachIndex, dbInserter);
-                foreachIndex++;
+                _neuronList[i].SaveMemoryToDB(Id, userId, i, dbInserter);
             }
         }
 

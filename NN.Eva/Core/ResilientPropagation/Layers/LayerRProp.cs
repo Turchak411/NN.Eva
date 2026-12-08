@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using NN.Eva.Models;
 using NN.Eva.Services;
 
@@ -107,11 +108,23 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
             }
         }
 
+        [Obsolete("Appends the layer to the memory file, opening it for every neuron; the file is not written atomically. Use NeuralNetworkRProp.SaveMemory. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void SaveMemory(int layerNumber, string path)
+        {
+            using (StreamWriter fileWriter = new StreamWriter(path, true))
+            {
+                WriteMemory(fileWriter, layerNumber);
+            }
+        }
+
+        /// <summary>
+        /// Writing the lines of the layer's neurons to the memory file
+        /// </summary>
+        internal void WriteMemory(TextWriter fileWriter, int layerNumber)
         {
             for (int i = 0; i < _neurons.Length; i++)
             {
-                _neurons[i].SaveMemory(layerNumber, i, path);
+                _neurons[i].WriteMemory(fileWriter, layerNumber, i);
             }
         }
     }

@@ -356,8 +356,9 @@ namespace NN.Eva.Core
                                      ?? new MultiThreadNeuralNetworkRProp(ActivationFunctionFactory.Create(NetworkStructure), NetworkStructure,
                                                                           FileManager.ReadNetworkMemory(memoryLocation, MemoryLocation.NetworkMemoryFileName));
 
-            var inputSets = InputDatasets.ToArray();
-            var outputSets = OutputDatasets.ToArray();
+            // The datasets are arrays already (before, they were copied on every part of the training):
+            var inputSets = InputDatasets;
+            var outputSets = OutputDatasets;
 
             // The progress every ProgressReportInterval iterations (before, every 500):
             var progressReporter = new TrainingProgressReporter(TrainingConfiguration);

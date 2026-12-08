@@ -1,0 +1,163 @@
+using System;
+using System.IO;
+using System.Linq;
+using NN.Eva.Core;
+using NN.Eva.Core.ResilientPropagation;
+using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
+using NN.Eva.Models;
+using NN.Eva.Services;
+using NUnit.Framework;
+
+namespace NN.Eva.NUnitTest
+{
+    /// <summary>
+    /// Saving memory files: one writer for the whole file (6.7), atomic replacement with a backup (7.2)
+    /// </summary>
+    public class UnitTestMemorySaving
+    {
+        private static readonly NetworkStructure Structure = new NetworkStructure { InputVectorLength = 3, NeuronsByLayers = new[] { 4, 2 } };
+
+        private string _folder;
+
+        private string _path;
+
+        [SetUp]
+        public void Setup()
+        {
+            _folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "MemorySavingTest");
+
+            if (Directory.Exists(_folder))
+            {
+                Directory.Delete(_folder, true);
+            }
+
+            Directory.CreateDirectory(_folder);
+            _path = Path.Combine(_folder, "memory.txt");
+        }
+
+        private static NetworkMemory CreateMemory(int seed)
+        {
+            var rnd = new Random(seed);
+            var memory = new NetworkMemory("test", Structure);
+
+            for (int layer = 0; layer < Structure.NeuronsByLayers.Length; layer++)
+            {
+                int inputsCount = layer == 0 ? Structure.InputVectorLength : Structure.NeuronsByLayers[layer - 1];
+
+                for (int neuron = 0; neuron < Structure.NeuronsByLayers[layer]; neuron++)
+                {
+                    double[] weights = Enumerable.Range(0, inputsCount).Select(_ => rnd.NextDouble() - 0.5).ToArray();
+                    memory.Add(layer, neuron, new NeuronMemory(1, rnd.NextDouble() - 0.5, weights));
+                }
+            }
+
+            return memory;
+        }
+
+        private string[] FilesInFolder()
+        {
+            return Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(name => name).ToArray();
+        }
+
+        [Test]
+        public void SaveMemory_Overwrite_PreviousVersionKeptAsBackup()
+        {
+            new NeuralNetwork(CreateMemory(1), Structure).SaveMemory(_path, Structure);
+            string first = File.ReadAllText(_path);
+
+            CollectionAssert.AreEqual(new[] { "memory.txt" }, FilesInFolder(), "No backup of a new file, no temporary file");
+
+            new NeuralNetwork(CreateMemory(2), Structure).SaveMemory(_path, Structure);
+
+            CollectionAssert.AreEqual(new[] { "memory.txt", "memory.txt.bak" }, FilesInFolder());
+            Assert.AreEqual(first, File.ReadAllText(_path + ".bak"));
+            Assert.AreNotEqual(first, File.ReadAllText(_path));
+
+            // The saved file is read back as the saved network:
+            NetworkMemory saved = FileManager.ReadMemoryFile(_path);
+            Assert.AreEqual(CreateMemory(2).GetNeuron(1, 1).Weights, saved.GetNeuron(1, 1).Weights);
+        }
+
+        [Test]
+        public void Exception_WhileWriting_PreviousFileWhole()
+        {
+            new NeuralNetwork(CreateMemory(1), Structure).SaveMemory(_path, Structure);
+            string previous = File.ReadAllText(_path);
+
+            // Before, the file was deleted first and written neuron by neuron: an exception left a cut file
+            Assert.Throws<InvalidOperationException>(() => FileManager.WriteMemoryFile(_path, fileWriter =>
+            {
+                FileManager.WriteNetworkMetadata(fileWriter, Structure.InputVectorLength, Structure.NeuronsByLayers);
+                throw new InvalidOperationException("Stop in the middle");
+            }));
+
+            Assert.AreEqual(previous, File.ReadAllText(_path));
+            CollectionAssert.AreEqual(new[] { "memory.txt" }, FilesInFolder(), "The temporary file is deleted");
+
+            // An error of the network's own saving (no structure for the metadata) does not touch the file either:
+            Assert.Throws<NullReferenceException>(() => new NeuralNetwork(CreateMemory(2), Structure).SaveMemory(_path, null));
+            Assert.AreEqual(previous, File.ReadAllText(_path));
+        }
+
+        [Test]
+        public void RProp_SavesSameFileAsBProp()
+        {
+            NetworkMemory memory = CreateMemory(3);
+            string rpropPath = Path.Combine(_folder, "rprop.txt");
+
+            new NeuralNetwork(memory, Structure).SaveMemory(_path, Structure);
+            new NeuralNetworkRProp(ActivationFunctionFactory.Create(Structure), Structure, memory).SaveMemory(rpropPath, Structure);
+
+            Assert.AreEqual(File.ReadAllText(_path), File.ReadAllText(rpropPath));
+        }
+
+        [Test]
+        public void ObsoleteNeuronByNeuronSaving_SameFile()
+        {
+            NetworkMemory memory = CreateMemory(4);
+            var network = new NeuralNetwork(memory, Structure);
+            var rprop = new NeuralNetworkRProp(ActivationFunctionFactory.Create(Structure), Structure, memory);
+
+            network.SaveMemory(_path, Structure);
+
+            string oldWayPath = Path.Combine(_folder, "old_way.txt");
+            string oldWayRPropPath = Path.Combine(_folder, "old_way_rprop.txt");
+
+#pragma warning disable CS0618 // the public neuron-by-neuron methods still work as before, will be removed in 2.0
+            FileManager.PrepareToSaveMemory(oldWayPath, Structure);
+            FileManager.PrepareToSaveMemory(oldWayRPropPath, Structure);
+
+            var layers = (Layer[])typeof(NeuralNetwork).GetField("_layerList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                                                       .GetValue(network);
+
+            for (int i = 0; i < layers.Length; i++)
+            {
+                layers[i].SaveMemory(i, oldWayPath);
+            }
+
+            var rpropLayers = (Core.ResilientPropagation.Layers.LayerRProp[])typeof(NeuralNetworkRProp)
+                .GetField("Layers", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(rprop);
+
+            for (int i = 0; i < rpropLayers.Length; i++)
+            {
+                rpropLayers[i].SaveMemory(i, oldWayRPropPath);
+            }
+#pragma warning restore CS0618
+
+            Assert.AreEqual(File.ReadAllText(_path), File.ReadAllText(oldWayPath));
+            Assert.AreEqual(File.ReadAllText(_path), File.ReadAllText(oldWayRPropPath));
+        }
+
+        [Test]
+        public void NetworkMemoryCreatedFromClearMemory_WithoutTemporaryFile()
+        {
+            var location = new MemoryLocation(_folder);
+            Assert.IsTrue(FileManager.CheckMemoryIntegrity(location, Structure));
+
+            string memoryPath = FileManager.GetNetworkMemoryPath(location, MemoryLocation.NetworkMemoryFileName);
+
+            Assert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(memoryPath));
+            Assert.IsFalse(File.Exists(memoryPath + ".tmp"));
+        }
+    }
+}

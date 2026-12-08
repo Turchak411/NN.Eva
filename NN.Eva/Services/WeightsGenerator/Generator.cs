@@ -68,7 +68,8 @@ namespace NN.Eva.Services.WeightsGenerator
         {
             Random rnd = RandomFactory.Create();
 
-            using (StreamWriter fileWriter = new StreamWriter(filePath))
+            // Atomically: a stopped generation does not leave a cut clear memory (see FileManager.WriteMemoryFile)
+            FileManager.WriteMemoryFile(filePath, fileWriter =>
             {
                 // Writing metadata of network:
                 FileManager.WriteNetworkMetadata(fileWriter, inputVectorLength, netScheme);
@@ -87,7 +88,7 @@ namespace NN.Eva.Services.WeightsGenerator
                         GenerateValueRow(fileWriter, inputsCount, limit, rnd);
                     }
                 }
-            }
+            });
         }
 
         /// <summary>
@@ -107,7 +108,7 @@ namespace NN.Eva.Services.WeightsGenerator
             return Math.Sqrt(6.0 / (inputsCount + neuronsCount));
         }
 
-        private void GenerateValueRow(StreamWriter fileWriter, int valuesRowLength, double limit, Random rnd)
+        private void GenerateValueRow(TextWriter fileWriter, int valuesRowLength, double limit, Random rnd)
         {
             for (int i = 0; i < valuesRowLength; i++)
             {

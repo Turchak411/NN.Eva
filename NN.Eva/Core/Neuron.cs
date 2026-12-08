@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using NN.Eva.Core.Database;
 using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
@@ -127,12 +128,9 @@ namespace NN.Eva.Core
             // Суммирование ошибок со следующего слоя:
             double sum = 0;
 
-            int foreachIndex = 0;
-
-            foreach (double[] nextLayerWeight in nextLayerWeights)
+            for (int k = 0; k < nextLayerWeights.Length; k++)
             {
-                sum += nextLayerWeight[neuronIndex] * nextLayerErrors[foreachIndex];
-                foreachIndex++;
+                sum += nextLayerWeights[k][neuronIndex] * nextLayerErrors[k];
             }
 
             _error = _error * sum;
@@ -162,12 +160,10 @@ namespace NN.Eva.Core
 
         public void ChangeWeightsBProp(double learnSpeed, double[] answersFromPrevLayer)
         {
-            int foreachIndex = 0;
-
-            foreach(double weight in _weights)
+            // A for loop: before, the array was changed while foreach enumerated it
+            for (int i = 0; i < _weights.Length; i++)
             {
-                _weights[foreachIndex] = weight + learnSpeed * _error * answersFromPrevLayer[foreachIndex];
-                foreachIndex++;
+                _weights[i] = _weights[i] + learnSpeed * _error * answersFromPrevLayer[i];
             }
 
             // Изменение величины смещения: ∂z/∂b = 1, so the bias is learned as a weight of the constant input 1
@@ -181,10 +177,22 @@ namespace NN.Eva.Core
 
         #region Memory operations
 
+        [Obsolete("Appends the neuron to the memory file, opening it for every neuron; the file is not written atomically. Use NeuralNetwork.SaveMemory. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void SaveMemory(int layerNumber, int neuronNumber, string memoryPath)
         {
+            using (StreamWriter fileWriter = new StreamWriter(memoryPath, true))
+            {
+                WriteMemory(fileWriter, layerNumber, neuronNumber);
+            }
+        }
+
+        /// <summary>
+        /// Writing the neuron's line of the memory file
+        /// </summary>
+        internal void WriteMemory(TextWriter fileWriter, int layerNumber, int neuronNumber)
+        {
             // The bias is saved as offsetValue = 1, offsetWeight = b (as RProp saves it); previous versions read it the same way:
-            FileManager.SaveMemory(layerNumber, neuronNumber, _weights, BiasOffsetValue, _bias, memoryPath);
+            FileManager.WriteNeuron(fileWriter, layerNumber, neuronNumber, _weights, BiasOffsetValue, _bias);
         }
 
         #region Database operations

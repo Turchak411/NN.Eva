@@ -85,7 +85,8 @@ namespace NN.Eva.Core.GeneticAlgorithm
             int weightIndex = 0;
             int biasIndex = WeightsCount(networkStructure);
 
-            using (StreamWriter fileWriter = new StreamWriter(destinationMemoryFilePath))
+            // Atomically, as BProp and RProp save the memory (see FileManager.WriteMemoryFile):
+            FileManager.WriteMemoryFile(destinationMemoryFilePath, fileWriter =>
             {
                 FileManager.WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
 
@@ -107,7 +108,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
                         fileWriter.WriteLine();
                     }
                 }
-            }
+            });
         }
 
         /// <summary>
