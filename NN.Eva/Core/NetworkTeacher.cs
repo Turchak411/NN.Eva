@@ -223,7 +223,7 @@ namespace NN.Eva.Core
         /// </summary>
         private const double RegressionRelativeTolerance = 0.02;
 
-        private static bool IsClassificationSet(List<double[]> outputSets)
+        internal static bool IsClassificationSet(List<double[]> outputSets)
         {
             return outputSets.TrueForAll(set => Array.TrueForAll(set, value => value == 0.0 || value == 1.0));
         }
@@ -234,7 +234,7 @@ namespace NN.Eva.Core
         /// regression - every output differs from the target by at most 2% of the target's absolute value
         /// (no division, so zero and negative targets are handled correctly)
         /// </summary>
-        private static bool IsAnswerCorrect(double[] expected, double[] actual, bool isClassification)
+        internal static bool IsAnswerCorrect(double[] expected, double[] actual, bool isClassification)
         {
             if (expected.Length != actual.Length)
             {

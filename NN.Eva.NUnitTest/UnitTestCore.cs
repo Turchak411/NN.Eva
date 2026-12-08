@@ -1,339 +1,119 @@
+using System;
 using System.IO;
 using NN.Eva.Models;
+using NN.Eva.Models.GeneticAlgorithm;
+using NN.Eva.Services;
+using NN.Eva.Services.WeightsGenerator;
 using NUnit.Framework;
 
 namespace NN.Eva.NUnitTest
 {
+    /// <summary>
+    /// Every algorithm learns the logical AND through ServiceEvaNN.
+    /// Before: the tests shared folders in the current directory ("MemoryRProp" for RProp and ParallelRProp) and the global
+    /// memory folder, started from a random memory, called Train with printLearnStatistic = true (the statistic reloaded the network
+    /// from the file and hid that ParallelRProp left the untrained one, review 3.1) and only checked the answers within 0.15-0.3.
+    /// Now every test has its own folder, a seeded clear memory (and the seed of the genetic algorithm), no statistic,
+    /// and every answer must be on the right side of 0.5 and within the tolerance
+    /// </summary>
     public class UnitTestCore
     {
+        private static readonly double[][] Inputs = { new double[] { 0, 0 }, new double[] { 0, 1 }, new double[] { 1, 0 }, new double[] { 1, 1 } };
+
+        private static readonly double[] Targets = { 0, 0, 0, 1 };
+
+        private string _folder;
+
         [SetUp]
-        public void Setup() { }
-
-        [Test]
-        public void TestBProp()
+        public void Setup()
         {
-            // Arrange:
-            ServiceEvaNN serviceEvaNN = new ServiceEvaNN();
+            _folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "CoreTest", TestContext.CurrentContext.Test.Name);
 
-            NetworkStructure netStructure = new NetworkStructure
+            if (Directory.Exists(_folder))
             {
-                InputVectorLength = 2,
-                NeuronsByLayers = new[] { 2, 2, 1 }
-            };
-
-            TrainingConfiguration trainConfig = new TrainingConfiguration
-            {
-                TrainingAlgorithmType = TrainingAlgorithmType.BProp,
-                StartIteration = 0,
-                EndIteration = 800000,
-                InputDatasetFilename = "TrainingSetsTest//inputSets.txt",
-                OutputDatasetFilename = "TrainingSetsTest//outputSets.txt",
-                MemoryFolder = "MemoryBProp"
-            };
-
-            if (!Directory.Exists("TrainingSetsTest"))
-            {
-                Directory.CreateDirectory("TrainingSetsTest");
-                CreateDataSets(trainConfig);
+                Directory.Delete(_folder, true);
             }
 
-            if (!File.Exists(trainConfig.InputDatasetFilename) || !File.Exists(trainConfig.OutputDatasetFilename))
-            {
-                CreateDataSets(trainConfig);
-            }
-
-            if (File.Exists(trainConfig.MemoryFolder + "//memory.txt"))
-            {
-                File.Delete(trainConfig.MemoryFolder + "//memory.txt");
-            }
-
-            bool creatingSucceed = serviceEvaNN.CreateNetwork(trainConfig.MemoryFolder, netStructure);
-
-            if (creatingSucceed)
-            {
-                serviceEvaNN.Train(trainConfig,
-                    true,
-                    true);
-            }
-
-            // Asserts:
-            double tolerance = 0.3;
-
-            double[] result0 = serviceEvaNN.Handle(new double[] { 0, 0 });
-            Assert.IsNotNull(result0);
-            Assert.AreEqual(0.0, result0[0], tolerance);
-
-            double[] result1 = serviceEvaNN.Handle(new double[] { 0, 1 });
-            Assert.IsNotNull(result1);
-            Assert.AreEqual(0.0, result1[0], tolerance);
-
-            double[] result2 = serviceEvaNN.Handle(new double[] { 1, 0 });
-            Assert.IsNotNull(result2);
-            Assert.AreEqual(0.0, result2[0], tolerance);
-
-            double[] result3 = serviceEvaNN.Handle(new double[] { 1, 1 });
-            Assert.IsNotNull(result3);
-            Assert.AreEqual(1.0, result3[0], tolerance);
-        }
-
-        [Test]
-        public void TestRProp()
-        {
-            // Arrange:
-            ServiceEvaNN serviceEvaNN = new ServiceEvaNN();
-
-            NetworkStructure netStructure = new NetworkStructure
-            {
-                InputVectorLength = 2,
-                NeuronsByLayers = new[] { 23, 15, 1 }
-            };
-
-            TrainingConfiguration trainConfig = new TrainingConfiguration
-            {
-                TrainingAlgorithmType = TrainingAlgorithmType.RProp,
-                StartIteration = 0,
-                EndIteration = 100,
-                InputDatasetFilename = "TrainingSetsTest//inputSets.txt",
-                OutputDatasetFilename = "TrainingSetsTest//outputSets.txt",
-                MemoryFolder = "MemoryRProp"
-            };
-
-            if (!Directory.Exists("TrainingSetsTest"))
-            {
-                Directory.CreateDirectory("TrainingSetsTest");
-                CreateDataSets(trainConfig);
-            }
-
-            if (File.Exists(trainConfig.MemoryFolder + "//memory.txt"))
-            {
-                File.Delete(trainConfig.MemoryFolder + "//memory.txt");
-            }
-
-            bool creatingSucceed = serviceEvaNN.CreateNetwork(trainConfig.MemoryFolder, netStructure);
-
-            if (creatingSucceed)
-            {
-                serviceEvaNN.Train(trainConfig,
-                    true,
-                    true);
-            }
-
-            // Asserts:
-            double tolerance = 0.15;
-
-            double[] result0 = serviceEvaNN.Handle(new double[] { 0, 0 });
-            Assert.IsNotNull(result0);
-            Assert.AreEqual(0.0, result0[0], tolerance);
-
-            double[] result1 = serviceEvaNN.Handle(new double[] { 0, 1 });
-            Assert.IsNotNull(result1);
-            Assert.AreEqual(0.0, result1[0], tolerance);
-
-            double[] result2 = serviceEvaNN.Handle(new double[] { 1, 0 });
-            Assert.IsNotNull(result2);
-            Assert.AreEqual(0.0, result2[0], tolerance);
-
-            double[] result3 = serviceEvaNN.Handle(new double[] { 1, 1 });
-            Assert.IsNotNull(result3);
-            Assert.AreEqual(1.0, result3[0], tolerance);
-        }
-
-        [Test]
-        public void TestParallelRProp()
-        {
-            // Arrange:
-            ServiceEvaNN serviceEvaNN = new ServiceEvaNN();
-
-            NetworkStructure netStructure = new NetworkStructure
-            {
-                InputVectorLength = 2,
-                NeuronsByLayers = new[] { 23, 15, 1 }
-            };
-
-            TrainingConfiguration trainConfig = new TrainingConfiguration
-            {
-                TrainingAlgorithmType = TrainingAlgorithmType.ParallelRProp,
-                StartIteration = 0,
-                EndIteration = 50,
-                InputDatasetFilename = "TrainingSetsTest//inputSets.txt",
-                OutputDatasetFilename = "TrainingSetsTest//outputSets.txt",
-                MemoryFolder = "MemoryRProp"
-            };
-
-            if (!Directory.Exists("TrainingSetsTest"))
-            {
-                Directory.CreateDirectory("TrainingSetsTest");
-                CreateDataSets(trainConfig);
-            }
-
-            if (File.Exists(trainConfig.MemoryFolder + "//memory.txt"))
-            {
-                File.Delete(trainConfig.MemoryFolder + "//memory.txt");
-            }
-
-            bool creatingSucceed = serviceEvaNN.CreateNetwork(trainConfig.MemoryFolder, netStructure);
-
-            if (creatingSucceed)
-            {
-                serviceEvaNN.Train(trainConfig,
-                    true,
-                    true);
-            }
-
-            // Asserts:
-            double tolerance = 0.15;
-
-            double[] result0 = serviceEvaNN.Handle(new double[] { 0, 0 });
-            Assert.IsNotNull(result0);
-            Assert.AreEqual(0.0, result0[0], tolerance);
-
-            double[] result1 = serviceEvaNN.Handle(new double[] { 0, 1 });
-            Assert.IsNotNull(result1);
-            Assert.AreEqual(0.0, result1[0], tolerance);
-
-            double[] result2 = serviceEvaNN.Handle(new double[] { 1, 0 });
-            Assert.IsNotNull(result2);
-            Assert.AreEqual(0.0, result2[0], tolerance);
-
-            double[] result3 = serviceEvaNN.Handle(new double[] { 1, 1 });
-            Assert.IsNotNull(result3);
-            Assert.AreEqual(1.0, result3[0], tolerance);
+            Directory.CreateDirectory(_folder);
         }
 
         /// <summary>
-        /// Handle() must use the trained network right after Train(), without printing statistic
-        /// (statistic used to reload the network from disk and hid that ParallelRProp left the untrained one)
+        /// Network on a clear memory generated with the seed (CreateNetwork keeps an existing clear memory)
         /// </summary>
-        [Test]
-        public void TestParallelRPropHandleWithoutStatistic()
+        private ServiceEvaNN CreateNetwork(string memoryFolder, NetworkStructure structure, int seed)
         {
-            // Arrange:
-            ServiceEvaNN serviceEvaNN = new ServiceEvaNN();
+            var location = new MemoryLocation(memoryFolder);
+            Directory.CreateDirectory(location.ClearMemoryFolderPath);
+            new Generator().GenerateMemory(structure.InputVectorLength, structure.NeuronsByLayers, location.ClearMemoryFilePath, new Random(seed));
 
-            NetworkStructure netStructure = new NetworkStructure
-            {
-                InputVectorLength = 2,
-                NeuronsByLayers = new[] { 23, 15, 1 }
-            };
-
-            TrainingConfiguration trainConfig = new TrainingConfiguration
-            {
-                TrainingAlgorithmType = TrainingAlgorithmType.ParallelRProp,
-                StartIteration = 0,
-                EndIteration = 50,
-                InputDatasetFilename = "TrainingSetsTest//inputSets.txt",
-                OutputDatasetFilename = "TrainingSetsTest//outputSets.txt",
-                MemoryFolder = "MemoryParallelRPropNoStatistic"
-            };
-
-            if (!Directory.Exists("TrainingSetsTest"))
-            {
-                Directory.CreateDirectory("TrainingSetsTest");
-                CreateDataSets(trainConfig);
-            }
-
-            if (File.Exists(trainConfig.MemoryFolder + "//memory.txt"))
-            {
-                File.Delete(trainConfig.MemoryFolder + "//memory.txt");
-            }
-
-            bool creatingSucceed = serviceEvaNN.CreateNetwork(trainConfig.MemoryFolder, netStructure);
-            Assert.IsTrue(creatingSucceed);
-
-            // Act:
-            serviceEvaNN.Train(trainConfig,
-                false,
-                true);
-
-            // Asserts:
-            double tolerance = 0.15;
-
-            Assert.AreEqual(0.0, serviceEvaNN.Handle(new double[] { 0, 0 })[0], tolerance);
-            Assert.AreEqual(0.0, serviceEvaNN.Handle(new double[] { 0, 1 })[0], tolerance);
-            Assert.AreEqual(0.0, serviceEvaNN.Handle(new double[] { 1, 0 })[0], tolerance);
-            Assert.AreEqual(1.0, serviceEvaNN.Handle(new double[] { 1, 1 })[0], tolerance);
+            var network = new ServiceEvaNN();
+            Assert.IsTrue(network.CreateNetwork(memoryFolder, structure));
+            return network;
         }
 
-        [Test]
-        public void TestGeneticAlg()
+        private TrainingConfiguration CreateConfiguration(TrainingAlgorithmType algorithm, int endIteration)
         {
-            // Arrange:
-            ServiceEvaNN serviceEvaNN = new ServiceEvaNN();
+            string inputPath = Path.Combine(_folder, "inputSets.txt");
+            string outputPath = Path.Combine(_folder, "outputSets.txt");
 
-            NetworkStructure netStructure = new NetworkStructure
-            {
-                InputVectorLength = 2,
-                NeuronsByLayers = new[] { 23, 15, 1 }
-            };
+            File.WriteAllLines(inputPath, new[] { "0 0", "0 1", "1 0", "1 1" });
+            File.WriteAllLines(outputPath, new[] { "0", "0", "0", "1" });
 
-            TrainingConfiguration trainConfig = new TrainingConfiguration
+            return new TrainingConfiguration
             {
-                TrainingAlgorithmType = TrainingAlgorithmType.GeneticAlg,
+                TrainingAlgorithmType = algorithm,
                 StartIteration = 0,
-                EndIteration = 200,
-                InputDatasetFilename = "TrainingSetsTest//inputSets.txt",
-                OutputDatasetFilename = "TrainingSetsTest//outputSets.txt",
-                MemoryFolder = "MemoryGeneticAlg"
+                EndIteration = endIteration,
+                InputDatasetFilename = inputPath,
+                OutputDatasetFilename = outputPath,
+                ProgressReportInterval = 0,
+                GeneticAlgorithmSettings = new GeneticAlgorithmSettings { Seed = 1 }
             };
-
-            if (!Directory.Exists("TrainingSetsTest"))
-            {
-                Directory.CreateDirectory("TrainingSetsTest");
-                CreateDataSets(trainConfig);
-            }
-
-            if (File.Exists(trainConfig.MemoryFolder + "//memory.txt"))
-            {
-                File.Delete(trainConfig.MemoryFolder + "//memory.txt");
-            }
-
-            bool creatingSucceed = serviceEvaNN.CreateNetwork(trainConfig.MemoryFolder, netStructure);
-
-            if (creatingSucceed)
-            {
-                serviceEvaNN.Train(trainConfig,
-                    true,
-                    true);
-            }
-
-            // Asserts:
-            double tolerance = 0.15;
-
-            double[] result0 = serviceEvaNN.Handle(new double[] { 0, 0 });
-            Assert.IsNotNull(result0);
-            Assert.AreEqual(0.0, result0[0], tolerance);
-
-            double[] result1 = serviceEvaNN.Handle(new double[] { 0, 1 });
-            Assert.IsNotNull(result1);
-            Assert.AreEqual(0.0, result1[0], tolerance);
-
-            double[] result2 = serviceEvaNN.Handle(new double[] { 1, 0 });
-            Assert.IsNotNull(result2);
-            Assert.AreEqual(0.0, result2[0], tolerance);
-
-            double[] result3 = serviceEvaNN.Handle(new double[] { 1, 1 });
-            Assert.IsNotNull(result3);
-            Assert.AreEqual(1.0, result3[0], tolerance);
         }
 
-        private void CreateDataSets(TrainingConfiguration trainingConfiguration)
+        private static void AssertLearnedAnd(ServiceEvaNN network, double tolerance)
         {
-            // Creating input sets:
-            using (StreamWriter fileWriter = new StreamWriter(trainingConfiguration.InputDatasetFilename))
+            for (int i = 0; i < Inputs.Length; i++)
             {
-                fileWriter.WriteLine("0 0");
-                fileWriter.WriteLine("0 1");
-                fileWriter.WriteLine("1 0");
-                fileWriter.Write("1 1");
-            }
+                double answer = network.Handle(Inputs[i])[0];
 
-            // Creating input sets:
-            using (StreamWriter fileWriter = new StreamWriter(trainingConfiguration.OutputDatasetFilename))
+                Assert.AreEqual(Targets[i] == 1, answer >= 0.5, $"Answer {answer} on {Inputs[i][0]} {Inputs[i][1]} is on the wrong side of 0.5");
+                Assert.AreEqual(Targets[i], answer, tolerance, $"Answer on {Inputs[i][0]} {Inputs[i][1]}");
+            }
+        }
+
+        [TestCase(TrainingAlgorithmType.BProp, 20000, 0.15)]
+        [TestCase(TrainingAlgorithmType.RProp, 100, 0.1)]
+        [TestCase(TrainingAlgorithmType.ParallelRProp, 100, 0.1)]
+        [TestCase(TrainingAlgorithmType.GeneticAlg, 200, 0.15)]
+        public void Train_LearnsAnd(TrainingAlgorithmType algorithm, int iterations, double tolerance)
+        {
+            var structure = new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new[] { 8, 1 } };
+            ServiceEvaNN network = CreateNetwork(Path.Combine(_folder, "Memory"), structure, 1);
+
+            // Handle right after Train, without the statistic (it used to hide an untrained network):
+            network.Train(CreateConfiguration(algorithm, iterations), false);
+
+            AssertLearnedAnd(network, tolerance);
+        }
+
+        [TestCase(TrainingAlgorithmType.BProp)]
+        [TestCase(TrainingAlgorithmType.RProp)]
+        [TestCase(TrainingAlgorithmType.GeneticAlg)]
+        public void Train_SameSeeds_SameNetwork(TrainingAlgorithmType algorithm)
+        {
+            var structure = new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new[] { 8, 1 } };
+            TrainingConfiguration configuration = CreateConfiguration(algorithm, 50);
+
+            ServiceEvaNN network0 = CreateNetwork(Path.Combine(_folder, "Memory0"), structure, 5);
+            network0.Train(configuration, false);
+
+            ServiceEvaNN network1 = CreateNetwork(Path.Combine(_folder, "Memory1"), structure, 5);
+            network1.Train(configuration, false);
+
+            foreach (double[] input in Inputs)
             {
-                fileWriter.WriteLine("0");
-                fileWriter.WriteLine("0");
-                fileWriter.WriteLine("0");
-                fileWriter.Write("1");
+                Assert.AreEqual(network0.Handle(input)[0], network1.Handle(input)[0], 0.0, "The tests do not depend on chance");
             }
         }
     }

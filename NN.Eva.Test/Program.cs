@@ -1,17 +1,31 @@
 ﻿using System;
 using System.Collections.Generic;
 using NN.Eva.Models;
+using NN.Eva.Test.SimulationExamples;
 
 namespace NN.Eva.Test
 {
     class Program
     {
+        /// <param name="args">"rl" - the example of the RL agent (BlackJack); nothing - the example of the feed-forward network</param>
         static void Main(string[] args)
         {
-            TestMainNN();
+            // Before, the RL example was not called from Main:
+            if (args.Length > 0 && args[0] == "rl")
+            {
+                new SimulationBlackJack().Run();
+            }
+            else
+            {
+                TestMainNN();
+            }
 
             Console.WriteLine("Done!");
-            Console.ReadKey();
+
+            if (!Console.IsInputRedirected)
+            {
+                Console.ReadKey();
+            }
         }
 
         private static void TestMainNN()

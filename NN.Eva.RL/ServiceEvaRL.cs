@@ -158,12 +158,14 @@ namespace NN.Eva.RL
         }
 
         /// <summary>
-        /// Training tick for RL-Agent. The priority of the process is not changed
+        /// Training tick for RL-Agent. The priority of the process is not changed.
+        /// The algorithm of the agent (a re-training on the signal of a failure, not Q-learning) is described in docs/RL.md
         /// </summary>
         /// <param name="workingModel"></param>
         /// <returns>Q-values of the actions (the action chosen ε-greedy has the greatest value);
-        /// null - the environment is the failure one, and the agent is re-trained</returns>
-        /// <exception cref="InvalidOperationException">The agent is not created, its memory is invalid
+        /// null - the environment is the failure one, and the agent is re-trained (a failed re-training is logged,
+        /// the network and its memory are not changed)</returns>
+        /// <exception cref="InvalidOperationException">The agent is not created
         /// or it is created without a training configuration (before, Exception)</exception>
         /// <exception cref="ArgumentException">The length of the environment does not match the network
         /// (before, zero Q-values were returned)</exception>
@@ -176,14 +178,9 @@ namespace NN.Eva.RL
                 throw new InvalidOperationException("Training tick failed: the agent is not created.");
             }
 
-            // A tick prints nothing if everything is right (before, the start of the memory check, its result
-            // and the time of the tick were printed on every tick):
-            if (!_RLManager.CheckMemory(false))
-            {
-                // The problem of the memory is logged by the check (before, "Training tick failed!" was also printed):
-                throw new InvalidOperationException("Training tick failed: the agent's memory is invalid, see the log.");
-            }
-
+            // The memory file is not read on every tick: the agent uses its network in memory, which is checked when it is
+            // loaded (CreateAgent, DBMemoryLoad), and the file is written only by the agent. Before, every tick parsed and
+            // checked the whole memory file (and printed the result and the time of the tick).
             // An error is logged by the agent and thrown with its stack (before, catch (Exception ex) { throw ex; } lost it,
             // and most errors were not thrown at all: the agent returned zero Q-values):
             return _RLManager.UseAgent(workingModel, true);

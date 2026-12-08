@@ -122,7 +122,8 @@ namespace NN.Eva.RL.Services
 
         private double[] Handle(RLWorkingModel workingModel, bool withTraining = false)
         {
-            double[] agentQValues = new double[_configModel.ActionsCount];
+            int actionsCount = _configModel.ActionsCount;
+            double[] agentQValues = new double[actionsCount];
 
             // One network for all actions (DBMemoryLoad can replace it):
             NeuralNetwork network = _keeper.Network;
@@ -132,19 +133,31 @@ namespace NN.Eva.RL.Services
                 throw new InvalidOperationException("The agent's memory is not loaded: see the error of its creation in the log.");
             }
 
-            for(int i = 0; i < agentQValues.Length; i++)
+            double[] environment = workingModel.CurrentEnvironment;
+
+            // One input vector for all actions: the environment, then the one-hot code of the action.
+            // Before, two arrays and a Concat for every action. One pass per action stays in 1.x: the network of the agent
+            // has one output (a Q-network with an output per action is RL 2.0, see docs/RL.md)
+            double[] input = new double[environment.Length + actionsCount];
+            Array.Copy(environment, input, environment.Length);
+
+            for(int i = 0; i < actionsCount; i++)
             {
-                double[] actionsVector = new double[_configModel.ActionsCount];
-                actionsVector[i] = 1;
+                if (i > 0)
+                {
+                    input[environment.Length + i - 1] = 0;
+                }
+
+                input[environment.Length + i] = 1;
 
                 string handlingErrorText = "";
-                double[] result = network.Handle(workingModel.CurrentEnvironment.Concat(actionsVector).ToArray(), ref handlingErrorText);
+                double[] result = network.Handle(input, ref handlingErrorText);
 
                 // Before, [0] of null threw NullReferenceException, and the check of the error text after the loop was unreachable:
                 if (result == null)
                 {
                     var error = new ArgumentException(handlingErrorText + "\n(the input vector is the environment and " +
-                                                   _configModel.ActionsCount + " values of the action)", nameof(workingModel));
+                                                   actionsCount + " values of the action)", nameof(workingModel));
                     Logger.LogError(ErrorType.NonEqualsInputLengths, error, "");
                     throw error;
                 }
@@ -155,8 +168,7 @@ namespace NN.Eva.RL.Services
             if (withTraining)
             {
                 // By-value coping environment array:
-                double[] newEnvironment = new double[workingModel.CurrentEnvironment.Length];
-                Array.Copy(workingModel.CurrentEnvironment, newEnvironment, workingModel.CurrentEnvironment.Length);
+                double[] newEnvironment = (double[])environment.Clone();
 
                 // ε-greedy: with the probability GreedyChance a random action is explored instead of the best one
                 int actionIndex = ChooseAction(agentQValues);
@@ -171,22 +183,12 @@ namespace NN.Eva.RL.Services
                     ActionIndex = actionIndex
                 });
 
-                if (_configModel.MainTail.Count > _configModel.MainTailMaxLength)
+                // The oldest steps go to the fantom tail in batches (before, RemoveAt(0) of both lists on every tick - O(n) each).
+                // The tails get their exact lengths before the re-training (TrimTails); between the failures
+                // MainTail is at most MainTailMaxLength + TailTrimBatch steps long
+                if (_configModel.MainTail.Count > Math.Max(0, _configModel.MainTailMaxLength) + TailTrimBatch(_configModel.MainTailMaxLength))
                 {
-                    _configModel.FantomTail.Add(
-                        new RLTail
-                        {
-                            Environment = _configModel.MainTail[0].Environment,
-                            QValues = _configModel.MainTail[0].QValues,
-                            ActionIndex = _configModel.MainTail[0].ActionIndex
-                        });
-
-                    _configModel.MainTail.RemoveAt(0);
-
-                    if (_configModel.FantomTail.Count > _configModel.FantomTailMaxLength)
-                    {
-                        _configModel.FantomTail.RemoveAt(0);
-                    }
+                    TrimTails();
                 }
 
                 // The caller takes the action with the greatest value (as before): the chosen action is the greatest one in the result.
@@ -195,6 +197,39 @@ namespace NN.Eva.RL.Services
             }
 
             return agentQValues;
+        }
+
+        /// <summary>
+        /// Steps above MainTailMaxLength kept until they are moved to the fantom tail at once
+        /// </summary>
+        private static int TailTrimBatch(int mainTailMaxLength)
+        {
+            return Math.Max(64, mainTailMaxLength);
+        }
+
+        /// <summary>
+        /// MainTail - the last MainTailMaxLength steps, FantomTail - at most FantomTailMaxLength steps before them
+        /// (the same tails as the step by step moving of before)
+        /// </summary>
+        internal void TrimTails()
+        {
+            List<RLTail> mainTail = _configModel.MainTail;
+            List<RLTail> fantomTail = _configModel.FantomTail;
+
+            int mainOverflow = mainTail.Count - Math.Max(0, _configModel.MainTailMaxLength);
+
+            if (mainOverflow > 0)
+            {
+                fantomTail.AddRange(mainTail.GetRange(0, mainOverflow));
+                mainTail.RemoveRange(0, mainOverflow);
+            }
+
+            int fantomOverflow = fantomTail.Count - Math.Max(0, _configModel.FantomTailMaxLength);
+
+            if (fantomOverflow > 0)
+            {
+                fantomTail.RemoveRange(0, fantomOverflow);
+            }
         }
 
         private static int GetMaxIndex(double[] qValues)
@@ -249,6 +284,11 @@ namespace NN.Eva.RL.Services
 
         #region Training
 
+        /// <summary>
+        /// Failure of the agent: the Q-value of the chosen action of the last MainTailMaxLength steps is changed by NegativePrice,
+        /// of the steps before them (FantomTail) - by PositivePrice, both clipped to [0, 1]; the network is re-trained on these
+        /// targets, and the history is cleared (see docs/RL.md)
+        /// </summary>
         private void HandleAgentFailure()
         {
             if(_trainingConfiguration == null)
@@ -259,24 +299,32 @@ namespace NN.Eva.RL.Services
                 throw error;
             }
 
-            // Updating values for tails:
-            _configModel.FantomTail = UpdateTail(_configModel.FantomTail, _configModel.PositivePrice);
-            _configModel.MainTail = UpdateTail(_configModel.MainTail, _configModel.NegativePrice);
+            TrimTails();
 
-            // Re-training agent:
-            RetrainAgent(TrainingSchedule.WithoutPauses);
+            // Updating values for tails:
+            UpdateTail(_configModel.FantomTail, _configModel.PositivePrice);
+            UpdateTail(_configModel.MainTail, _configModel.NegativePrice);
+
+            // The history is built once (before, twice: for the inputs and for the outputs):
+            List<RLTail> history = _configModel.FantomTail.Concat(_configModel.MainTail).ToList();
+
+            // Nothing to re-train on (a failure on the first step after the previous one). Before, the network was "trained"
+            // on no examples and saved:
+            bool isRetrained = history.Count == 0 || RetrainAgent(history, TrainingSchedule.WithoutPauses);
 
             // Clear tails:
             _configModel.MainTail = new List<RLTail>();
             _configModel.FantomTail = new List<RLTail>();
 
-            // Save memory:
-            _keeper.Network.SaveMemory(_keeper.MemoryLocation.NetworkMemoryFilePath, _networkStructure);
-
-            Logger.Info("Correcting success for Agent's memory!");
+            // The memory is saved by the re-training. Before, it was saved once more here, also after a failed re-training
+            // (with the partially trained network):
+            if (isRetrained)
+            {
+                Logger.Info("Correcting success for Agent's memory!");
+            }
         }
 
-        private List<RLTail> UpdateTail(List<RLTail> tail, double changingValue)
+        private static void UpdateTail(List<RLTail> tail, double changingValue)
         {
             for(int i = 0; i < tail.Count; i++)
             {
@@ -292,21 +340,20 @@ namespace NN.Eva.RL.Services
                     tail[i].QValues[tail[i].ActionIndex] = 1;
                 }
             }
-
-            return tail;
         }
 
         /// <summary>
-        /// Re-training the agent's network by BProp on its history. Before, it ran in the "unsafe mode"
+        /// Re-training a copy of the agent's network by BProp on its history; the agent takes it, and its memory is saved,
+        /// only if the re-training succeeded. Before, the agent's network itself was trained, so a failed re-training
+        /// left it partially trained (and it was saved). Before, it also ran in the "unsafe mode"
         /// (without the check of the lengths of the input vectors); now the lengths are checked once before the training
         /// </summary>
-        private void RetrainAgent(int iterationsToPause)
+        /// <returns>The re-training succeeded; false - the reason is logged, the network and its memory are not changed</returns>
+        private bool RetrainAgent(List<RLTail> history, int iterationsToPause)
         {
-            IterationsDone += _trainingConfiguration.EndIteration - _trainingConfiguration.StartIteration;
-
             // Generate sets for Agent learning:
-            List<double[]> inputDataSets = _datasetGenerator.CreateInputSets(_configModel.FantomTail.Concat(_configModel.MainTail).ToList());
-            List<double[]> outputDataSets = _datasetGenerator.CreateOutputSets(_configModel.FantomTail.Concat(_configModel.MainTail).ToList());
+            List<double[]> inputDataSets = _datasetGenerator.CreateInputSets(history);
+            List<double[]> outputDataSets = _datasetGenerator.CreateOutputSets(history);
 
             Logger.Info("Re-training start...");
             try
@@ -324,10 +371,11 @@ namespace NN.Eva.RL.Services
                 // The same parts as of ServiceEvaNN.Train: the learning rate decreases from the start of the re-training, not of the part
                 List<TrainingConfiguration> trainingConfigs = TrainingSchedule.CreateParts(wholeRetraining, iterationsToPause);
 
-                // BProp trains the agent's network itself (as before):
+                // BProp trains a copy (UseAgent keeps using the agent's network until the re-training succeeds)
+                // and saves it to the memory file of the agent:
                 SingleNetworkTeacher netSubTeacher = new SingleNetworkTeacher
                 {
-                    Network = _keeper.Network,
+                    Network = _keeper.Network.Clone(),
                     NetworkStructure = _networkStructure,
                     TrainingConfiguration = wholeRetraining,
                     InputDatasets = inputDataSets.ToArray(),
@@ -337,18 +385,21 @@ namespace NN.Eva.RL.Services
 
                 if (!netSubTeacher.TrainParts(trainingConfigs, "Re-training", null))
                 {
-                    return;
+                    return false;
                 }
 
-                // Проведение завершающих операций после обучения модели:
-                // В общем случае - получение данных обученной сети от "подучителя":
                 _keeper.Network = netSubTeacher.Network;
 
+                // Only the finished re-trainings (before, also the failed ones):
+                IterationsDone += _trainingConfiguration.EndIteration - _trainingConfiguration.StartIteration;
+
                 Logger.Info("Re-training success!");
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.LogError(ErrorType.TrainError, ex);
+                return false;
             }
         }
 
