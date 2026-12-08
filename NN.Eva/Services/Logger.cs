@@ -2,7 +2,7 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Management;
+using System.Runtime.InteropServices;
 
 namespace NN.Eva.Services
 {
@@ -46,27 +46,24 @@ namespace NN.Eva.Services
                     fileWriter.WriteLine("============================\n");
                 }
 
-                // Writing system characteristics:
-                fileWriter.WriteLine("System characteristics:");
-                fileWriter.WriteLine("OS Version: {0} {1}", Environment.OSVersion, Environment.Is64BitOperatingSystem ? "64 bit" : "32 bit");
-                fileWriter.WriteLine("Processors count: " + Environment.ProcessorCount);
-
-                ManagementClass myManagementClass = new ManagementClass("Win32_Processor");
-                PropertyDataCollection myProperties = myManagementClass.Properties;
-
-                foreach (var myProperty in myProperties)
-                {
-                    switch (myProperty.Name)
-                    {
-                        case "CurrentClockSpeed":
-                        case "Name":
-                            fileWriter.WriteLine($"{myProperty.Name}: { myProperty.Value ?? "-"}");
-                            break;
-                    }
-                }
+                WriteSystemCharacteristics(fileWriter);
             }
 
             Console.WriteLine("Learn statistic logs saved in {0}!", TrainLogsDirectoryName);
+        }
+
+        /// <summary>
+        /// System characteristics of the training log. Works on every OS without dependencies: before, the processor
+        /// was read by WMI (System.Management), which throws PlatformNotSupportedException outside Windows,
+        /// so a successful training ended with "Network training error!"; on Windows the name and the clock speed
+        /// were always "-" (the properties of the WMI class, not of an instance, were read)
+        /// </summary>
+        internal static void WriteSystemCharacteristics(TextWriter fileWriter)
+        {
+            fileWriter.WriteLine("System characteristics:");
+            fileWriter.WriteLine("OS: {0} ({1})", RuntimeInformation.OSDescription.Trim(), RuntimeInformation.OSArchitecture);
+            fileWriter.WriteLine("Runtime: {0} ({1} process)", RuntimeInformation.FrameworkDescription.Trim(), RuntimeInformation.ProcessArchitecture);
+            fileWriter.WriteLine("Processors count: " + Environment.ProcessorCount);
         }
 
         /// <summary>
@@ -128,6 +125,9 @@ namespace NN.Eva.Services
                     break;
                 case WarningType.TrainingMemoryFolderIgnored:
                     warningText = "TrainingConfiguration.MemoryFolder differs from the network's memory folder and is ignored: the network's memory is loaded from and saved to the folder passed to CreateNetwork!";
+                    break;
+                case WarningType.ProcessPriorityNotChanged:
+                    warningText = "The process priority class could not be changed: the call goes on with the current one!";
                     break;
                 default:
                     warningText = "";

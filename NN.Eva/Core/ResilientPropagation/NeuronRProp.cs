@@ -87,17 +87,8 @@ namespace NN.Eva.Core.ResilientPropagation
             if (input.Length != _inputsCount)
                 throw new ArgumentException("Wrong length of the input vector.");
 
-            // initial sum value
-            double sum = 0.0;
-            for (int i = 0; i < _weights.Length; i++)
-            {
-                sum += _weights[i] * input[i];
-            }
-
-            // compute weighted sum of inputs
-            sum += _threshold;
-
-            return _function.ActivationFunction(sum);
+            // The same forward pass as in BProp and the genetic algorithm:
+            return NetworkParameters.ComputeNeuron(_function, _weights, _threshold, input);
         }
 
 

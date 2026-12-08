@@ -1,12 +1,9 @@
 ﻿using NN.Eva.Models;
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Runtime.InteropServices;
 
 namespace NN.Eva.Services
 {
@@ -212,7 +209,7 @@ namespace NN.Eva.Services
         /// <summary>
         /// Position of the average similarity between the lowest (0) and the highest (1) one of the dataset.
         /// Before, the similarity was divided by the highest one: a negative or zero highest similarity
-        /// gave a value out of [0, 1], and Color.FromArgb threw an exception
+        /// gave a value out of [0, 1], and the color of the image could not be created
         /// </summary>
         internal static List<double> NormalizeSimilarities(List<double> avgSimilarities)
         {
@@ -258,10 +255,10 @@ namespace NN.Eva.Services
             List<int> leastSimilarRows = new List<int>();
 
             // One column of the image per data row: green - the most similar to the other rows, red - the least similar.
-            // The Bitmap is disposed (before, its GDI+ resources were left to the finalizer):
-            int[] rowPixels = new int[avgSimilarities.Count];
+            // Colors as 0xRRGGBB:
+            int[] columnColors = new int[avgSimilarities.Count];
 
-            for (int x = 0; x < rowPixels.Length; x++)
+            for (int x = 0; x < columnColors.Length; x++)
             {
                 double percent = normalizedSimilarities[x];
 
@@ -270,30 +267,12 @@ namespace NN.Eva.Services
                     leastSimilarRows.Add(x);
                 }
 
-                rowPixels[x] = Color.FromArgb((int)(255 * (1 - percent)), (int)(255 * percent), 0).ToArgb();
+                columnColors[x] = ((int)(255 * (1 - percent)) << 16) | ((int)(255 * percent) << 8);
             }
 
-            using (Bitmap bitmapImg = new Bitmap(avgSimilarities.Count, imgHeight, PixelFormat.Format32bppArgb))
-            {
-                // All image rows are the same: every row is copied into the locked pixels at once
-                // (before, Bitmap.SetPixel was called for every pixel):
-                BitmapData pixels = bitmapImg.LockBits(new Rectangle(0, 0, bitmapImg.Width, bitmapImg.Height),
-                                                       ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-
-                try
-                {
-                    for (int y = 0; y < pixels.Height; y++)
-                    {
-                        Marshal.Copy(rowPixels, 0, IntPtr.Add(pixels.Scan0, y * pixels.Stride), rowPixels.Length);
-                    }
-                }
-                finally
-                {
-                    bitmapImg.UnlockBits(pixels);
-                }
-
-                bitmapImg.Save(generalFilePath + ".png", ImageFormat.Png);
-            }
+            // PNG is written by the library itself: before, System.Drawing made the report fail outside Windows
+            // (PlatformNotSupportedException on .NET 6+):
+            PngWriter.Write(generalFilePath + ".png", columnColors.Length, imgHeight, (x, y) => columnColors[x]);
 
             CreateMetafile(generalFilePath + ".txt", inputSets, avgSimilarities, leastSimilarRows);
         }

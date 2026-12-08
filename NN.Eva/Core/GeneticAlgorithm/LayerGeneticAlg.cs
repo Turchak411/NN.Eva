@@ -12,33 +12,39 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// Layer from weights only: every bias is the constant 0.5 · (-1), the activation function - sigmoid with α = 1 (as before)
         /// </summary>
         public LayerGeneticAlg((int, int) weightsOnLayer, List<double> weights, int neuronsCount)
-            : this(weightsOnLayer, weights, neuronsCount, -1, ActivationFunction.Sigmoid, 1.0) { }
-
-        /// <summary>
-        /// Layer from a chromosome
-        /// </summary>
-        /// <param name="biasesStart">Index of the bias of the layer's first neuron in the chromosome; -1 - the constant bias 0.5 · (-1)</param>
-        internal LayerGeneticAlg((int, int) weightsOnLayer, List<double> weights, int neuronsCount, int biasesStart,
-                                 ActivationFunction activationFunction, double alpha)
         {
             int indexIntWeightList = weightsOnLayer.Item1;
+            int countOfNeuronWeight = weightsOnLayer.Item2 / neuronsCount;
 
             for (int i = 0; i < neuronsCount; i++)
             {
-                int countOfNeuronWeight = weightsOnLayer.Item2 / neuronsCount;
-
-                NeuronGeneticAlg neuron = new NeuronGeneticAlg
+                NeuronList.Add(new NeuronGeneticAlg
                 {
-                    OffsetValue = biasesStart < 0 ? 0.5 : Neuron.BiasOffsetValue,
-                    OffsetWeight = biasesStart < 0 ? -1 : weights[biasesStart + i],
-                    ActivationFunctionType = activationFunction,
-                    Alpha = alpha,
+                    OffsetValue = 0.5,
+                    OffsetWeight = -1,
+                    ActivationFunctionType = ActivationFunction.Sigmoid,
                     Weights = weights.GetRange(indexIntWeightList, countOfNeuronWeight).ToArray()
-                };
+                });
 
                 indexIntWeightList += countOfNeuronWeight;
+            }
+        }
 
-                NeuronList.Add(neuron);
+        /// <summary>
+        /// Layer with weights [neuron][input] and biases [neuron] of NetworkParameters (the arrays are taken, not copied)
+        /// </summary>
+        internal LayerGeneticAlg(double[][] weights, double[] biases, ActivationFunction activationFunction, double alpha)
+        {
+            for (int i = 0; i < weights.Length; i++)
+            {
+                NeuronList.Add(new NeuronGeneticAlg
+                {
+                    OffsetValue = Neuron.BiasOffsetValue,
+                    OffsetWeight = biases[i],
+                    ActivationFunctionType = activationFunction,
+                    Alpha = alpha,
+                    Weights = weights[i]
+                });
             }
         }
 

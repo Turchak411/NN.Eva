@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -212,7 +211,7 @@ namespace NN.Eva.NUnitTest
             File.SetLastWriteTimeUtc(memoryB, OldWriteTime);
             string memoryBText = File.ReadAllText(memoryB);
 
-            networkA.Train(CreateTrainingConfigurationA(algorithm, folderA), false, ProcessPriorityClass.Normal);
+            networkA.Train(CreateTrainingConfigurationA(algorithm, folderA), false);
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime, "The trained memory is saved to the first network's folder");
             Assert.AreEqual(OldWriteTime, File.GetLastWriteTimeUtc(memoryB), "The second network's memory is not touched");
@@ -238,7 +237,7 @@ namespace NN.Eva.NUnitTest
             TrainingConfiguration trainingConfig = CreateTrainingConfigurationA(TrainingAlgorithmType.BProp, otherFolder);
             int errorLogsCount = CountErrorLogs();
 
-            networkA.Train(trainingConfig, false, ProcessPriorityClass.Normal);
+            networkA.Train(trainingConfig, false);
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
             Assert.IsFalse(Directory.Exists(otherFolder));
@@ -263,7 +262,7 @@ namespace NN.Eva.NUnitTest
             TrainingConfiguration trainingConfig = CreateTrainingConfigurationA(TrainingAlgorithmType.RProp, memoryFolder);
             int errorLogsCount = CountErrorLogs();
 
-            networkA.Train(trainingConfig, false, ProcessPriorityClass.Normal);
+            networkA.Train(trainingConfig, false);
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
             Assert.AreEqual("Memory", trainingConfig.MemoryFolder, "The default folder of the model, the configuration is not changed by Train");

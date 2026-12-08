@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using NN.Eva.Models;
 
 namespace NN.Eva.Test
@@ -43,7 +42,6 @@ namespace NN.Eva.Test
             {
                 serviceEvaNN.Train(trainConfig,
                                    true,
-                                   ProcessPriorityClass.Normal,
                                    true);
                 serviceEvaNN.CheckDatasetsVectorsSimilarity(trainConfig);
             }

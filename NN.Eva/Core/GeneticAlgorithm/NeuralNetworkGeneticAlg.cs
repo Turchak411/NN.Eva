@@ -13,20 +13,6 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// The genetic algorithm uses FromChromosome: there the biases are trained too
         /// </summary>
         public NeuralNetworkGeneticAlg(List<double> weights, NetworkStructure networkStructure)
-            : this(weights, networkStructure, false) { }
-
-        /// <summary>
-        /// Network from a chromosome (weights, then biases - see Chromosome) with the activation function and Alpha
-        /// of the structure: it computes the same function as BProp and RProp networks with the same memory
-        /// </summary>
-        internal static NeuralNetworkGeneticAlg FromChromosome(List<double> chromosome, NetworkStructure networkStructure)
-        {
-            Chromosome.CheckLength(chromosome, networkStructure);
-
-            return new NeuralNetworkGeneticAlg(chromosome, networkStructure, true);
-        }
-
-        private NeuralNetworkGeneticAlg(List<double> weights, NetworkStructure networkStructure, bool withBiases)
         {
             List<(int, int)> weightOnLayers = new List<(int, int)>();
 
@@ -45,21 +31,31 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 index += countOfWeights;
             }
 
-            // The biases follow all weights (index = weights count):
-            int biasesStart = index;
-
             for (int i = 0; i < networkStructure.NeuronsByLayers.Length; i++)
             {
-                if (withBiases)
-                {
-                    LayerList.Add(new LayerGeneticAlg(weightOnLayers[i], weights, networkStructure.NeuronsByLayers[i], biasesStart,
-                                                      networkStructure.ActivationFunction, networkStructure.Alpha));
-                    biasesStart += networkStructure.NeuronsByLayers[i];
-                }
-                else
-                {
-                    LayerList.Add(new LayerGeneticAlg(weightOnLayers[i], weights, networkStructure.NeuronsByLayers[i]));
-                }
+                LayerList.Add(new LayerGeneticAlg(weightOnLayers[i], weights, networkStructure.NeuronsByLayers[i]));
+            }
+        }
+
+        /// <summary>
+        /// Network from a chromosome (weights, then biases - see NetworkParameters.ToVector) with the activation function
+        /// and Alpha of the structure: it computes the same function as BProp and RProp networks with the same parameters
+        /// </summary>
+        /// <exception cref="ArgumentException">The length of the chromosome does not match the structure</exception>
+        internal static NeuralNetworkGeneticAlg FromChromosome(List<double> chromosome, NetworkStructure networkStructure)
+        {
+            return new NeuralNetworkGeneticAlg(NetworkParameters.FromVector(chromosome, networkStructure), networkStructure);
+        }
+
+        /// <summary>
+        /// Network with the parameters (the arrays are taken, not copied) and the activation function and Alpha of the structure
+        /// </summary>
+        internal NeuralNetworkGeneticAlg(NetworkParameters parameters, NetworkStructure networkStructure)
+        {
+            for (int i = 0; i < parameters.LayersCount; i++)
+            {
+                LayerList.Add(new LayerGeneticAlg(parameters.Weights[i], parameters.Biases[i],
+                                                  networkStructure.ActivationFunction, networkStructure.Alpha));
             }
         }
 

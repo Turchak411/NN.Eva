@@ -49,19 +49,52 @@ namespace NN.Eva.Core.ResilientPropagation
         /// <exception cref="System.IO.InvalidDataException">The memory does not match the structure (before, a wrong count of weights
         /// was found only when the network computed)</exception>
         internal NeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure, NetworkMemory memory)
-        {
-            MemoryChecker.CheckMatches(memory, networkStructure);
+            : this(function, networkStructure, NetworkParameters.FromMemory(memory, networkStructure)) { }
 
-            Layers = new LayerRProp[networkStructure.NeuronsByLayers.Length];
+        /// <summary>
+        /// Network with the parameters of another network: the trained BProp network, the memory file or the chromosome
+        /// (before, RProp could start only from the memory file). The arrays are copied: training does not change the parameters
+        /// </summary>
+        /// <exception cref="ArgumentException">The parameters do not have the shape of the structure</exception>
+        internal NeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure, NetworkParameters parameters)
+        {
+            parameters.CheckMatches(networkStructure);
+
+            Layers = new LayerRProp[parameters.LayersCount];
 
             for (int i = 0; i < Layers.Length; i++)
             {
                 Layers[i] = new ActivationLayerRProp(networkStructure.NeuronsByLayers[i],
-                    i == 0 ? networkStructure.InputVectorLength : networkStructure.NeuronsByLayers[i - 1], function);
-                Layers[i].LoadMemoryLayerRProp(memory, i);
+                    NetworkParameters.GetInputsCount(networkStructure, i), function);
+                Layers[i].SetParameters(parameters.Weights[i], parameters.Biases[i]);
             }
 
             InitializationNetwork(Layers.Length);
+        }
+
+        /// <summary>
+        /// Copy of the network's weights and biases
+        /// </summary>
+        internal NetworkParameters ExportParameters()
+        {
+            double[][][] weights = new double[Layers.Length][][];
+            double[][] biases = new double[Layers.Length][];
+
+            for (int i = 0; i < Layers.Length; i++)
+            {
+                NeuronRProp[] neurons = Layers[i].Neurons;
+
+                weights[i] = new double[neurons.Length][];
+                biases[i] = new double[neurons.Length];
+
+                for (int j = 0; j < neurons.Length; j++)
+                {
+                    weights[i][j] = (double[])neurons[j].Weights.Clone();
+                    biases[i][j] = neurons[j].Threshold;
+                }
+            }
+
+            return new NetworkParameters(Layers[0].InputsCount, weights, biases);
         }
 
 
@@ -387,19 +420,23 @@ namespace NN.Eva.Core.ResilientPropagation
 
         /// <summary>
         /// Saving the memory file. The file is written atomically by one writer: an exception in the middle leaves
-        /// the previous file whole, and the previous version is kept as "{path}.bak" (see FileManager.WriteMemoryFile)
+        /// the previous file whole, and the previous version is kept as "{path}.bak" (see FileManager.WriteMemoryFile).
+        /// All algorithms save the memory by NetworkParameters.Save
         /// </summary>
+        /// <param name="path"></param>
+        /// <param name="networkStructure">Structure of the network; null - not checked. The metadata are written from the network itself</param>
+        /// <exception cref="ArgumentException">The structure differs from the network (before, its metadata were written
+        /// with the neurons of the network, and the file did not match itself); the file is not changed</exception>
         public void SaveMemory(string path, NetworkStructure networkStructure)
         {
-            FileManager.WriteMemoryFile(path, fileWriter =>
-            {
-                FileManager.WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
+            NetworkParameters parameters = ExportParameters();
 
-                for (int i = 0; i < Layers.Length; i++)
-                {
-                    Layers[i].WriteMemory(fileWriter, i);
-                }
-            });
+            if (networkStructure != null)
+            {
+                parameters.CheckMatches(networkStructure);
+            }
+
+            parameters.Save(path);
         }
 
         private int Sign(double v)

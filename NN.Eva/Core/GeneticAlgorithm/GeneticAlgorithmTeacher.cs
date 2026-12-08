@@ -92,12 +92,23 @@ namespace NN.Eva.Core.GeneticAlgorithm
         }
 
         /// <summary>
+        /// Parameters of the best network saved by the last successful Train call (null - none):
+        /// the trained network goes to BProp in memory, not through the memory file
+        /// </summary>
+        internal NetworkParameters LastSavedParameters { get; private set; }
+
+        /// <summary>
         /// Training with the progress reported by the reporter; the generations are reported
         /// as iterations startIteration, startIteration + 1...
         /// False - the training data or the settings are wrong (the reason is logged), the memory file is not changed
         /// </summary>
-        internal bool Train(int startIteration, int iterationCount, bool unsafeMode, string memoryPath, TrainingProgressReporter progressReporter)
+        /// <param name="initialParameters">Network a new population starts from; null - the network in the memory file
+        /// (as StartTraining does). Not used when the call continues the population of the previous one</param>
+        internal bool Train(int startIteration, int iterationCount, bool unsafeMode, string memoryPath, TrainingProgressReporter progressReporter,
+                            NetworkParameters initialParameters = null)
         {
+            LastSavedParameters = null;
+
             if (!CanTrain(unsafeMode))
             {
                 return false;
@@ -105,9 +116,12 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
             if (!IsPopulationOf(memoryPath))
             {
-                // Chromosome in NN context = network's weights and biases in row
+                // Chromosome in NN context = network's weights and biases in row.
+                // InvalidDataException if the memory file does not match the format or the structure, ArgumentException - the parameters:
+                initialParameters?.CheckMatches(NetworkStructure);
+
                 _random = RandomFactory.Create(Settings.Seed);
-                _population = GenerateExistentPopulation(memoryPath);
+                _population = GenerateExistentPopulation(initialParameters?.ToVector() ?? Chromosome.Load(memoryPath, NetworkStructure));
                 _populationMemoryPath = memoryPath;
                 _populationNetworkStructure = NetworkStructure;
                 _bestChromosome = null;
@@ -148,8 +162,11 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 _generationNumber++;
             }
 
-            // Saving the best network found to the memory file it was loaded from:
-            CreateNetworkMemoryFileByWeightsVector(_bestChromosome ?? _population[0], memoryPath);
+            // Saving the best network found to the memory file (the trained biases too; before, every bias was overwritten by 0.5 and -1):
+            NetworkParameters bestParameters = NetworkParameters.FromVector(_bestChromosome ?? _population[0], NetworkStructure);
+            bestParameters.Save(memoryPath);
+
+            LastSavedParameters = bestParameters;
 
             return true;
         }
@@ -227,19 +244,16 @@ namespace NN.Eva.Core.GeneticAlgorithm
         }
 
         /// <summary>
-        /// Generate whole population with items from memory and random
+        /// Generate whole population with copies of the network and random chromosomes
         /// </summary>
-        private List<List<double>> GenerateExistentPopulation(string memoryPath)
+        /// <param name="network">Weights and biases of the network (before, only weights, and a broken file gave an empty chromosome)</param>
+        private List<List<double>> GenerateExistentPopulation(List<double> network)
         {
             List<List<double>> generation = new List<List<double>>();
 
-            // Weights and biases of the network (before, only weights, and a broken file gave an empty chromosome).
-            // InvalidDataException if the file does not match the format or the structure:
-            List<double> networkFromFile = Chromosome.Load(memoryPath, NetworkStructure);
-
             for (int i = 0; i < Settings.PopulationSize - Settings.RandomChromosomesCount; i++)
             {
-                generation.Add(networkFromFile.CloneChromosome());
+                generation.Add(network.CloneChromosome());
             }
 
             // Added random chromosomes:
@@ -429,17 +443,6 @@ namespace NN.Eva.Core.GeneticAlgorithm
             }
 
             return replacedCount;
-        }
-
-        /// <summary>
-        /// Creating network memory by chromosome
-        /// </summary>
-        /// <param name="networksWeightsVector"></param>
-        /// <param name="memoryPath"></param>
-        private void CreateNetworkMemoryFileByWeightsVector(List<double> networksWeightsVector, string memoryPath)
-        {
-            // The trained biases are saved too (before, every bias was overwritten by 0.5 and -1):
-            Chromosome.Save(networksWeightsVector, NetworkStructure, memoryPath);
         }
     }
 }

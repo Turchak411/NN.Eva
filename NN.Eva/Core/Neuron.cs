@@ -92,20 +92,8 @@ namespace NN.Eva.Core
         /// </summary>
         internal double Compute(double[] data)
         {
-            return _function.ActivationFunction(CalcSum(data));
-        }
-
-        private double CalcSum(double[] data)
-        {
-            double[] weights = _weights;
-            double x = 0;
-
-            for (int i = 0; i < weights.Length; i++)
-            {
-                x += weights[i] * data[i];
-            }
-
-            return x + _bias;
+            // The same forward pass as in RProp and the genetic algorithm:
+            return NetworkParameters.ComputeNeuron(_function, _weights, _bias, data);
         }
 
         #endregion

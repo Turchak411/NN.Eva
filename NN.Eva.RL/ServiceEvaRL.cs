@@ -115,9 +115,26 @@ namespace NN.Eva.RL
         /// Training tick for RL-Agent
         /// </summary>
         /// <param name="workingModel"></param>
-        /// <param name="processPriorityClass"></param>
+        /// <param name="processPriorityClass">Priority class of the process for the time of the tick;
+        /// the previous one is restored after it. A failure to change it is a warning</param>
+        [Obsolete("The priority of the process is the responsibility of the application: set Process.PriorityClass yourself if you need it " +
+                  "and use TrainingTick(workingModel). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public double[] TrainingTick(RLWorkingModel workingModel,
-                                     ProcessPriorityClass processPriorityClass = ProcessPriorityClass.Normal)
+                                     ProcessPriorityClass processPriorityClass)
+        {
+            // Before, the priority of the whole process was set on every tick and never restored
+            // (Normal by default, so a priority set by the application was reset):
+            using (new ProcessPriorityScope(processPriorityClass))
+            {
+                return TrainingTick(workingModel);
+            }
+        }
+
+        /// <summary>
+        /// Training tick for RL-Agent. The priority of the process is not changed
+        /// </summary>
+        /// <param name="workingModel"></param>
+        public double[] TrainingTick(RLWorkingModel workingModel)
         {
             // Check for unexistent network:
             if (_RLManager == null)
@@ -125,10 +142,6 @@ namespace NN.Eva.RL
                 Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Training tick failed!");
                 throw new Exception("Training tick failed!");
             }
-
-            // Set the process priority class:
-            Process thisProc = Process.GetCurrentProcess();
-            thisProc.PriorityClass = processPriorityClass;
 
             // A tick prints nothing if everything is right (before, the start of the memory check, its result
             // and the time of the tick were printed on every tick):

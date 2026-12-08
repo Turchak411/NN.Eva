@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -240,7 +239,7 @@ namespace NN.Eva.NUnitTest
                 answers.Add(answer == null ? double.NaN : answer[0]);
             }, 1))
             {
-                service.Train(configuration, false, ProcessPriorityClass.Normal, iterationsToPause: 1);
+                service.Train(configuration, false, iterationsToPause: 1);
             }
 
             Assert.Greater(answers.Count, 0);
@@ -278,7 +277,7 @@ namespace NN.Eva.NUnitTest
 
             // Before, both trainings wrote the same memory file and the same network at once:
             Task[] trainings = Enumerable.Range(0, 3)
-                                         .Select(_ => Task.Run(() => service.Train(configuration, false, ProcessPriorityClass.Normal, iterationsToPause: 50)))
+                                         .Select(_ => Task.Run(() => service.Train(configuration, false, iterationsToPause: 50)))
                                          .ToArray();
             Task.WaitAll(trainings);
 

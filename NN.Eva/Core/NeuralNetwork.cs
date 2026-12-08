@@ -65,15 +65,49 @@ namespace NN.Eva.Core
         /// a missing or duplicated neuron, a wrong count of weights. Before, a missing neuron was found only by its index,
         /// and a wrong count of weights failed later (or, if there were fewer weights, inputs were ignored silently)</exception>
         private NeuralNetwork(NetworkMemory memory, int inputVectorLength, int[] neuronsNumberByLayers, double alpha, ActivationFunction activationFunction)
+            : this(NetworkParameters.FromMemory(memory, new NetworkStructure { InputVectorLength = inputVectorLength, NeuronsByLayers = neuronsNumberByLayers }),
+                   alpha, activationFunction) { }
+
+        /// <summary>
+        /// Network with the parameters of another network (trained by RProp or the genetic algorithm), the memory file
+        /// or the chromosome, with Alpha and the activation function of the structure. The arrays are copied:
+        /// training does not change the parameters. Before, a network trained by RProp or the genetic algorithm
+        /// got to BProp only through memory.txt
+        /// </summary>
+        /// <exception cref="ArgumentException">The parameters do not have the shape of the structure</exception>
+        internal NeuralNetwork(NetworkParameters parameters, NetworkStructure networkStructure)
+            : this(CheckMatches(parameters, networkStructure), networkStructure.Alpha, networkStructure.ActivationFunction) { }
+
+        private NeuralNetwork(NetworkParameters parameters, double alpha, ActivationFunction activationFunction)
         {
-            MemoryChecker.CheckMatches(memory, new NetworkStructure { InputVectorLength = inputVectorLength, NeuronsByLayers = neuronsNumberByLayers });
+            _layerList = new Layer[parameters.LayersCount];
 
-            _layerList = new Layer[neuronsNumberByLayers.Length];
-
-            for (int i = 0; i < neuronsNumberByLayers.Length; i++)
+            for (int i = 0; i < _layerList.Length; i++)
             {
-                _layerList[i] = new Layer(memory, neuronsNumberByLayers[i], i, alpha, activationFunction);
+                _layerList[i] = new Layer(parameters.Weights[i], parameters.Biases[i], activationFunction, alpha);
             }
+        }
+
+        private static NetworkParameters CheckMatches(NetworkParameters parameters, NetworkStructure networkStructure)
+        {
+            parameters.CheckMatches(networkStructure);
+            return parameters;
+        }
+
+        /// <summary>
+        /// Copy of the network's weights and biases
+        /// </summary>
+        internal NetworkParameters ExportParameters()
+        {
+            double[][][] weights = new double[_layerList.Length][][];
+            double[][] biases = new double[_layerList.Length][];
+
+            for (int i = 0; i < _layerList.Length; i++)
+            {
+                _layerList[i].ExportParameters(out weights[i], out biases[i]);
+            }
+
+            return new NetworkParameters(InputVectorLength, weights, biases);
         }
 
         #region Handling
@@ -190,19 +224,23 @@ namespace NN.Eva.Core
 
         /// <summary>
         /// Saving the memory file. The file is written atomically by one writer: an exception in the middle leaves
-        /// the previous file whole, and the previous version is kept as "{path}.bak" (see FileManager.WriteMemoryFile)
+        /// the previous file whole, and the previous version is kept as "{path}.bak" (see FileManager.WriteMemoryFile).
+        /// All algorithms save the memory by NetworkParameters.Save
         /// </summary>
+        /// <param name="path"></param>
+        /// <param name="networkStructure">Structure of the network; null - not checked. The metadata are written from the network itself</param>
+        /// <exception cref="ArgumentException">The structure differs from the network (before, its metadata were written
+        /// with the neurons of the network, and the file did not match itself); the file is not changed</exception>
         public void SaveMemory(string path, NetworkStructure networkStructure)
         {
-            FileManager.WriteMemoryFile(path, fileWriter =>
-            {
-                FileManager.WriteNetworkMetadata(fileWriter, networkStructure.InputVectorLength, networkStructure.NeuronsByLayers);
+            NetworkParameters parameters = ExportParameters();
 
-                for (int i = 0; i < _layerList.Length; i++)
-                {
-                    _layerList[i].WriteMemory(fileWriter, i);
-                }
-            });
+            if (networkStructure != null)
+            {
+                parameters.CheckMatches(networkStructure);
+            }
+
+            parameters.Save(path);
         }
 
         #region Database operations

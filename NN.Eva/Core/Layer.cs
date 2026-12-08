@@ -71,6 +71,36 @@ namespace NN.Eva.Core
             _answers = new double[neuronCount];
         }
 
+        /// <summary>
+        /// Layer with weights [neuron][input] and biases [neuron] of NetworkParameters (copies of the arrays)
+        /// </summary>
+        internal Layer(double[][] weights, double[] biases, ActivationFunction activationFunction, double alpha)
+        {
+            _neuronList = new Neuron[weights.Length];
+
+            for (int i = 0; i < weights.Length; i++)
+            {
+                _neuronList[i] = new Neuron((double[])weights[i].Clone(), Neuron.BiasOffsetValue, biases[i], activationFunction, alpha);
+            }
+
+            _answers = new double[weights.Length];
+        }
+
+        /// <summary>
+        /// Copies of the weights [neuron][input] of the layer and its biases [neuron]
+        /// </summary>
+        internal void ExportParameters(out double[][] weights, out double[] biases)
+        {
+            weights = new double[_neuronList.Length][];
+            biases = new double[_neuronList.Length];
+
+            for (int i = 0; i < _neuronList.Length; i++)
+            {
+                weights[i] = (double[])_neuronList[i].Weights.Clone();
+                biases[i] = _neuronList[i].Bias;
+            }
+        }
+
         #region Handling
 
         /// <summary>

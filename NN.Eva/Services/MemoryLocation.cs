@@ -84,6 +84,28 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
+        /// Whether the file is the network's memory file of this folder
+        /// </summary>
+        public bool IsNetworkMemoryFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                return false;
+            }
+
+            try
+            {
+                // Case is ignored as in IsSameFolder: a wrong "yes" on a case-sensitive file system
+                // only reloads the network from its own memory file
+                return string.Equals(GetNormalizedFullPath(NetworkMemoryFilePath), GetNormalizedFullPath(filePath), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
         /// The first folder of the path named as a Guid ("Users/{userId}/Memory"), or Guid.Empty.
         /// Both separators are accepted: '\' is a separator on Windows only, but users write it in paths there
         /// </summary>

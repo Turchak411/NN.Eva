@@ -94,8 +94,9 @@ namespace NN.Eva.NUnitTest
             Assert.AreEqual(previous, File.ReadAllText(_path));
             CollectionAssert.AreEqual(new[] { "memory.txt" }, FilesInFolder(), "The temporary file is deleted");
 
-            // An error of the network's own saving (no structure for the metadata) does not touch the file either:
-            Assert.Throws<NullReferenceException>(() => new NeuralNetwork(CreateMemory(2), Structure).SaveMemory(_path, null));
+            // An error of the network's own saving (a structure of another network) does not touch the file either:
+            var otherStructure = new NetworkStructure { InputVectorLength = Structure.InputVectorLength, NeuronsByLayers = new[] { 1 } };
+            Assert.Throws<ArgumentException>(() => new NeuralNetwork(CreateMemory(2), Structure).SaveMemory(_path, otherStructure));
             Assert.AreEqual(previous, File.ReadAllText(_path));
         }
 

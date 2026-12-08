@@ -139,27 +139,146 @@ namespace NN.Eva.NUnitTest
             using (var buffer = new MemoryStream())
             {
                 png.CopyTo(buffer);
-                buffer.Position = 0;
 
-                using (var image = new System.Drawing.Bitmap(buffer))
+                int[,] image = DecodePng(buffer.ToArray());
+
+                Assert.AreEqual(3, image.GetLength(0));
+                Assert.AreEqual(75, image.GetLength(1));
+
+                int[] expected = { 0xFF0000, 0xFF0000, 0x00FF00 };
+
+                // Every column has one color:
+                for (int x = 0; x < image.GetLength(0); x++)
                 {
-                    Assert.AreEqual(3, image.Width);
-                    Assert.AreEqual(75, image.Height);
-
-                    int[] expected = { System.Drawing.Color.FromArgb(255, 0, 0).ToArgb(),
-                                       System.Drawing.Color.FromArgb(255, 0, 0).ToArgb(),
-                                       System.Drawing.Color.FromArgb(0, 255, 0).ToArgb() };
-
-                    // Every column has one color (the pixels are copied by rows, before - set one by one):
-                    for (int x = 0; x < image.Width; x++)
+                    for (int y = 0; y < image.GetLength(1); y++)
                     {
-                        for (int y = 0; y < image.Height; y++)
-                        {
-                            Assert.AreEqual(expected[x], image.GetPixel(x, y).ToArgb(), $"Pixel ({x}, {y})");
-                        }
+                        Assert.AreEqual(expected[x], image[x, y], $"Pixel ({x}, {y})");
                     }
                 }
             }
+        }
+
+        [Test]
+        public void TrainingLog_SystemCharacteristics_WithoutWindowsApi()
+        {
+            // Before, WMI (Windows only) was used, and the processor name and clock speed were always "-":
+            using (var writer = new StringWriter())
+            {
+                Logger.WriteSystemCharacteristics(writer);
+
+                string text = writer.ToString();
+
+                StringAssert.Contains("OS: " + System.Runtime.InteropServices.RuntimeInformation.OSDescription.Trim(), text);
+                StringAssert.Contains("Runtime: ", text);
+                StringAssert.Contains("Processors count: " + Environment.ProcessorCount, text);
+                StringAssert.DoesNotContain(": -", text);
+            }
+        }
+
+        [Test]
+        public void PngWriter_Checksums_KnownValues()
+        {
+            // Check values of CRC-32 (ISO 3309, as in PNG and zip) and Adler-32 (RFC 1950):
+            Assert.AreEqual(0xCBF43926u, PngWriter.UpdateCrc(0xFFFFFFFF, System.Text.Encoding.ASCII.GetBytes("123456789")) ^ 0xFFFFFFFF);
+            Assert.AreEqual(0x11E60398u, PngWriter.Adler32(System.Text.Encoding.ASCII.GetBytes("Wikipedia")));
+        }
+
+        [Test]
+        public void PngWriter_Image_DecodedBack()
+        {
+            using (var stream = new MemoryStream())
+            {
+                PngWriter.Write(stream, 4, 3, (x, y) => (x * 60) << 16 | (y * 100) << 8 | (x + y));
+
+                int[,] image = DecodePng(stream.ToArray());
+
+                for (int x = 0; x < 4; x++)
+                {
+                    for (int y = 0; y < 3; y++)
+                    {
+                        Assert.AreEqual((x * 60) << 16 | (y * 100) << 8 | (x + y), image[x, y], $"Pixel ({x}, {y})");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Minimal PNG decoder for the images of PngWriter (8-bit RGB, no interlacing, filter "None"):
+        /// checks the signature, the CRC of every chunk and the zlib stream; colors as 0xRRGGBB [x, y].
+        /// System.Drawing is not used: it works on Windows only
+        /// </summary>
+        private static int[,] DecodePng(byte[] png)
+        {
+            byte[] signature = { 137, 80, 78, 71, 13, 10, 26, 10 };
+            CollectionAssert.AreEqual(signature, png.Take(8).ToArray(), "PNG signature");
+
+            int width = 0;
+            int height = 0;
+            var idat = new MemoryStream();
+            bool hasEnd = false;
+
+            for (int offset = 8; offset < png.Length;)
+            {
+                int length = ReadBigEndian(png, offset);
+                string type = System.Text.Encoding.ASCII.GetString(png, offset + 4, 4);
+                byte[] typeAndData = png.Skip(offset + 4).Take(4 + length).ToArray();
+
+                uint crc = PngWriter.UpdateCrc(0xFFFFFFFF, typeAndData) ^ 0xFFFFFFFF;
+                Assert.AreEqual(crc, (uint)ReadBigEndian(png, offset + 8 + length), $"CRC of {type}");
+
+                switch (type)
+                {
+                    case "IHDR":
+                        width = ReadBigEndian(png, offset + 8);
+                        height = ReadBigEndian(png, offset + 12);
+                        CollectionAssert.AreEqual(new byte[] { 8, 2, 0, 0, 0 }, png.Skip(offset + 16).Take(5).ToArray(),
+                                                  "8 bits, RGB, deflate, adaptive filtering, no interlacing");
+                        break;
+                    case "IDAT":
+                        idat.Write(png, offset + 8, length);
+                        break;
+                    case "IEND":
+                        Assert.AreEqual(0xAE426082u, crc, "The CRC of IEND is a constant");
+                        hasEnd = true;
+                        break;
+                }
+
+                offset += 12 + length;
+            }
+
+            Assert.IsTrue(hasEnd, "IEND");
+
+            byte[] scanlines;
+
+            using (var zlib = new ZLibStream(new MemoryStream(idat.ToArray()), CompressionMode.Decompress))
+            using (var result = new MemoryStream())
+            {
+                zlib.CopyTo(result);
+                scanlines = result.ToArray();
+            }
+
+            Assert.AreEqual(height * (1 + 3 * width), scanlines.Length);
+
+            int[,] image = new int[width, height];
+
+            for (int y = 0; y < height; y++)
+            {
+                int rowStart = y * (1 + 3 * width);
+                Assert.AreEqual(0, scanlines[rowStart], "Filter \"None\"");
+
+                for (int x = 0; x < width; x++)
+                {
+                    int i = rowStart + 1 + 3 * x;
+                    image[x, y] = scanlines[i] << 16 | scanlines[i + 1] << 8 | scanlines[i + 2];
+                }
+            }
+
+            return image;
+        }
+
+        private static int ReadBigEndian(byte[] buffer, int offset)
+        {
+            return buffer[offset] << 24 | buffer[offset + 1] << 16 | buffer[offset + 2] << 8 | buffer[offset + 3];
         }
 
         [Test]

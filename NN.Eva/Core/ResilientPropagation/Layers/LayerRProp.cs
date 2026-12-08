@@ -98,20 +98,25 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
         {
             for (int i = 0; i < _neurons.Length; i++)
             {
-                NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
+                // Read as all algorithms read it: a copy of the weights (networks loaded from one memory object are independent),
+                // the bias is offsetValue · offsetWeight (before, offsetValue was ignored here). InvalidDataException
+                // for another count of weights (before, the error showed up only when the layer computed):
+                NetworkParameters.ReadNeuron(memory, layerNumber, i, _inputsCount, out double[] weights, out double bias);
 
-                // Before, weights of another count were loaded, and the error showed up only when the layer computed:
-                if (neuronMemory.Weights.Length != _inputsCount)
-                {
-                    throw new InvalidDataException($"Memory file \"{memory.Path}\": layer_{layerNumber} neuron_{i} has {neuronMemory.Weights.Length} weights, " +
-                                                   $"the layer has {_inputsCount} inputs.");
-                }
+                _neurons[i].Weights = weights;
+                _neurons[i].Threshold = bias;
+            }
+        }
 
-                // The network gets its own copy of the weights: networks loaded from one memory object are independent
-                _neurons[i].Weights = (double[])neuronMemory.Weights.Clone();
-                // The bias is offsetValue · offsetWeight, as BProp reads it (before, offsetValue was ignored,
-                // so a network trained by BProp computed another function after loading here):
-                _neurons[i].Threshold = neuronMemory.OffsetValue * neuronMemory.OffsetWeight;
+        /// <summary>
+        /// Setting weights [neuron][input] and biases [neuron] of the layer (copies of the arrays)
+        /// </summary>
+        internal void SetParameters(double[][] weights, double[] biases)
+        {
+            for (int i = 0; i < _neurons.Length; i++)
+            {
+                _neurons[i].Weights = (double[])weights[i].Clone();
+                _neurons[i].Threshold = biases[i];
             }
         }
 

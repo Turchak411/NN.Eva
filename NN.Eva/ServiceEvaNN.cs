@@ -74,7 +74,36 @@ namespace NN.Eva
         /// </summary>
         /// <param name="trainingConfiguration"></param>
         /// <param name="printLearnStatistic"></param>
-        /// <param name="processPriorityClass"></param>
+        /// <param name="processPriorityClass">Priority class of the process for the time of the training;
+        /// the previous one is restored after it. A failure to change it is a warning</param>
+        /// <param name="unsafeTrainingMode"></param>
+        /// <param name="iterationsToPause">Iterations between pauses for testing and printing the progress (positive),
+        /// -1 - without pauses. Pauses do not change the result of training</param>
+        /// <exception cref="ArgumentNullException">trainingConfiguration is null</exception>
+        /// <exception cref="ArgumentOutOfRangeException">StartIteration is negative, EndIteration is not greater than StartIteration
+        /// or iterationsToPause is neither positive nor -1</exception>
+        [Obsolete("The priority of the process is the responsibility of the application: set Process.PriorityClass yourself if you need it " +
+                  "and use Train(trainingConfiguration, printLearnStatistic, unsafeTrainingMode, iterationsToPause). " +
+                  "Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public void Train(TrainingConfiguration trainingConfiguration,
+                          bool printLearnStatistic,
+                          ProcessPriorityClass processPriorityClass,
+                          bool unsafeTrainingMode = false,
+                          int iterationsToPause = -1)
+        {
+            // Before, the priority of the whole process was set and never restored (Normal by default, so a priority
+            // set by the application was reset), and a raise without rights on Linux threw Win32Exception:
+            using (new ProcessPriorityScope(processPriorityClass))
+            {
+                Train(trainingConfiguration, printLearnStatistic, unsafeTrainingMode, iterationsToPause);
+            }
+        }
+
+        /// <summary>
+        /// Training FeedForward - NeuralNetwork. The priority of the process is not changed
+        /// </summary>
+        /// <param name="trainingConfiguration"></param>
+        /// <param name="printLearnStatistic"></param>
         /// <param name="unsafeTrainingMode"></param>
         /// <param name="iterationsToPause">Iterations between pauses for testing and printing the progress (positive),
         /// -1 - without pauses. Pauses do not change the result of training</param>
@@ -83,7 +112,6 @@ namespace NN.Eva
         /// or iterationsToPause is neither positive nor -1</exception>
         public void Train(TrainingConfiguration trainingConfiguration,
                           bool printLearnStatistic = false,
-                          ProcessPriorityClass processPriorityClass = ProcessPriorityClass.Normal,
                           bool unsafeTrainingMode = false,
                           int iterationsToPause = -1)
         {
@@ -112,10 +140,6 @@ namespace NN.Eva
                 Logger.LogWarning(WarningType.TrainingMemoryFolderIgnored,
                     $"TrainingConfiguration.MemoryFolder: \"{trainingConfiguration.MemoryFolder}\", network's memory folder: \"{_networkTeacher.MemoryLocation.FolderPath}\".");
             }
-
-            // Set the process priority class:
-            Process thisProc = Process.GetCurrentProcess();
-            thisProc.PriorityClass = processPriorityClass;
 
             // Trainings of this instance run one after another: the memory check of a second training
             // must not read the memory file while the first one writes it:

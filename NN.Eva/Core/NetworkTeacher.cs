@@ -561,7 +561,7 @@ namespace NN.Eva.Core
 
                     // Taking the trained network, so the test below and Handle() use it. The next part goes on training
                     // netSubTeacher.Network, so _net gets a separate network that nobody changes:
-                    _net = GetTrainedNetwork(trainingConfig.TrainingAlgorithmType, netSubTeacher);
+                    _net = GetTrainedNetwork(netSubTeacher);
 
                     // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
                     Console.WriteLine("Iterations already finished: " + trainingConfigs[j].EndIteration);
@@ -600,20 +600,12 @@ namespace NN.Eva.Core
         }
 
         /// <summary>
-        /// Getting the network trained by the sub-teacher
+        /// Getting the network trained by the sub-teacher: a copy of its Network, which every algorithm leaves trained.
+        /// Before, the network trained by RProp, ParallelRProp or the genetic algorithm was reloaded from memory.txt
         /// </summary>
-        private NeuralNetwork GetTrainedNetwork(TrainingAlgorithmType algorithm, SingleNetworkTeacher netSubTeacher)
+        private static NeuralNetwork GetTrainedNetwork(SingleNetworkTeacher netSubTeacher)
         {
-            switch (algorithm)
-            {
-                // BProp trains its network object itself; Handle gets a copy of it:
-                case TrainingAlgorithmType.BProp:
-                    return netSubTeacher.Network.Clone();
-                // RProp, ParallelRProp and GeneticAlg train their own network objects
-                // and save the result to memory.txt of the network's memory folder, so the trained memory is loaded from there:
-                default:
-                    return LoadNetwork();
-            }
+            return netSubTeacher.Network.Clone();
         }
 
         /// <summary>
@@ -757,11 +749,20 @@ namespace NN.Eva.Core
         /// <param name="dbConfig"></param>
         /// <param name="networkID"></param>
         /// <param name="destinationMemoryFilePath"></param>
+        /// <remarks>If the destination is the network's own memory file, the network is reloaded from it:
+        /// Handle and the next training use the loaded memory. Before, only RProp and the genetic algorithm
+        /// used it (they read the file), BProp and Handle kept the previous network and BProp overwrote the file</remarks>
         public void DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
             try
             {
                 new DBSelector(dbConfig).LoadMemoryToFile(networkID, destinationMemoryFilePath);
+
+                if (MemoryLocation.IsNetworkMemoryFile(destinationMemoryFilePath))
+                {
+                    // InvalidDataException if the loaded memory does not match the structure (the previous network is kept):
+                    _net = LoadNetwork();
+                }
             }
             catch (Exception ex)
             {

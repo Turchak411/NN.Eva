@@ -10,6 +10,11 @@ namespace NN.Eva.Core
 {
     public class SingleNetworkTeacher
     {
+        /// <summary>
+        /// The network being trained. Every algorithm starts from it, and after a successful Train() it is the trained network:
+        /// BProp trains this object, RProp, ParallelRProp and the genetic algorithm replace it with their trained network.
+        /// Before, RProp and the genetic algorithm started from the memory file and did not change Network
+        /// </summary>
         public NeuralNetwork Network { get; set; }
 
         public NetworkStructure NetworkStructure { get; set; }
@@ -32,7 +37,7 @@ namespace NN.Eva.Core
         public bool SafeTrainingMode { get; set;} = true;
 
         /// <summary>
-        /// Memory folder of the network: every algorithm loads and saves memory.txt there.
+        /// Memory folder of the network: every algorithm saves memory.txt there (they start from Network, not from the file).
         /// Null - the memory folder of the last created network (FileManager.MemoryFolderPath), as in previous versions
         /// </summary>
         internal MemoryLocation MemoryLocation { get; set; }
@@ -321,10 +326,11 @@ namespace NN.Eva.Core
         {
             MemoryLocation memoryLocation = NetworkMemoryLocation;
 
-            // The previous part's network keeps its step sizes and gradients; a new one is loaded from the memory file:
+            // The previous part's network keeps its step sizes and gradients; a new one starts from Network
+            // (before, from the memory file):
             var neuralNetworkRProp = TakeTrainer<NeuralNetworkRProp>(memoryLocation.NetworkMemoryFilePath)
                                      ?? new NeuralNetworkRProp(ActivationFunctionFactory.Create(NetworkStructure), NetworkStructure,
-                                                               FileManager.ReadNetworkMemory(memoryLocation, MemoryLocation.NetworkMemoryFileName));
+                                                               Network.ExportParameters());
 
             var inputSets = InputDatasets;
             var outputSets = OutputDatasets;
@@ -338,7 +344,7 @@ namespace NN.Eva.Core
                 progressReporter.Report(iteration, error);
             }
 
-            neuralNetworkRProp.SaveMemory(memoryLocation.NetworkMemoryFilePath, NetworkStructure);
+            TakeTrainedParameters(neuralNetworkRProp.ExportParameters(), memoryLocation.NetworkMemoryFilePath);
 
             KeepTrainer(neuralNetworkRProp, memoryLocation.NetworkMemoryFilePath);
 
@@ -351,10 +357,11 @@ namespace NN.Eva.Core
         {
             MemoryLocation memoryLocation = NetworkMemoryLocation;
 
-            // The previous part's network keeps its step sizes and gradients; a new one is loaded from the memory file:
+            // The previous part's network keeps its step sizes and gradients; a new one starts from Network
+            // (before, from the memory file):
             var neuralNetworkRProp = TakeTrainer<MultiThreadNeuralNetworkRProp>(memoryLocation.NetworkMemoryFilePath)
                                      ?? new MultiThreadNeuralNetworkRProp(ActivationFunctionFactory.Create(NetworkStructure), NetworkStructure,
-                                                                          FileManager.ReadNetworkMemory(memoryLocation, MemoryLocation.NetworkMemoryFileName));
+                                                                          Network.ExportParameters());
 
             // The datasets are arrays already (before, they were copied on every part of the training):
             var inputSets = InputDatasets;
@@ -369,12 +376,22 @@ namespace NN.Eva.Core
                 progressReporter.Report(iteration, error);
             }
 
-            neuralNetworkRProp.SaveMemory(memoryLocation.NetworkMemoryFilePath, NetworkStructure);
+            TakeTrainedParameters(neuralNetworkRProp.ExportParameters(), memoryLocation.NetworkMemoryFilePath);
 
             KeepTrainer(neuralNetworkRProp, memoryLocation.NetworkMemoryFilePath);
 
             // Запись события об успешном обучении:
             LastTrainingSuccess = true;
+        }
+
+        /// <summary>
+        /// The network trained by RProp: saved to the memory file and taken as Network in memory
+        /// (before, Network was not changed, and NetworksTeacher reloaded the trained network from the file)
+        /// </summary>
+        private void TakeTrainedParameters(NetworkParameters trainedParameters, string memoryFilePath)
+        {
+            trainedParameters.Save(memoryFilePath);
+            Network = new NeuralNetwork(trainedParameters, NetworkStructure);
         }
 
         #endregion
@@ -383,10 +400,10 @@ namespace NN.Eva.Core
 
         private void TrainingGeneticAlg(bool unsafeMode = false)
         {
-            // The genetic algorithm reads and overwrites the file, so memory.txt is created from the clear memory if it was deleted after CreateNetwork:
-            string memoryFilePath = FileManager.CreateNetworkMemoryIfMissing(NetworkMemoryLocation, MemoryLocation.NetworkMemoryFileName);
+            string memoryFilePath = NetworkMemoryLocation.NetworkMemoryFilePath;
 
-            // The previous part's teacher continues with its population; a new one creates it from the memory file:
+            // The previous part's teacher continues with its population; a new one creates it from Network
+            // (before, from the memory file):
             GeneticAlgorithmTeacher geneticAlgTeacher = TakeTrainer<GeneticAlgorithmTeacher>(memoryFilePath)
                                                         ?? new GeneticAlgorithmTeacher
                                                         {
@@ -402,10 +419,14 @@ namespace NN.Eva.Core
                                          TrainingConfiguration.EndIteration - TrainingConfiguration.StartIteration,
                                          unsafeMode,
                                          memoryFilePath,
-                                         new TrainingProgressReporter(TrainingConfiguration)))
+                                         new TrainingProgressReporter(TrainingConfiguration),
+                                         Network.ExportParameters()))
             {
                 return;
             }
+
+            // The genetic algorithm has saved the best network to the memory file itself:
+            Network = new NeuralNetwork(geneticAlgTeacher.LastSavedParameters, NetworkStructure);
 
             KeepTrainer(geneticAlgTeacher, memoryFilePath);
 

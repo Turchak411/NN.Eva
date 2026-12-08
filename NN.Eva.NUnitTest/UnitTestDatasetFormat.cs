@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using NN.Eva.Models;
 using NN.Eva.Services;
@@ -216,7 +215,7 @@ namespace NN.Eva.NUnitTest
             var oldWriteTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
             File.SetLastWriteTimeUtc(memoryPath, oldWriteTime);
 
-            serviceEvaNN.Train(trainingConfig, false, ProcessPriorityClass.Normal);
+            serviceEvaNN.Train(trainingConfig, false);
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryPath), oldWriteTime, "Datasets are loaded and the trained memory is saved");
         }

@@ -88,11 +88,14 @@ namespace NN.Eva.NUnitTest
 
         #region 3.6: the parts do not change the result
 
+        /// <summary>
+        /// Teacher of the network in memory.txt (the clear memory if there is no file), as NetworksTeacher loads it
+        /// </summary>
         private SingleNetworkTeacher CreateTeacher(TrainingAlgorithmType algorithm)
         {
             return new SingleNetworkTeacher
             {
-                Network = new NeuralNetwork(FileManager.ReadClearMemory(_memoryLocation), Structure.NeuronsByLayers, Structure.Alpha),
+                Network = new NeuralNetwork(FileManager.ReadNetworkMemory(_memoryLocation, MemoryLocation.NetworkMemoryFileName), Structure),
                 NetworkStructure = Structure,
                 TrainingConfiguration = CreateConfiguration(algorithm, 0, 1),
                 InputDatasets = InputSets,
@@ -153,22 +156,30 @@ namespace NN.Eva.NUnitTest
         }
 
         [Test]
-        public void RProp_NotContinuingPart_StartsFromMemoryFile()
+        public void RProp_NotContinuingPart_StartsFromNetworkWithNewTrainer()
         {
-            SingleNetworkTeacher teacher = CreateTeacher(TrainingAlgorithmType.RProp);
+            string memoryPath = _memoryLocation.NetworkMemoryFilePath;
 
-            File.Delete(_memoryLocation.NetworkMemoryFilePath);
+            SingleNetworkTeacher teacher = CreateTeacher(TrainingAlgorithmType.RProp);
             teacher.TrainingConfiguration = CreateConfiguration(TrainingAlgorithmType.RProp, 0, 10);
             teacher.Train();
-            string afterFirstTraining = File.ReadAllText(_memoryLocation.NetworkMemoryFilePath);
+            string afterFirstTraining = File.ReadAllText(memoryPath);
 
-            // A new training from the beginning (StartIteration is not the previous EndIteration) on the restored memory
-            // gives the same result as the first one: the trainer of the previous training is not continued
-            File.Delete(_memoryLocation.NetworkMemoryFilePath);
+            // A new training from the beginning (StartIteration is not the previous EndIteration) does not continue
+            // the trainer of the previous training: it starts from Network (the network trained by the first one, in memory)
+            // with the initial step sizes, as a new teacher of the saved network does
             teacher.Train();
+            string afterSecondTraining = File.ReadAllText(memoryPath);
 
             Assert.IsTrue(teacher.LastTrainingSuccess);
-            Assert.AreEqual(afterFirstTraining, File.ReadAllText(_memoryLocation.NetworkMemoryFilePath));
+            Assert.AreNotEqual(afterFirstTraining, afterSecondTraining, "The second training goes on from the trained network");
+
+            File.WriteAllText(memoryPath, afterFirstTraining);
+            SingleNetworkTeacher newTeacher = CreateTeacher(TrainingAlgorithmType.RProp);
+            newTeacher.TrainingConfiguration = CreateConfiguration(TrainingAlgorithmType.RProp, 0, 10);
+            newTeacher.Train();
+
+            Assert.AreEqual(File.ReadAllText(memoryPath), afterSecondTraining);
         }
 
         [Test]

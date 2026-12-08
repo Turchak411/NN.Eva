@@ -33,6 +33,14 @@ namespace NN.Eva.Core.ResilientPropagation
         }
 
         /// <summary>
+        /// Network with the parameters of another network (see NeuralNetworkRProp)
+        /// </summary>
+        internal MultiThreadNeuralNetworkRProp(IActivationFunction function, NetworkStructure networkStructure, NetworkParameters parameters) : base(
+            function, networkStructure, parameters)
+        {
+        }
+
+        /// <summary>
         /// Train network
         /// </summary>
         /// <param name="input"></param>
@@ -125,14 +133,8 @@ namespace NN.Eva.Core.ResilientPropagation
 
                 for (int n = 0; n < neurons.Length; n++)
                 {
-                    double[] weights = neurons[n].Weights;
-                    double sum = 0.0;
-
-                    for (int k = 0; k < weights.Length; k++)
-                        sum += weights[k] * layerInput[k];
-
-                    sum += neurons[n].Threshold;
-                    activations[n] = function.ActivationFunction(sum);
+                    // The same forward pass as NeuronRProp.Compute, BProp and the genetic algorithm:
+                    activations[n] = NetworkParameters.ComputeNeuron(function, neurons[n].Weights, neurons[n].Threshold, layerInput);
                 }
 
                 layerInput = activations;

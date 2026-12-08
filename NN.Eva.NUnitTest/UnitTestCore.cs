@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using NN.Eva.Models;
 using NUnit.Framework;
@@ -54,7 +53,6 @@ namespace NN.Eva.NUnitTest
             {
                 serviceEvaNN.Train(trainConfig,
                     true,
-                    ProcessPriorityClass.Normal,
                     true);
             }
 
@@ -117,7 +115,6 @@ namespace NN.Eva.NUnitTest
             {
                 serviceEvaNN.Train(trainConfig,
                     true,
-                    ProcessPriorityClass.Normal,
                     true);
             }
 
@@ -180,7 +177,6 @@ namespace NN.Eva.NUnitTest
             {
                 serviceEvaNN.Train(trainConfig,
                     true,
-                    ProcessPriorityClass.Normal,
                     true);
             }
 
@@ -247,7 +243,6 @@ namespace NN.Eva.NUnitTest
             // Act:
             serviceEvaNN.Train(trainConfig,
                 false,
-                ProcessPriorityClass.Normal,
                 true);
 
             // Asserts:
@@ -298,7 +293,6 @@ namespace NN.Eva.NUnitTest
             {
                 serviceEvaNN.Train(trainConfig,
                     true,
-                    ProcessPriorityClass.Normal,
                     true);
             }
 

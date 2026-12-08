@@ -51,22 +51,8 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 _function = ActivationFunctionFactory.Create(_activationFunctionType, _alpha);
             }
 
-            double x = CalcSum(data);
-            double actFunc = _function.ActivationFunction(x);
-
-            return actFunc;
-        }
-
-        private double CalcSum(double[] data)
-        {
-            double x = 0;
-
-            for (int i = 0; i < Weights.Length; i++)
-            {
-                x += Weights[i] * data[i];
-            }
-
-            return x + OffsetValue * OffsetWeight;
+            // The same forward pass as in BProp and RProp:
+            return NetworkParameters.ComputeNeuron(_function, Weights, OffsetValue * OffsetWeight, data);
         }
     }
 }
