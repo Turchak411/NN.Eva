@@ -1,31 +1,36 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0;net6.0</TargetFrameworks>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <Version>1.0.3.5</Version>
-    <Description>Library of FeedForward - Neural Network named Eva.</Description>
-    <Authors>Turchak Alexander</Authors>
-    <PackageProjectUrl>https://github.com/Turchak411/NN.Eva</PackageProjectUrl>
-    <PackageTags>AI, Artificial Intelligence, ML, MachineLearning, NN, NeuralNetworks, FeedForwad NeuralNetwork</PackageTags>
-    <RepositoryUrl>https://github.com/Turchak411/NN.Eva</RepositoryUrl>
-    <AssemblyVersion>1.0.3.5</AssemblyVersion>
-    <FileVersion>1.0.3.5</FileVersion>
+    <!-- netstandard2.0 - .NET Framework 4.6.1+ and Unity; net10.0 - the current LTS (net6.0 is out of support since November 2024) -->
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <!-- The version, authors, license and other properties of the package are in Directory.Build.props.
+         Before, GeneratePackageOnBuild packed the package on every build, Debug too: the package is made by dotnet pack -->
+    <Description>Feed-forward neural network: training by backpropagation, RProp, parallel RProp and a genetic algorithm on datasets from files; the memory of the network in a file or MySQL.</Description>
+    <PackageTags>AI ArtificialIntelligence ML MachineLearning NN NeuralNetwork NeuralNetworks FeedForward Backpropagation RProp GeneticAlgorithm</PackageTags>
+    <!-- The last published version: the public API of 1.x stays compatible with it (see Directory.Build.props) -->
+    <PackageValidationBaselineVersion>1.0.3.4</PackageValidationBaselineVersion>
+    <!-- Report known vulnerabilities in transitive dependencies too, not only in direct ones -->
+    <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="MySql.Data">
-      <Version Condition="'$(TargetFramework)' == 'netstandard2.0'">[8.0.21]</Version>
-      <Version Condition="'$(TargetFramework)' == 'net6.0'">[8.0.33]</Version>
-    </PackageReference>
-    <PackageReference Include="System.Drawing.Common">
-      <Version Condition="'$(TargetFramework)' == 'netstandard2.0'">[5.0.2]</Version>
-      <Version Condition="'$(TargetFramework)' == 'net6.0'">[7.0.0]</Version>
-    </PackageReference>
-    <PackageReference Include="System.Management">
-      <Version Condition="'$(TargetFramework)' == 'netstandard2.0'">[4.7.0]</Version>
-      <Version Condition="'$(TargetFramework)' == 'net6.0'">[7.0.0]</Version>
-    </PackageReference>
+    <InternalsVisibleTo Include="NN.Eva.NUnitTest" />
+    <InternalsVisibleTo Include="NN.Eva.RL" />
+  </ItemGroup>
+
+  <!--
+    Versions are minimums (no [x] brackets), so consumers of the package can move to newer patched versions themselves.
+    MySql.Data 9.2.0 is the lowest version without vulnerable transitive dependencies
+    (8.x and 9.0-9.1 pull vulnerable System.Text.Json or BouncyCastle.Cryptography).
+    The database driver and the logging abstractions are the only dependencies: System.Drawing.Common (image of the similarity report) and System.Management
+    (processor of the training log) worked on Windows only; they are replaced by PngWriter and RuntimeInformation.
+    MySQL storage moves to a separate package in 2.0 (docs/IMPROVEMENTS.md, section 10).
+    Microsoft.Extensions.Logging.Abstractions 2.1.1 is the lowest version with ILogger and NullLogger for netstandard2.0,
+    and it has no dependencies of its own: Logger.Target receives the messages of the library (ILogger of the application).
+  -->
+  <ItemGroup>
+    <PackageReference Include="MySql.Data" Version="9.2.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="2.1.1" />
   </ItemGroup>
 
 </Project>

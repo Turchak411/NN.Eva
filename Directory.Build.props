@@ -1,0 +1,85 @@
+<Project>
+
+  <!-- Common properties of the projects of the solution -->
+
+  <PropertyGroup>
+    <!--
+      The version of the packages, of the assemblies and of the files (AssemblyVersion and FileVersion are derived from it).
+      Semantic versioning: MAJOR.MINOR.PATCH - a patch fixes bugs, a minor version adds API and marks API [Obsolete],
+      a major version (2.0) removes it. Before, the versions had four numbers and the breaking changes went out in 1.0.3.5.
+      A pre-release build: dotnet pack -p:VersionSuffix=preview.1
+    -->
+    <VersionPrefix>1.1.0</VersionPrefix>
+
+    <Authors>Turchak Alexander</Authors>
+    <Copyright>Copyright (c) Turchak Alexander</Copyright>
+    <PackageProjectUrl>https://github.com/Turchak411/NN.Eva</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Turchak411/NN.Eva</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <!-- The packages: NN.Eva and NN.Eva.RL. The tests and the example are not packed -->
+  <PropertyGroup>
+    <IsNNEvaPackage Condition="'$(MSBuildProjectName)' == 'NN.Eva' or '$(MSBuildProjectName)' == 'NN.Eva.RL'">true</IsNNEvaPackage>
+    <IsPackable Condition="'$(IsNNEvaPackage)' != 'true'">false</IsPackable>
+  </PropertyGroup>
+
+  <!-- The quality of the build (review 14.5) -->
+  <PropertyGroup>
+    <!--
+      One version of C# for both platforms. Before, netstandard2.0 was built with C# 7.3 and net10.0 with C# 14,
+      so a construction of C# 8+ compiled for one platform and failed for the other. The features which need the runtime
+      (default interface members and others) are not available for netstandard2.0 anyway
+    -->
+    <LangVersion>14.0</LangVersion>
+
+    <!--
+      Nullable reference types. In the packages - only the analysis of the code ("warnings"): the public API stays
+      without annotations, they change the contract for the users and are planned for 2.0 (docs/IMPROVEMENTS.md, section 11).
+      In the tests and the example - "enable"
+    -->
+    <Nullable Condition="'$(IsNNEvaPackage)' == 'true'">warnings</Nullable>
+    <Nullable Condition="'$(IsNNEvaPackage)' != 'true'">enable</Nullable>
+
+    <!--
+      .NET analyzers (CA rules) for both platforms, the set "recommended" of the SDK 10. The version of the set is fixed:
+      a new SDK does not add warnings (which are errors here). The rules disabled for 1.x are in .editorconfig with the reasons
+    -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+
+    <!-- A warning is an error: the build has none, new ones do not accumulate (before, 18 warnings) -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IsNNEvaPackage)' == 'true'">
+    <IsPackable>true</IsPackable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/Turchak411/NN.Eva/blob/master/CHANGELOG.md</PackageReleaseNotes>
+
+    <!-- IntelliSense of the package: the XML comments. CS1591 and CS1573 - a public member or a parameter without a comment:
+         not all have them yet; a malformed comment (CS1570 and others) stays a warning -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+
+    <!-- Debugging into the package: the symbols in .snupkg and SourceLink (built into the .NET SDK 8+ for GitHub) -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+
+    <!-- The public API is compared with the last published version: a removed or changed member fails dotnet pack -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <!-- The paths in the symbols do not depend on the machine of the build -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsNNEvaPackage)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

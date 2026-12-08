@@ -1,4 +1,5 @@
-﻿using NN.Eva.Models.Database;
+﻿using MySql.Data.MySqlClient;
+using NN.Eva.Models.Database;
 
 namespace NN.Eva.Services.Database
 {
@@ -6,7 +7,20 @@ namespace NN.Eva.Services.Database
     {
         public string ReturnDatabaseConnection(DatabaseConfig config)
         {
-            return "SERVER=" + config.Server + ";DATABASE=" + config.Database + ";UID=" + config.UID + ";PASSWORD=" + config.Password;
+            // The builder escapes values, so ';', '=' or quotes in a password
+            // cannot break the connection string or inject extra options:
+            var builder = new MySqlConnectionStringBuilder
+            {
+                Server = config.Server ?? string.Empty,
+                Database = config.Database ?? string.Empty,
+                UserID = config.UID ?? string.Empty,
+                Password = config.Password ?? string.Empty,
+                // Every query is a single statement, so multi-statement batches
+                // are disabled as a second line of defence against SQL injection:
+                AllowBatch = false
+            };
+
+            return builder.ConnectionString;
         }
     }
 }

@@ -1,0 +1,38 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!--
+  The API of the package is compared with the published 1.0.3.4 (Directory.Build.props, EnablePackageValidation).
+  CP0008 for the enums: 1.0.3.4 had lib/net6.0, this version has net10.0 and netstandard2.0, so .NET 6-9 take netstandard2.0,
+  whose reference of System.Enum has no ISpanFormattable. At run time an enum derives from System.Enum of the runtime
+  and implements ISpanFormattable as before: nothing is broken. Other differences fail dotnet pack
+-->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:NN.Eva.Models.ActivationFunction</Target>
+    <Left>lib/net6.0/NN.Eva.dll</Left>
+    <Right>lib/netstandard2.0/NN.Eva.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:NN.Eva.Models.ErrorType</Target>
+    <Left>lib/net6.0/NN.Eva.dll</Left>
+    <Right>lib/netstandard2.0/NN.Eva.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:NN.Eva.Models.TrainingAlgorithmType</Target>
+    <Left>lib/net6.0/NN.Eva.dll</Left>
+    <Right>lib/netstandard2.0/NN.Eva.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0008</DiagnosticId>
+    <Target>T:NN.Eva.Models.WarningType</Target>
+    <Left>lib/net6.0/NN.Eva.dll</Left>
+    <Right>lib/netstandard2.0/NN.Eva.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

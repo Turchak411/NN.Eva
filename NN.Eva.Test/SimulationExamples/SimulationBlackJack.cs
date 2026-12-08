@@ -2,270 +2,233 @@
 using NN.Eva.Models.RL;
 using NN.Eva.RL;
 using System;
-using System.Collections.Generic;
+using System.IO;
 
 namespace NN.Eva.Test.SimulationExamples
 {
-    public class SimulationBlackJack
+    /// <summary>
+    /// Example of the RL agent: a simplified BlackJack. The agent sees the sum of its cards and decides
+    /// to grab another card or to stop. A sum of 21 after a card or a stop with a sum of 16 or more is a win;
+    /// a sum over 21 or a stop below 16 is a failure. The agent is re-trained only on failures (see docs/RL.md):
+    /// the last step before a failure is punished, the steps before it are rewarded.
+    /// Before, a won game was not reset (the next card was almost always a bust), every stop - also a win - was a failure,
+    /// the sums were compared as (int)(x * 100) of doubles, and the training never ended
+    /// </summary>
+    public static class SimulationBlackJack
     {
-        public void Start()
+        /// <summary>
+        /// Points of the cards of the deck (a card is drawn with replacement)
+        /// </summary>
+        private static readonly int[] Deck =
         {
-            ServiceEvaRL serviceEvaRL = new ServiceEvaRL();
+            2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7,
+            8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 11, 11, 11, 11
+        };
 
-            RLConfigModel configModel = new RLConfigModel
+        private const int BlackJack = 21;
+
+        /// <summary>
+        /// A stop with this sum or more is a win
+        /// </summary>
+        private const int GoodStopSum = 16;
+
+        /// <summary>
+        /// The environment is the sum divided by this value: the input of the network is in [0, 1]
+        /// </summary>
+        private const double SumScale = BlackJack;
+
+        private const int GrabAction = 0;
+
+        private const int StopAction = 1;
+
+        /// <summary>
+        /// Q-values of the rule "grab below 16" for the comparison with the agent
+        /// </summary>
+        private static readonly double[] RuleGrab = { 1.0, 0.0 };
+
+        private static readonly double[] RuleStop = { 0.0, 1.0 };
+
+        /// <summary>
+        /// Environment of a failure: no sum of cards is negative, so it is never taken for a game state
+        /// </summary>
+        private static readonly double[] FailureEnvironment = { -1 };
+
+        private const string MemoryFolder = "MemoryBlackJack";
+
+        private static readonly NetworkStructure AgentStructure = new NetworkStructure
+        {
+            // The agent gets the environment (the sum) and the action (one-hot), the network answers the Q-value of the action:
+            InputVectorLength = 1 + 2,
+            NeuronsByLayers = new[] { 4, 1 }
+        };
+
+        /// <summary>
+        /// Training the agent from a clear memory, then playing with the trained agent without exploration
+        /// </summary>
+        /// <returns>The agent is created</returns>
+        public static bool Run(int trainingGamesCount = 3000, int testGamesCount = 1000, int seed = 1)
+        {
+            if (!StartTraining(trainingGamesCount, seed))
             {
-                ActionsCount = 2
-            };
-
-            // Agent = Deep Neural Network
-            int inputDataVectorLength = 1;
-
-            NetworkStructure netStructure = new NetworkStructure(configModel, inputDataVectorLength)
-            {
-                NeuronsByLayers = new[] { 1, 1 } // 1 neurons number at the output required
-            };
-
-            string memoryFolder = "Memory";
-
-            bool creatingSucceed = serviceEvaRL.CreateAgent(configModel, netStructure, memoryFolder);
-
-            if (creatingSucceed)
-            {
-                EnvironmentInteractionProcessStart(serviceEvaRL);
+                return false;
             }
+
+            Start(testGamesCount, seed + 1);
+            return true;
         }
 
-        private void EnvironmentInteractionProcessStart(ServiceEvaRL serviceEvaRL)
+        /// <summary>
+        /// Training a new agent in "MemoryBlackJack" for the number of games
+        /// </summary>
+        /// <returns>The agent is created</returns>
+        public static bool StartTraining(int gamesCount = 3000, int seed = 1)
         {
-            // Black Jack example:
-            // In this example failure environment will be single value-sum, not vector of parameters, when Agent "dies"/fails
-            // Agent's decisions will be: Grab another one & Stop
-
-            RLWorkingModel workingModel = new RLWorkingModel
+            // Every run trains a new agent, so the results of runs with the same seed can be compared:
+            if (Directory.Exists(MemoryFolder))
             {
-                CurrentEnvironment = new double[1] { 0 },   // Values sum
-                FailureEnvironment = new double[1] { 0.21 } // End game sum
-            };
-
-            List<double> cardValuesPull = new List<double>()
-            {
-                0.02, 0.02, 0.02, 0.02,
-                0.03, 0.03, 0.03, 0.03,
-                0.04, 0.04, 0.04, 0.04,
-                0.05, 0.05, 0.05, 0.05,
-                0.06, 0.06, 0.06, 0.06,
-                0.07, 0.07, 0.07, 0.07,
-                0.08, 0.08, 0.08, 0.08,
-                0.09, 0.09, 0.09, 0.09,
-                0.1, 0.1, 0.1, 0.1,
-                0.02, 0.02, 0.02, 0.02,
-                0.03, 0.03, 0.03, 0.03,
-                0.04, 0.04, 0.04, 0.04,
-                0.11, 0.11, 0.11, 0.11
-            };
-
-            Random rnd = new Random(DateTime.Now.Millisecond);
-
-            while (true)
-            {
-                double[] agentDecision;
-
-                try
-                {
-                    agentDecision = serviceEvaRL.UseAgent(workingModel);
-                }
-                catch
-                {
-                    break;
-                }
-
-                // 0 - Grab another one
-                // 1 - Stop
-                if (agentDecision[0] >= agentDecision[1])
-                {
-                    // Grab another one
-
-                    // Pull out another card:
-                    double cardValue = cardValuesPull[rnd.Next(cardValuesPull.Count)];
-
-                    Console.WriteLine("Agent wants to grab another one card... Card value is {0:f0}.", cardValue * 100);
-
-                    // Updating environment:
-                    workingModel.CurrentEnvironment[0] += cardValue;
-
-                    Console.WriteLine("Current sum is: {0:f0}", workingModel.CurrentEnvironment[0] * 100);
-
-                    // Check for game ending
-                    if ((int)(workingModel.CurrentEnvironment[0] * 100) == (int)(workingModel.FailureEnvironment[0] * 100))
-                    {
-                        Console.WriteLine("Agent won!\nGame end.");
-                        break;
-                    }
-
-                    // Checking for value overflowing:
-                    if (workingModel.CurrentEnvironment[0] > workingModel.FailureEnvironment[0])
-                    {
-                        Console.WriteLine("Value overflowed!\nGame end.");
-                        break;
-                    }
-                }
-                else
-                {
-                    // Stop
-                    Console.WriteLine("Agent wants to stop.\nGame end.");
-                    break;
-                }
+                Directory.Delete(MemoryFolder, true);
             }
-        }
 
-        public void StartTraining()
-        {
-            ServiceEvaRL serviceEvaRL = new ServiceEvaRL();
-
-            RLConfigModelTraining configModel = new RLConfigModelTraining
+            var configModel = new RLConfigModelTraining
             {
-                GreedyChance = 0.1,
                 ActionsCount = 2,
-                PositivePrice = 1,
-                NegativePrice = -1,
+                GreedyChance = 0.1,
+                PositivePrice = 0.3,
+                NegativePrice = -0.3,
                 MainTailMaxLength = 1,
-                FantomTailMaxLength = 3
+                FantomTailMaxLength = 10
             };
 
-            // Agent = Deep Neural Network
-            int inputDataVectorLength = 1;
-
-            NetworkStructure netStructure = new NetworkStructure(configModel, inputDataVectorLength)
-            {
-                NeuronsByLayers = new[] { 1, 1 }
-            };
-
-            TrainingConfigurationLite trainConfig = new TrainingConfigurationLite
+            var trainConfig = new TrainingConfigurationLite
             {
                 EndIteration = 100,
-                MemoryFolder = "Memory"
+                MemoryFolder = MemoryFolder
             };
 
-            bool creatingSucceed = serviceEvaRL.CreateAgent(configModel, netStructure, trainConfig);
+            var agent = new ServiceEvaRL();
 
-            if (creatingSucceed)
+            if (!agent.CreateAgent(configModel, AgentStructure, trainConfig))
             {
-                EnvironmentInteractionTrainingProcessStart(serviceEvaRL);
+                Console.WriteLine("The agent is not created: see the log.");
+                return false;
+            }
+
+            var random = new Random(seed);
+            int winsCount = 0;
+
+            for (int game = 1; game <= gamesCount; game++)
+            {
+                if (PlayGame(state => agent.TrainingTick(state), random, onFailure: state => agent.TrainingTick(state)))
+                {
+                    winsCount++;
+                }
+
+                if (game % 500 == 0)
+                {
+                    Console.WriteLine("Training: {0} games, winrate {1:f1}%", game, 100.0 * winsCount / game);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Playing with the trained agent from "MemoryBlackJack": the best action, no exploration and no training
+        /// </summary>
+        public static void Start(int gamesCount = 1000, int seed = 2)
+        {
+            var agent = new ServiceEvaRL();
+
+            if (!agent.CreateAgent(new RLConfigModel { ActionsCount = 2 }, AgentStructure, MemoryFolder))
+            {
+                Console.WriteLine("The agent is not created: see the log.");
+                return;
+            }
+
+            var random = new Random(seed);
+            int winsCount = 0;
+
+            for (int game = 0; game < gamesCount; game++)
+            {
+                if (PlayGame(state => agent.UseAgent(state), random, onFailure: null))
+                {
+                    winsCount++;
+                }
+            }
+
+            Console.WriteLine("Trained agent: {0} games, winrate {1:f1}%", gamesCount, 100.0 * winsCount / gamesCount);
+
+            // The same games with the rule "grab below 16": the agent learns only from failures and never from wins
+            // (see docs/RL.md), so it is worth comparing with a simple rule
+            var ruleRandom = new Random(seed);
+            int ruleWinsCount = 0;
+
+            for (int game = 0; game < gamesCount; game++)
+            {
+                if (PlayGame(state => state.CurrentEnvironment[0] * SumScale < GoodStopSum - 0.5 ? RuleGrab : RuleStop,
+                             ruleRandom, onFailure: null))
+                {
+                    ruleWinsCount++;
+                }
+            }
+
+            Console.WriteLine("Rule \"grab below {0}\": {1} games, winrate {2:f1}%", GoodStopSum, gamesCount, 100.0 * ruleWinsCount / gamesCount);
+
+            // The learned policy: the decision of the agent for every sum
+            for (int sum = 0; sum < BlackJack; sum++)
+            {
+                double[] qValues = agent.UseAgent(new RLWorkingModel { CurrentEnvironment = new[] { sum / SumScale } });
+                Console.WriteLine("Sum {0,2}: {1} (Q grab {2:f3}, Q stop {3:f3})", sum,
+                                  qValues[GrabAction] >= qValues[StopAction] ? "grab" : "stop", qValues[GrabAction], qValues[StopAction]);
             }
         }
 
-        private void EnvironmentInteractionTrainingProcessStart(ServiceEvaRL serviceEvaRL)
+        /// <summary>
+        /// One game from the sum 0
+        /// </summary>
+        /// <param name="askAgent">Q-values of the actions in the state</param>
+        /// <param name="onFailure">Tells the agent about a failure (the failure environment); null - the agent is not trained</param>
+        /// <returns>The game is won</returns>
+        private static bool PlayGame(Func<RLWorkingModel, double[]> askAgent, Random random, Action<RLWorkingModel>? onFailure)
         {
-            // Black Jack example:
-            // In this example failure environment will be single value-sum, not vector of parameters, when Agent "dies"/fails
-            // Agent's decisions will be: Grab another one & Stop
-
-            RLWorkingModel workingModel = new RLWorkingModel
-            {
-                CurrentEnvironment = new double[1] { 0 },   // Values sum
-                FailureEnvironment = new double[1] { 0.21 } // End game sum
-            };
-
-            List<double> cardValuesPull = new List<double>()
-            {
-                0.02, 0.02, 0.02, 0.02,
-                0.03, 0.03, 0.03, 0.03,
-                0.04, 0.04, 0.04, 0.04,
-                0.05, 0.05, 0.05, 0.05,
-                0.06, 0.06, 0.06, 0.06,
-                0.07, 0.07, 0.07, 0.07,
-                0.08, 0.08, 0.08, 0.08,
-                0.09, 0.09, 0.09, 0.09,
-                0.1, 0.1, 0.1, 0.1,
-                0.02, 0.02, 0.02, 0.02,
-                0.03, 0.03, 0.03, 0.03,
-                0.04, 0.04, 0.04, 0.04,
-                0.11, 0.11, 0.11, 0.11
-            };
-
-            Random rnd = new Random(DateTime.Now.Millisecond);
-
-            int winsCount = 0;
-            int totalGamesCount = 0;
+            // The sum is kept in integer points: before, doubles were compared as (int)(x * 100)
+            int sum = 0;
 
             while (true)
             {
-                double[] agentDecision;
-
-                try
+                double[] qValues = askAgent(new RLWorkingModel
                 {
-                    agentDecision = serviceEvaRL.TrainingTick(workingModel);
-                }
-                catch (Exception ex)
+                    CurrentEnvironment = new[] { sum / SumScale },
+                    FailureEnvironment = FailureEnvironment
+                });
+
+                // The agent takes the action with the greatest value (during the training it is the action chosen ε-greedy):
+                int action = qValues[GrabAction] >= qValues[StopAction] ? GrabAction : StopAction;
+
+                if (action == GrabAction)
                 {
-                    Console.WriteLine(ex);
-                    break;
-                }
+                    sum += Deck[random.Next(Deck.Length)];
 
-                // If Agent currently retrained:
-                if (agentDecision == null)
-                {
-                    // Reset environment for new game:
-                    workingModel.CurrentEnvironment = new double[1] { 0 };
-
-                    // Re-ask Agent:
-                    agentDecision = serviceEvaRL.TrainingTick(workingModel);
-                }
-
-                // 0 - Grab another one
-                // 1 - Stop
-                if (agentDecision[0] >= agentDecision[1])
-                {
-                    // Grab another one
-
-                    // Pull out another card:
-                    double cardValue = cardValuesPull[rnd.Next(cardValuesPull.Count)];
-
-                    Console.WriteLine("Agent wants to grab another one card... Card value is {0:f0}.", cardValue * 100);
-
-                    // Updating environment:
-                    workingModel.CurrentEnvironment[0] += cardValue;
-
-                    Console.WriteLine("Current sum is: {0:f0}", workingModel.CurrentEnvironment[0] * 100);
-
-                    // Check for game ending
-                    if ((int)(workingModel.CurrentEnvironment[0] * 100) == (int)(workingModel.FailureEnvironment[0] * 100))
+                    if (sum == BlackJack)
                     {
-                        winsCount++;
-                        Console.WriteLine("Agent won!\nGame end.");
-                        PrintWinrate(winsCount, totalGamesCount);
+                        return true;
                     }
 
-                    // Checking for value overflowing:
-                    if (workingModel.CurrentEnvironment[0] > workingModel.FailureEnvironment[0])
+                    if (sum < BlackJack)
                     {
-                        workingModel.CurrentEnvironment[0] = workingModel.FailureEnvironment[0];
-                        totalGamesCount++;
-                        Console.WriteLine("Value overflowed!\nGame end.");
-                        PrintWinrate(winsCount, totalGamesCount);
+                        continue;
                     }
                 }
-                else
+                else if (sum >= GoodStopSum)
                 {
-                    // Stop
-                    totalGamesCount++;
-
-                    if (workingModel.CurrentEnvironment[0] > 0.15)
-                    {
-                        winsCount++;
-                    }
-
-                    workingModel.CurrentEnvironment[0] = workingModel.FailureEnvironment[0];
-
-                    Console.WriteLine("Agent wants to stop.\nGame end.");
-                    PrintWinrate(winsCount, totalGamesCount);
+                    return true;
                 }
+
+                // A lost game - a bust or a stop below 16 - is the failure of the agent: it is re-trained (TrainingTick returns null).
+                // A won game is not reported: the agent learns only from failures (before, every stop, also a won one, was a failure)
+                onFailure?.Invoke(new RLWorkingModel { CurrentEnvironment = FailureEnvironment, FailureEnvironment = FailureEnvironment });
+                return false;
             }
-        }
-
-        private static void PrintWinrate(int winsCount, int totalGamesCount)
-        {
-            Console.WriteLine("Current winrate: {0:f0}", (double)winsCount / totalGamesCount * 100);
         }
     }
 }
