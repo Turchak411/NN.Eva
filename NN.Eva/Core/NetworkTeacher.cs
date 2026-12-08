@@ -594,7 +594,7 @@ namespace NN.Eva.Core
         private NeuralNetwork LoadNetwork()
         {
             return new NeuralNetwork(FileManager.ReadNetworkMemory(MemoryLocation, MemoryLocation.NetworkMemoryFileName),
-                                     _networkStructure.NeuronsByLayers, _networkStructure.Alpha);
+                                     _networkStructure);
         }
 
         private List<TrainingConfiguration> InitializeTrainingSubConfigs(TrainingConfiguration trainingConfig, int iterationsToPause)

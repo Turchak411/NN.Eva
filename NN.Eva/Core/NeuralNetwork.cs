@@ -32,12 +32,21 @@ namespace NN.Eva.Core
         /// not once per neuron as before
         /// </summary>
         internal NeuralNetwork(NetworkMemory memory, int[] neuronsNumberByLayers, double alpha)
+            : this(memory, neuronsNumberByLayers, alpha, ActivationFunction.Sigmoid) { }
+
+        /// <summary>
+        /// Network from already loaded memory with the layers, Alpha and the activation function of the structure
+        /// </summary>
+        internal NeuralNetwork(NetworkMemory memory, NetworkStructure networkStructure)
+            : this(memory, networkStructure.NeuronsByLayers, networkStructure.Alpha, networkStructure.ActivationFunction) { }
+
+        private NeuralNetwork(NetworkMemory memory, int[] neuronsNumberByLayers, double alpha, ActivationFunction activationFunction)
         {
             _layerList = new Layer[neuronsNumberByLayers.Length];
 
             for (int i = 0; i < neuronsNumberByLayers.Length; i++)
             {
-                _layerList[i] = new Layer(memory, neuronsNumberByLayers[i], i, alpha);
+                _layerList[i] = new Layer(memory, neuronsNumberByLayers[i], i, alpha, activationFunction);
             }
         }
 

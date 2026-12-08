@@ -64,7 +64,9 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
                 NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
 
                 _neurons[i].Weights = neuronMemory.Weights;
-                _neurons[i].Threshold = neuronMemory.OffsetWeight;
+                // The bias is offsetValue · offsetWeight, as BProp reads it (before, offsetValue was ignored,
+                // so a network trained by BProp computed another function after loading here):
+                _neurons[i].Threshold = neuronMemory.OffsetValue * neuronMemory.OffsetWeight;
             }
         }
 

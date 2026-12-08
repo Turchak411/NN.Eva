@@ -30,6 +30,13 @@ namespace NN.Eva.Core
         /// Layer from already loaded memory (the memory file is read once for the whole network)
         /// </summary>
         internal Layer(NetworkMemory memory, int neuronCount, int layerNumber, double alpha)
+            : this(memory, neuronCount, layerNumber, alpha, ActivationFunction.Sigmoid) { }
+
+        /// <summary>
+        /// Layer from already loaded memory with the activation function of the network
+        /// (before, it was always the sigmoid)
+        /// </summary>
+        internal Layer(NetworkMemory memory, int neuronCount, int layerNumber, double alpha, ActivationFunction activationFunction)
         {
             _neuronList = new Neuron[neuronCount];
 
@@ -37,7 +44,7 @@ namespace NN.Eva.Core
             {
                 NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
 
-                _neuronList[i] = new Neuron(neuronMemory.Weights, neuronMemory.OffsetValue, neuronMemory.OffsetWeight, ActivationFunction.Sigmoid, alpha);
+                _neuronList[i] = new Neuron(neuronMemory.Weights, neuronMemory.OffsetValue, neuronMemory.OffsetWeight, activationFunction, alpha);
             }
         }
 

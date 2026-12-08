@@ -8,7 +8,25 @@ namespace NN.Eva.Core.GeneticAlgorithm
     {
         public List<LayerGeneticAlg> LayerList { get; set; } = new List<LayerGeneticAlg>();
 
+        /// <summary>
+        /// Network from weights only: every bias is the constant 0.5 · (-1), the activation function - sigmoid with α = 1 (as before).
+        /// The genetic algorithm uses FromChromosome: there the biases are trained too
+        /// </summary>
         public NeuralNetworkGeneticAlg(List<double> weights, NetworkStructure networkStructure)
+            : this(weights, networkStructure, false) { }
+
+        /// <summary>
+        /// Network from a chromosome (weights, then biases - see Chromosome) with the activation function and Alpha
+        /// of the structure: it computes the same function as BProp and RProp networks with the same memory
+        /// </summary>
+        internal static NeuralNetworkGeneticAlg FromChromosome(List<double> chromosome, NetworkStructure networkStructure)
+        {
+            Chromosome.CheckLength(chromosome, networkStructure);
+
+            return new NeuralNetworkGeneticAlg(chromosome, networkStructure, true);
+        }
+
+        private NeuralNetworkGeneticAlg(List<double> weights, NetworkStructure networkStructure, bool withBiases)
         {
             List<(int, int)> weightOnLayers = new List<(int, int)>();
 
@@ -27,9 +45,21 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 index += countOfWeights;
             }
 
+            // The biases follow all weights (index = weights count):
+            int biasesStart = index;
+
             for (int i = 0; i < networkStructure.NeuronsByLayers.Length; i++)
             {
-                LayerList.Add(new LayerGeneticAlg(weightOnLayers[i], weights, networkStructure.NeuronsByLayers[i]));
+                if (withBiases)
+                {
+                    LayerList.Add(new LayerGeneticAlg(weightOnLayers[i], weights, networkStructure.NeuronsByLayers[i], biasesStart,
+                                                      networkStructure.ActivationFunction, networkStructure.Alpha));
+                    biasesStart += networkStructure.NeuronsByLayers[i];
+                }
+                else
+                {
+                    LayerList.Add(new LayerGeneticAlg(weightOnLayers[i], weights, networkStructure.NeuronsByLayers[i]));
+                }
             }
         }
 

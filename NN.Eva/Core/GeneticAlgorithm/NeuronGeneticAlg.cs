@@ -1,4 +1,4 @@
-﻿using System;
+﻿using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 
 namespace NN.Eva.Core.GeneticAlgorithm
@@ -11,12 +11,48 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
         public double OffsetWeight { get; set; }
 
-        public ActivationFunction ActivationFunctionType { get; set; }
+        public ActivationFunction ActivationFunctionType
+        {
+            get => _activationFunctionType;
+            set
+            {
+                _activationFunctionType = value;
+                _function = null;
+            }
+        }
+
+        /// <summary>
+        /// Slope of the sigmoid. Default 1 - as before for the public constructors;
+        /// the training sets NetworkStructure.Alpha, as BProp and RProp use it
+        /// </summary>
+        internal double Alpha
+        {
+            get => _alpha;
+            set
+            {
+                _alpha = value;
+                _function = null;
+            }
+        }
+
+        private ActivationFunction _activationFunctionType;
+
+        private double _alpha = 1.0;
+
+        /// <summary>
+        /// The same activation function as in BProp and RProp (before, it was a separate switch without Alpha)
+        /// </summary>
+        private IActivationFunction _function;
 
         public double Handle(double[] data)
         {
+            if (_function == null)
+            {
+                _function = ActivationFunctionFactory.Create(_activationFunctionType, _alpha);
+            }
+
             double x = CalcSum(data);
-            double actFunc = ActivationFunction(x);
+            double actFunc = _function.ActivationFunction(x);
 
             return actFunc;
         }
@@ -31,20 +67,6 @@ namespace NN.Eva.Core.GeneticAlgorithm
             }
 
             return x + OffsetValue * OffsetWeight;
-        }
-
-        private double ActivationFunction(double x)
-        {
-            switch (ActivationFunctionType)
-            {
-                case Models.ActivationFunction.Th:
-                    return (Math.Exp(2 * x) - 1) / (Math.Exp(2 * x) + 1);
-                case Models.ActivationFunction.SoftPlus:
-                    return Math.Log(1 + Math.Exp(x));
-                case Models.ActivationFunction.Sigmoid:
-                default:
-                    return 1 / (1 + Math.Exp(-x));
-            }
         }
     }
 }

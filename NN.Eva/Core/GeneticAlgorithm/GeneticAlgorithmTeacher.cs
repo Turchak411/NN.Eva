@@ -158,16 +158,13 @@ namespace NN.Eva.Core.GeneticAlgorithm
         {
             List<List<double>> generation = new List<List<double>>();
 
-            ServiceWeightsGenerator serviceWeightsGenerator = new ServiceWeightsGenerator();
             Random rnd = new Random(DateTime.Now.Millisecond);
 
-            Parallel.For(0, chromosomesCount, i =>
+            for (int i = 0; i < chromosomesCount; i++)
             {
-                lock (_sync)
-                {
-                    generation.Add(serviceWeightsGenerator.GenerateMemoryWeights(NetworkStructure, rnd));
-                }
-            });
+                // Weights and biases (before, only weights):
+                generation.Add(Chromosome.GenerateRandom(NetworkStructure, rnd));
+            }
 
             return generation;
         }
@@ -188,7 +185,9 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
             List<List<double>> generation = new List<List<double>>();
 
-            List<double> networkFromFile = FileManager.LoadWholeMemoryFile(memoryPath);
+            // Weights and biases of the network (before, only weights, and a broken file gave an empty chromosome).
+            // InvalidDataException if the file does not match the format or the structure:
+            List<double> networkFromFile = Chromosome.Load(memoryPath, NetworkStructure);
 
             for(int i = 0; i < chromosomesCount - newChromosomesCount; i++)
             {
@@ -210,7 +209,8 @@ namespace NN.Eva.Core.GeneticAlgorithm
         private List<FitnessFunction> CalculateFitnessFunctionValues(List<List<double>> generation, bool unsafeMode)
         {
             // Creating real neural networks by weights lists:
-            List<NeuralNetworkGeneticAlg> networksList = generation.Select(t => new NeuralNetworkGeneticAlg(t, NetworkStructure)).ToList();
+            // The networks compute the same function as BProp and RProp networks: the same biases, activation function and Alpha
+            List<NeuralNetworkGeneticAlg> networksList = generation.Select(t => NeuralNetworkGeneticAlg.FromChromosome(t, NetworkStructure)).ToList();
 
             // Calculating values:
             List<FitnessFunction> fitnessFuncValues = new List<FitnessFunction>();
@@ -361,13 +361,12 @@ namespace NN.Eva.Core.GeneticAlgorithm
             // Creating queue by generation list:
             Queue<List<double>> generationInQueue = new Queue<List<double>>(generation);
 
-            ServiceWeightsGenerator serviceWeightsGenerator = new ServiceWeightsGenerator();
             Random rnd = new Random(DateTime.Now.Millisecond);
 
             for (int i = 0; i < generationRemovedResultCount; i++)
             {
                 generationInQueue.Dequeue();
-                generationInQueue.Enqueue(serviceWeightsGenerator.GenerateMemoryWeights(NetworkStructure, rnd));
+                generationInQueue.Enqueue(Chromosome.GenerateRandom(NetworkStructure, rnd));
             }
 
             return generationInQueue.ToList();
@@ -395,7 +394,8 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// <param name="memoryPath"></param>
         private void CreateNetworkMemoryFileByWeightsVector(List<double> networksWeightsVector, string memoryPath)
         {
-            FileManager.SaveMemoryFromWeightsAndStructure(networksWeightsVector, NetworkStructure, memoryPath);
+            // The trained biases are saved too (before, every bias was overwritten by 0.5 and -1):
+            Chromosome.Save(networksWeightsVector, NetworkStructure, memoryPath);
         }
     }
 }

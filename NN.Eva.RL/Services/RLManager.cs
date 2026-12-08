@@ -100,7 +100,7 @@ namespace NN.Eva.RL.Services
             {
                 // Ицициализация сети по одинаковому шаблону:
                 _net = new NeuralNetwork(FileManager.ReadNetworkMemory(_memoryLocation, MemoryLocation.NetworkMemoryFileName),
-                                         _networkStructure.NeuronsByLayers, _networkStructure.Alpha);
+                                         _networkStructure);
             }
             catch (Exception ex)
             {

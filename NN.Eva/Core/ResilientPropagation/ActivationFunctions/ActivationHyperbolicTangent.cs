@@ -8,9 +8,16 @@ namespace NN.Eva.Core.ResilientPropagation.ActivationFunctions
     /// </summary>
     public class ActivationHyperbolicTangent : IActivationFunction
     {
-        public double ActivationFunction(double x) => 2.0 / (1.0 + Math.Exp(-2.0 * x)) - 1.0;
+        public double ActivationFunction(double x) => Math.Tanh(x);
 
-        public double DerivativeFunction(double x) => 1.0d - x * x;
+        /// <summary>
+        /// Derivative by the input x (before, the formula by the output 1 - x² was used)
+        /// </summary>
+        public double DerivativeFunction(double x)
+        {
+            double y = Math.Tanh(x);
+            return 1.0d - y * y;
+        }
 
         public double Derivative2Function(double y) => 1.0d - y * y;
     }

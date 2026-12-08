@@ -15,6 +15,14 @@ namespace NN.Eva.Core.ResilientPropagation.ActivationFunctions
 
         public double DerivativeFunction(double x) => Alpha / (2.0 * (1.0 + Math.Abs(x * Alpha)) * (1 + Math.Abs(x * Alpha)));
 
-        public double Derivative2Function(double y) => Alpha / (2.0 * (1.0 + Math.Abs(y* Alpha)) * (1 + Math.Abs(y* Alpha)));
+        /// <summary>
+        /// Derivative by the output y = f(x): 1 / (1 + |αx|) = 1 - |2y - 1|.
+        /// Before, the formula by x was applied to y
+        /// </summary>
+        public double Derivative2Function(double y)
+        {
+            double oneMinusAbs = 1.0 - Math.Abs(2.0 * y - 1.0);
+            return Alpha / 2.0 * oneMinusAbs * oneMinusAbs;
+        }
     }
 }

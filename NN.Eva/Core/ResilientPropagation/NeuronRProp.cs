@@ -92,8 +92,8 @@ namespace NN.Eva.Core.ResilientPropagation
 
         public void SaveMemory(int layerNumber, int neuronNumber, string memoryPath)
         {
-            double offsetValue = 1.0;
-            FileManager.SaveMemory(layerNumber, neuronNumber, _weights, offsetValue, _threshold, memoryPath);
+            // The bias b is saved as offsetValue = 1, offsetWeight = b (BProp and the genetic algorithm read it as their product):
+            FileManager.SaveMemory(layerNumber, neuronNumber, _weights, Neuron.BiasOffsetValue, _threshold, memoryPath);
         }
 
     }

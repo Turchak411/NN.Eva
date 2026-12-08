@@ -1,5 +1,6 @@
 ﻿using System;
 using NN.Eva.Core.Database;
+using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 using NN.Eva.Services;
 
@@ -11,20 +12,31 @@ namespace NN.Eva.Core
 
         private double[] _weights;
 
-        private double _offsetValue;
-        private double _offsetWeight;
+        /// <summary>
+        /// Bias b: z = w·x + b. The memory file stores it as offsetValue · offsetWeight;
+        /// RProp and the genetic algorithm read it the same way (before, each algorithm had its own bias)
+        /// </summary>
+        private double _bias;
 
         private double _lastAnswer;
 
         private double _error;
 
-        private ActivationFunction _activationFunctionType;
+        /// <summary>
+        /// Activation function and its derivative (before, the derivative was always the sigmoid's one)
+        /// </summary>
+        private readonly IActivationFunction _function;
 
-        private double _alpha;
+        /// <summary>
+        /// offsetValue of a saved bias: the bias b is saved as offsetValue = 1, offsetWeight = b
+        /// </summary>
+        internal const double BiasOffsetValue = 1.0;
 
         #region Out properties
 
         public double Error => _error;
+
+        internal double Bias => _bias;
 
         public double[] Weights => _weights;
 
@@ -37,12 +49,10 @@ namespace NN.Eva.Core
         public Neuron(double[] weightsValues, double offsetValue, double offsetWeight, ActivationFunction activationFunctionType, double alpha = 1)
         {
             _weights = weightsValues;
-            _offsetValue = offsetValue;
-            _offsetWeight = offsetWeight;
+            _bias = offsetValue * offsetWeight;
 
             _error = 1;
-            _activationFunctionType = activationFunctionType;
-            _alpha = alpha;
+            _function = ActivationFunctionFactory.Create(activationFunctionType, alpha);
         }
 
         #region Handling
@@ -50,7 +60,7 @@ namespace NN.Eva.Core
         public double Handle(double[] data)
         {
             double x = CalcSum(data);
-            double actFunc = ActivationFunction(x);
+            double actFunc = _function.ActivationFunction(x);
 
             _lastAnswer = actFunc;
             return actFunc;
@@ -68,21 +78,7 @@ namespace NN.Eva.Core
                 foreachIndex++;
             }
 
-            return x + _offsetValue * _offsetWeight;
-        }
-
-        private double ActivationFunction(double x)
-        {
-            switch (_activationFunctionType)
-            {
-                case Models.ActivationFunction.Th:
-                    return (Math.Exp(2 * x) - 1) / (Math.Exp(2 * x) + 1);
-                case Models.ActivationFunction.SoftPlus:
-                    return Math.Log(1 + Math.Exp(x));
-                case Models.ActivationFunction.Sigmoid:
-                default:
-                    return 1 / (1 + Math.Exp(-_alpha * x));
-            }
+            return x + _bias;
         }
 
         #endregion
@@ -93,13 +89,14 @@ namespace NN.Eva.Core
 
         public void CalcErrorForOutNeuron(double rightAnswer)
         {
-            _error = (rightAnswer - _lastAnswer) * _alpha * _lastAnswer * (1 - _lastAnswer);
+            // The derivative of the neuron's activation function by its output (for the sigmoid - α·y·(1 - y), as before):
+            _error = (rightAnswer - _lastAnswer) * _function.Derivative2Function(_lastAnswer);
         }
 
         public double CalcErrorForHiddenNeuron(int neuronIndex, double[][] nextLayerWeights, double[] nextLayerErrors)
         {
             // Вычисление производной активационной функции:
-            _error = _alpha * _lastAnswer * (1 - _lastAnswer);
+            _error = _function.Derivative2Function(_lastAnswer);
 
             // Суммирование ошибок со следующего слоя:
             double sum = 0;
@@ -131,8 +128,9 @@ namespace NN.Eva.Core
                 foreachIndex++;
             }
 
-            // Изменение величины смещения:
-            _offsetWeight = _offsetWeight + learnSpeed * _error;
+            // Изменение величины смещения: ∂z/∂b = 1, so the bias is learned as a weight of the constant input 1
+            // (before, offsetWeight was changed without the factor offsetValue = 0.5 of its gradient):
+            _bias = _bias + learnSpeed * _error;
         }
 
         #endregion
@@ -143,7 +141,8 @@ namespace NN.Eva.Core
 
         public void SaveMemory(int layerNumber, int neuronNumber, string memoryPath)
         {
-            FileManager.SaveMemory(layerNumber, neuronNumber, _weights, _offsetValue, _offsetWeight, memoryPath);
+            // The bias is saved as offsetValue = 1, offsetWeight = b (as RProp saves it); previous versions read it the same way:
+            FileManager.SaveMemory(layerNumber, neuronNumber, _weights, BiasOffsetValue, _bias, memoryPath);
         }
 
         #region Database operations
@@ -151,7 +150,7 @@ namespace NN.Eva.Core
         public void SaveMemoryToDB(Guid layerId, Guid userId, int number, DBInserter dbInserter)
         {
             // Saving networks info:
-            dbInserter.InsertNeuron(Id, userId, layerId, number, _offsetValue, _offsetWeight);
+            dbInserter.InsertNeuron(Id, userId, layerId, number, BiasOffsetValue, _bias);
 
             // Saving weights info:
             for (int i = 0; i < _weights.Length; i++)

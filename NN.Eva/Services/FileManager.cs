@@ -449,6 +449,7 @@ namespace NN.Eva.Services
         /// </summary>
         /// <param name="weights"></param>
         /// <param name="networkStructure"></param>
+        [Obsolete("Saves only the weights: every bias is written as 0.5 · (-1), so the trained biases are lost. The genetic algorithm no longer uses it (its chromosome has the biases too). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public static void SaveMemoryFromWeightsAndStructure(List<double> weights, NetworkStructure networkStructure)
         {
             SaveMemoryFromWeightsAndStructure(weights, networkStructure, GetGlobalMemoryLocation().NetworkMemoryFilePath);
@@ -460,6 +461,7 @@ namespace NN.Eva.Services
         /// <param name="weights"></param>
         /// <param name="networkStructure"></param>
         /// <param name="destinationMemoryFilePath">Memory-file to create or overwrite</param>
+        [Obsolete("Saves only the weights: every bias is written as 0.5 · (-1), so the trained biases are lost. The genetic algorithm no longer uses it (its chromosome has the biases too). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public static void SaveMemoryFromWeightsAndStructure(List<double> weights, NetworkStructure networkStructure, string destinationMemoryFilePath)
         {
             int index = 0;
@@ -491,6 +493,7 @@ namespace NN.Eva.Services
             }
         }
 
+        [Obsolete("Reads only the weights, without the biases. The genetic algorithm no longer uses it (its chromosome has the biases too). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public static List<double> LoadWholeMemoryFile(string fullMemoryPath)
         {
             List<double> memoryWeights = new List<double>();

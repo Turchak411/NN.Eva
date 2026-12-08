@@ -281,7 +281,7 @@ namespace NN.Eva.Core
 
             // The previous part's network keeps its step sizes and gradients; a new one is loaded from the memory file:
             var neuralNetworkRProp = TakeTrainer<NeuralNetworkRProp>(memoryLocation.NetworkMemoryFilePath)
-                                     ?? new NeuralNetworkRProp(new ActivationSigmoid {Alpha = NetworkStructure.Alpha}, NetworkStructure,
+                                     ?? new NeuralNetworkRProp(ActivationFunctionFactory.Create(NetworkStructure), NetworkStructure,
                                                                FileManager.ReadNetworkMemory(memoryLocation, MemoryLocation.NetworkMemoryFileName));
 
             var inputSets = InputDatasets;
@@ -308,7 +308,7 @@ namespace NN.Eva.Core
 
             // The previous part's network keeps its step sizes and gradients; a new one is loaded from the memory file:
             var neuralNetworkRProp = TakeTrainer<MultiThreadNeuralNetworkRProp>(memoryLocation.NetworkMemoryFilePath)
-                                     ?? new MultiThreadNeuralNetworkRProp(new ActivationSigmoid {Alpha = NetworkStructure.Alpha}, NetworkStructure,
+                                     ?? new MultiThreadNeuralNetworkRProp(ActivationFunctionFactory.Create(NetworkStructure), NetworkStructure,
                                                                           FileManager.ReadNetworkMemory(memoryLocation, MemoryLocation.NetworkMemoryFileName));
 
             var inputSets = InputDatasets.ToArray();

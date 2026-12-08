@@ -20,10 +20,14 @@ namespace NN.Eva.Core.ResilientPropagation.ActivationFunctions
             return (Alpha * 1.0) / (denominator * denominator);
         }
 
+        /// <summary>
+        /// Derivative by the output y = f(x): 1 / (1 + |αx|) = 1 - |y|.
+        /// Before, the formula by x was applied to y
+        /// </summary>
         public double Derivative2Function(double y)
         {
-            var denominator = 1.0 + Math.Abs(y * Alpha);
-            return (Alpha * 1.0) / (denominator * denominator);
+            double oneMinusAbs = 1.0 - Math.Abs(y);
+            return Alpha * oneMinusAbs * oneMinusAbs;
         }
     }
 }

@@ -70,6 +70,7 @@ namespace NN.Eva.NUnitTest
             int weightsCount = new Services.WeightsGenerator.ServiceWeightsGenerator().GenerateEmptyMemoryWeights(TestStructure).Count;
             List<double> weights = Enumerable.Range(0, weightsCount).Select(_ => rnd.NextDouble() * 20 - 10).ToList();
             weights[0] = 1e-7;
+#pragma warning disable CS0618 // weights-only helpers, will be removed in 2.0
             FileManager.SaveMemoryFromWeightsAndStructure(weights, TestStructure);
 
             NetworkMemory memory = FileManager.ReadNetworkMemory("memory.txt");
@@ -79,6 +80,7 @@ namespace NN.Eva.NUnitTest
                                       Enumerable.Range(0, TestStructure.NeuronsByLayers.Length)
                                                 .SelectMany(layer => Enumerable.Range(0, TestStructure.NeuronsByLayers[layer])
                                                                                .SelectMany(neuron => memory.GetNeuron(layer, neuron).Weights)));
+#pragma warning restore CS0618
 
             for (int layer = 0; layer < TestStructure.NeuronsByLayers.Length; layer++)
             {
