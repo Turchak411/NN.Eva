@@ -222,7 +222,7 @@ namespace NN.Eva.RL.Services
                 values[fakeIndex] = values[maxIndex];
                 values[maxIndex] = temp;
 
-                Console.WriteLine("Used Greedy Strategy!");
+                // Before, "Used Greedy Strategy!" was printed here: on a large part of the agent's actions
             }
 
             return values;
@@ -298,7 +298,8 @@ namespace NN.Eva.RL.Services
                         TrainingAlgorithmType = TrainingAlgorithmType.BProp,
                         StartIteration = _trainingConfiguration.StartIteration,
                         EndIteration = _trainingConfiguration.EndIteration,
-                        MemoryFolder = _trainingConfiguration.MemoryFolder
+                        MemoryFolder = _trainingConfiguration.MemoryFolder,
+                        ProgressReportInterval = 0
                     },
                     InputDatasets = inputDataSets.ToArray(),
                     OutputDatasets = outputDataSets.ToArray(),
@@ -350,7 +351,11 @@ namespace NN.Eva.RL.Services
                     TrainingAlgorithmType = TrainingAlgorithmType.BProp,
                     StartIteration = part.Start,
                     EndIteration = part.End,
-                    MemoryFolder = _trainingConfiguration.MemoryFolder
+                    MemoryFolder = _trainingConfiguration.MemoryFolder,
+                    // The learning rate decreases from the start of the re-training, not of the part:
+                    ScheduleStartIteration = _trainingConfiguration.StartIteration,
+                    // The re-training after every failure of the agent does not print its progress (as before):
+                    ProgressReportInterval = 0
                 });
             }
 
@@ -370,9 +375,21 @@ namespace NN.Eva.RL.Services
         /// <returns></returns>
         public bool CheckMemory()
         {
+            return CheckMemory(true);
+        }
+
+        /// <summary>
+        /// Checking network's memory validity. A problem is always printed;
+        /// the start of the check and a valid result - only if printValidResult (the training tick does not print them)
+        /// </summary>
+        internal bool CheckMemory(bool printValidResult)
+        {
             bool isValid = true;
 
-            Console.WriteLine("Start memory cheсking...");
+            if (printValidResult)
+            {
+                Console.WriteLine("Start memory cheсking...");
+            }
 
             string memoryFilePath = _memoryLocation.NetworkMemoryFilePath;
 
@@ -380,8 +397,11 @@ namespace NN.Eva.RL.Services
 
             if (memoryProblem == null)
             {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("memory.txt is valid.");
+                if (printValidResult)
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("memory.txt is valid.");
+                }
             }
             else
             {

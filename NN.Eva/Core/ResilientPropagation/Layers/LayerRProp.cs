@@ -24,13 +24,49 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
 
         private readonly object _lockLayer = new object();
 
+        /// <summary>
+        /// Outputs of the training forward pass (Forward): allocated once, not on every example
+        /// </summary>
+        private readonly double[] _forwardOutput;
+
         protected LayerRProp(int neuronsCount, int inputsCount)
         {
             _inputsCount = Math.Max(1, inputsCount);
             _neuronsCount = Math.Max(1, neuronsCount);
             _neurons = new NeuronRProp[_neuronsCount];
+            _forwardOutput = new double[_neuronsCount];
+        }
+
+        /// <summary>
+        /// Forward pass of NeuralNetworkRProp.Train: the outputs are stored in the neurons and in Output
+        /// as Compute does, but in a buffer of the layer that the next call overwrites. Not thread-safe
+        /// </summary>
+        internal double[] Forward(double[] input)
+        {
+            for (int i = 0; i < _neurons.Length; i++)
+                _forwardOutput[i] = _neurons[i].Compute(input);
+
+            _output = _forwardOutput;
+
+            return _forwardOutput;
         }
         
+        /// <summary>
+        /// Forward pass without changing the layer (inference): can be called from several threads at once
+        /// </summary>
+        internal double[] ComputeOutput(double[] input)
+        {
+            double[] output = new double[_neuronsCount];
+
+            for (int i = 0; i < _neurons.Length; i++)
+                output[i] = _neurons[i].ComputeOutput(input);
+
+            return output;
+        }
+
+        /// <summary>
+        /// Forward pass of training: the outputs are stored in Output and in the neurons. Not thread-safe
+        /// </summary>
         public double[] Compute(double[] input)
         {
             lock (_lockLayer)
@@ -63,7 +99,8 @@ namespace NN.Eva.Core.ResilientPropagation.Layers
             {
                 NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
 
-                _neurons[i].Weights = neuronMemory.Weights;
+                // The network gets its own copy of the weights: networks loaded from one memory object are independent
+                _neurons[i].Weights = (double[])neuronMemory.Weights.Clone();
                 // The bias is offsetValue · offsetWeight, as BProp reads it (before, offsetValue was ignored,
                 // so a network trained by BProp computed another function after loading here):
                 _neurons[i].Threshold = neuronMemory.OffsetValue * neuronMemory.OffsetWeight;

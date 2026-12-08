@@ -55,27 +55,53 @@ namespace NN.Eva.Core
             _function = ActivationFunctionFactory.Create(activationFunctionType, alpha);
         }
 
+        private Neuron(double[] weights, double bias, IActivationFunction function)
+        {
+            _weights = weights;
+            _bias = bias;
+            _error = 1;
+            _function = function;
+        }
+
+        /// <summary>
+        /// Copy with its own weights (the activation function object is stateless and is shared)
+        /// </summary>
+        internal Neuron Clone()
+        {
+            return new Neuron((double[])_weights.Clone(), _bias, _function);
+        }
+
         #region Handling
 
+        /// <summary>
+        /// Forward pass of training: the answer is stored for CalcError... and ChangeWeightsBProp.
+        /// Not thread-safe; for inference NeuralNetwork.Handle uses Compute, which stores nothing
+        /// </summary>
         public double Handle(double[] data)
         {
-            double x = CalcSum(data);
-            double actFunc = _function.ActivationFunction(x);
+            double actFunc = Compute(data);
 
             _lastAnswer = actFunc;
             return actFunc;
         }
 
+        /// <summary>
+        /// Forward pass without changing the neuron: can be called from several threads at once
+        /// (not concurrently with training, which changes the weights)
+        /// </summary>
+        internal double Compute(double[] data)
+        {
+            return _function.ActivationFunction(CalcSum(data));
+        }
+
         private double CalcSum(double[] data)
         {
+            double[] weights = _weights;
             double x = 0;
 
-            int foreachIndex = 0;
-
-            foreach (double weight in _weights)
+            for (int i = 0; i < weights.Length; i++)
             {
-                x += weight * data[foreachIndex];
-                foreachIndex++;
+                x += weights[i] * data[i];
             }
 
             return x + _bias;
@@ -112,6 +138,22 @@ namespace NN.Eva.Core
             _error = _error * sum;
 
             return _error;
+        }
+
+        /// <summary>
+        /// Error of a hidden neuron from the neurons of the next layer directly
+        /// (the public overload needs arrays of their weights and errors, which were created for every example)
+        /// </summary>
+        internal void CalcErrorForHiddenNeuron(int neuronIndex, Neuron[] nextLayerNeurons)
+        {
+            double sum = 0;
+
+            for (int k = 0; k < nextLayerNeurons.Length; k++)
+            {
+                sum += nextLayerNeurons[k]._weights[neuronIndex] * nextLayerNeurons[k]._error;
+            }
+
+            _error = _function.Derivative2Function(_lastAnswer) * sum;
         }
 
         #endregion

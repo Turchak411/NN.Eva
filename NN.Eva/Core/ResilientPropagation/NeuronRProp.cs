@@ -62,7 +62,25 @@ namespace NN.Eva.Core.ResilientPropagation
         }
 
 
+        /// <summary>
+        /// Forward pass of training: the output is stored in Output. Not thread-safe;
+        /// NeuralNetworkRProp.Compute uses ComputeOutput, which stores nothing
+        /// </summary>
         public double Compute(double[] input)
+        {
+            double output = ComputeOutput(input);
+
+            // assign output property as well (works correctly for single threaded usage)
+            _output = output;
+
+            return output;
+        }
+
+        /// <summary>
+        /// Forward pass without changing the neuron: can be called from several threads at once
+        /// (not concurrently with training, which changes the weights)
+        /// </summary>
+        internal double ComputeOutput(double[] input)
         {
             // check for corrent input vector
             if (input.Length != _inputsCount)
@@ -80,13 +98,7 @@ namespace NN.Eva.Core.ResilientPropagation
             // compute weighted sum of inputs
             sum += _threshold;
 
-            // local variable to avoid mutlithreaded conflicts
-            double output = _function.ActivationFunction(sum);
-
-            // assign output property as well (works correctly for single threaded usage)
-            _output = output;
-
-            return output;
+            return _function.ActivationFunction(sum);
         }
 
 

@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NN.Eva.Core.GeneticAlgorithm;
+using NN.Eva.Models;
+using NN.Eva.Models.GeneticAlgorithm;
+using NN.Eva.Services;
+using NN.Eva.Services.WeightsGenerator;
+using NUnit.Framework;
+
+namespace NN.Eva.NUnitTest
+{
+    /// <summary>
+    /// Genetic algorithm (4.5)
+    /// </summary>
+    public class UnitTestGeneticAlgorithm
+    {
+        private static readonly NetworkStructure Structure = new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new[] { 23, 15, 1 } };
+
+        private static readonly List<double[]> Inputs = new List<double[]>
+        {
+            new double[] { 0, 0 }, new double[] { 0, 1 }, new double[] { 1, 0 }, new double[] { 1, 1 }
+        };
+
+        private static List<double[]> Outputs(bool xor)
+        {
+            return new List<double[]>
+            {
+                new double[] { 0 }, new double[] { xor ? 1 : 0 }, new double[] { xor ? 1 : 0 }, new double[] { xor ? 0 : 1 }
+            };
+        }
+
+        private string _memoryPath;
+
+        [SetUp]
+        public void Setup()
+        {
+            string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "GeneticAlgorithmTest");
+            Directory.CreateDirectory(folder);
+            _memoryPath = Path.Combine(folder, "memory.txt");
+        }
+
+        /// <summary>
+        /// Memory file as the clear memory: Xavier weights and zero biases from a seeded generator
+        /// </summary>
+        private void CreateMemory(int seed)
+        {
+            List<double> chromosome = new Generator().GenerateWeightsVector(Structure, new Random(seed));
+            chromosome.AddRange(Enumerable.Repeat(0.0, Structure.NeuronsByLayers.Sum()));
+            Chromosome.Save(chromosome, Structure, _memoryPath);
+        }
+
+        private GeneticAlgorithmTeacher CreateTeacher(int seed, bool xor = false)
+        {
+            return new GeneticAlgorithmTeacher
+            {
+                NetworkStructure = Structure,
+                InputDatasets = Inputs,
+                OutputDatasets = Outputs(xor),
+                Settings = new GeneticAlgorithmSettings { Seed = seed }
+            };
+        }
+
+        private static TrainingProgressReporter Reporter(IProgress<TrainingProgress> progress = null, int interval = 0)
+        {
+            return new TrainingProgressReporter(TrainingAlgorithmType.GeneticAlg, interval, int.MaxValue, progress);
+        }
+
+        private double[] HandleSavedNetwork(double[] input)
+        {
+            return NeuralNetworkGeneticAlg.FromChromosome(Chromosome.Load(_memoryPath, Structure), Structure).HandleUnsafe(input);
+        }
+
+        [TestCase(1, false, 200)]
+        [TestCase(2, false, 200)]
+        [TestCase(3, false, 200)]
+        [TestCase(1, true, 300)]
+        [TestCase(2, true, 300)]
+        public void LearnsLogicalFunction(int seed, bool xor, int generations)
+        {
+            CreateMemory(seed);
+
+            Assert.IsTrue(CreateTeacher(seed, xor).Train(0, generations, false, _memoryPath, Reporter()));
+
+            // Before: about 0.185 for every input, the error of the population did not decrease
+            List<double[]> outputs = Outputs(xor);
+
+            for (int i = 0; i < Inputs.Count; i++)
+            {
+                Assert.AreEqual(outputs[i][0], HandleSavedNetwork(Inputs[i])[0], 0.15, $"Input {i}");
+            }
+        }
+
+        [Test]
+        public void SameSeed_SameResult_IndependentOfParts()
+        {
+            CreateMemory(7);
+            Assert.IsTrue(CreateTeacher(7).Train(0, 60, false, _memoryPath, Reporter()));
+            string whole = File.ReadAllText(_memoryPath);
+
+            CreateMemory(7);
+            Assert.IsTrue(CreateTeacher(7).Train(0, 60, false, _memoryPath, Reporter()));
+            Assert.AreEqual(whole, File.ReadAllText(_memoryPath), "The same seed gives the same result");
+
+            CreateMemory(7);
+            GeneticAlgorithmTeacher teacher = CreateTeacher(7);
+            Assert.IsTrue(teacher.Train(0, 25, false, _memoryPath, Reporter()));
+            Assert.IsTrue(teacher.Train(25, 35, false, _memoryPath, Reporter()));
+            Assert.AreEqual(whole, File.ReadAllText(_memoryPath), "Training by parts continues the population and the random numbers");
+
+            CreateMemory(7);
+            Assert.IsTrue(CreateTeacher(8).Train(0, 60, false, _memoryPath, Reporter()));
+            Assert.AreNotEqual(whole, File.ReadAllText(_memoryPath), "Control: another seed gives another result");
+        }
+
+        [Test]
+        public void BestError_NeverIncreases_AndBestIsSaved()
+        {
+            CreateMemory(4);
+            var progress = new ProgressList();
+
+            Assert.IsTrue(CreateTeacher(4).Train(0, 150, false, _memoryPath, Reporter(progress, 1)));
+
+            Assert.AreEqual(150, progress.Items.Count);
+            Assert.AreEqual(Enumerable.Range(0, 150), progress.Items.Select(p => p.Iteration));
+
+            // The best chromosome always survives, the "cataclysm" does not replace it:
+            for (int i = 1; i < progress.Items.Count; i++)
+            {
+                Assert.LessOrEqual(progress.Items[i].Error, progress.Items[i - 1].Error, $"Generation {i}");
+            }
+
+            // The saved network is the best one found:
+            var fitness = new FitnessFunction();
+            fitness.CalculateValue(NeuralNetworkGeneticAlg.FromChromosome(Chromosome.Load(_memoryPath, Structure), Structure),
+                                   Inputs, Outputs(false), false);
+            Assert.AreEqual(progress.Items.Last().Error, fitness.Value / 2, 1e-12);
+        }
+
+        [Test, Timeout(30000)]
+        public void PopulationOfOne_DoesNotHang()
+        {
+            CreateMemory(5);
+            GeneticAlgorithmTeacher teacher = CreateTeacher(5);
+            teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 1, RandomChromosomesCount = 0, LuckersCount = 0, Seed = 5 };
+
+            // Before, the search for a partner of the crossover never ended:
+            Assert.IsTrue(teacher.Train(0, 20, false, _memoryPath, Reporter()));
+        }
+
+        [Test]
+        public void InconsistentSettings_NotTrained()
+        {
+            CreateMemory(6);
+            string memory = File.ReadAllText(_memoryPath);
+
+            GeneticAlgorithmTeacher teacher = CreateTeacher(6);
+            teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 3, LuckersCount = 3 };
+            Assert.IsFalse(teacher.Train(0, 5, false, _memoryPath, Reporter()));
+
+            teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 3, RandomChromosomesCount = 4 };
+            Assert.IsFalse(teacher.Train(0, 5, false, _memoryPath, Reporter()));
+
+            Assert.AreEqual(memory, File.ReadAllText(_memoryPath), "The memory file is not changed");
+        }
+
+        [Test]
+        public void WrongInputLength_SafeMode_NotTrained()
+        {
+            CreateMemory(6);
+            string memory = File.ReadAllText(_memoryPath);
+
+            GeneticAlgorithmTeacher teacher = CreateTeacher(6);
+            teacher.InputDatasets = Inputs.Select(input => new double[] { input[0] }).ToList();
+
+            Assert.IsFalse(teacher.Train(0, 5, false, _memoryPath, Reporter()));
+            Assert.AreEqual(memory, File.ReadAllText(_memoryPath));
+        }
+
+        [Test]
+        public void FitnessFunction_HandlingFailed_WorstValue()
+        {
+            CreateMemory(1);
+            NeuralNetworkGeneticAlg network = NeuralNetworkGeneticAlg.FromChromosome(Chromosome.Load(_memoryPath, Structure), Structure);
+
+            var fitness = new FitnessFunction();
+            fitness.CalculateValue(network, new List<double[]> { new double[] { 1 } }, new List<double[]> { new double[] { 1 } }, false);
+
+            // Before, the value stayed 0 - the best one:
+            Assert.AreEqual(double.PositiveInfinity, fitness.Value);
+        }
+
+        [Test]
+        public void Settings_WrongValues_Throw()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GeneticAlgorithmSettings { PopulationSize = 0 });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GeneticAlgorithmSettings { RandomChromosomesCount = -1 });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GeneticAlgorithmSettings { LuckersCount = -1 });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GeneticAlgorithmSettings { CrossoverChance = 1.1 });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GeneticAlgorithmSettings { GeneMutationChance = double.NaN });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GeneticAlgorithmSettings { MutationStandardDeviation = -0.1 });
+            Assert.Throws<ArgumentOutOfRangeException>(() => new GeneticAlgorithmSettings { CataclysmPercent = -0.1 });
+            Assert.Throws<ArgumentNullException>(() => new TrainingConfiguration { GeneticAlgorithmSettings = null });
+            Assert.Throws<ArgumentNullException>(() => new GeneticAlgorithmTeacher { Settings = null });
+        }
+    }
+
+    /// <summary>
+    /// Progress receiver that keeps the reports (System.Progress&lt;T&gt; reports asynchronously)
+    /// </summary>
+    internal class ProgressList : IProgress<TrainingProgress>
+    {
+        public List<TrainingProgress> Items { get; } = new List<TrainingProgress>();
+
+        public void Report(TrainingProgress value)
+        {
+            Items.Add(value);
+        }
+    }
+}

@@ -15,7 +15,18 @@ namespace NN.Eva.Core
     [Obsolete("NetworksTeacher will be internal in 2.0: use ServiceEvaNN (CreateNetwork, Train, Handle, CalculateStatistic, BackupMemory and others). See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class NetworksTeacher
     {
-        private NeuralNetwork _net;
+        /// <summary>
+        /// Network used by Handle, the tests and the statistic. Training never changes this object:
+        /// it trains its own copy, and after every part of the training this field gets a new network loaded
+        /// from the saved memory, so Handle from another thread sees either the previous or the new network,
+        /// never partially changed weights. Volatile: the new network is visible to other threads at once
+        /// </summary>
+        private volatile NeuralNetwork _net;
+
+        /// <summary>
+        /// Trainings of one network run one after another
+        /// </summary>
+        private readonly object _trainingSync = new object();
 
         private NetworkStructure _networkStructure;
 
@@ -89,11 +100,14 @@ namespace NN.Eva.Core
         {
             if (TestVectors == null) return;
 
+            // One network for all test vectors (a training in another thread can replace _net):
+            NeuralNetwork net = _net;
+
             for (int k = 0; k < TestVectors.Count; k++)
             {
                 // Получение ответа:
                 string handlingErrorText = "";
-                var outputVector = _net.Handle(TestVectors[k]._vectorValues, ref handlingErrorText);
+                var outputVector = net.Handle(TestVectors[k]._vectorValues, ref handlingErrorText);
 
                 if (outputVector != null)
                 {
@@ -185,11 +199,14 @@ namespace NN.Eva.Core
             int testPassed = 0;
             int testFailed = 0;
 
+            // One network for all rows (a training in another thread can replace _net):
+            NeuralNetwork net = _net;
+
             for (int i = 0; i < inputSets.Count; i++)
             {
                 // Получение ответа:
                 string handlingErrorText = "";
-                double[] netResult = _net.Handle(inputSets[i], ref handlingErrorText);
+                double[] netResult = net.Handle(inputSets[i], ref handlingErrorText);
 
                 if (netResult != null)
                 {
@@ -469,6 +486,16 @@ namespace NN.Eva.Core
             // (the list of parts grew until OutOfMemoryException):
             TrainingSchedule.Validate(trainingConfig, iterationsToPause, nameof(trainingConfig));
 
+            // Two trainings of one network at once would write the same memory file:
+            lock (_trainingSync)
+            {
+                TrainNetLocked(trainingConfig, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
+            }
+        }
+
+        private void TrainNetLocked(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic, bool unsafeTrainingMode,
+                                    List<double[]> inputSets, List<double[]> outputSets)
+        {
             // Start process timer:
             Stopwatch stopWatch = new Stopwatch();
             stopWatch.Start();
@@ -501,9 +528,11 @@ namespace NN.Eva.Core
                 List<TrainingConfiguration> trainingConfigs = InitializeTrainingSubConfigs(trainingConfig, iterationsToPause);
 
                 // Initialize teachers:
+                // BProp trains a copy: Handle from another thread keeps using _net, which training does not change
+                // (before, it read partially changed weights and changed the answers the training used):
                 SingleNetworkTeacher netSubTeacher = new SingleNetworkTeacher
                 {
-                    Network = _net,
+                    Network = _net?.Clone(),
                     NetworkStructure = _networkStructure,
                     TrainingConfiguration = trainingConfig,
                     InputDatasets = inputDataSets_training.ToArray(),
@@ -530,9 +559,9 @@ namespace NN.Eva.Core
                         return;
                     }
 
-                    // Taking the trained network, so the test below and Handle() use it:
+                    // Taking the trained network, so the test below and Handle() use it. The next part goes on training
+                    // netSubTeacher.Network, so _net gets a separate network that nobody changes:
                     _net = GetTrainedNetwork(trainingConfig.TrainingAlgorithmType, netSubTeacher);
-                    netSubTeacher.Network = _net;
 
                     // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
                     Console.WriteLine("Iterations already finished: " + trainingConfigs[j].EndIteration);
@@ -577,9 +606,9 @@ namespace NN.Eva.Core
         {
             switch (algorithm)
             {
-                // BProp trains the network object itself:
+                // BProp trains its network object itself; Handle gets a copy of it:
                 case TrainingAlgorithmType.BProp:
-                    return netSubTeacher.Network;
+                    return netSubTeacher.Network.Clone();
                 // RProp, ParallelRProp and GeneticAlg train their own network objects
                 // and save the result to memory.txt of the network's memory folder, so the trained memory is loaded from there:
                 default:
@@ -603,15 +632,8 @@ namespace NN.Eva.Core
 
             foreach (var part in TrainingSchedule.Split(trainingConfig.StartIteration, trainingConfig.EndIteration, iterationsToPause))
             {
-                trainingConfigs.Add(new TrainingConfiguration
-                {
-                    TrainingAlgorithmType = trainingConfig.TrainingAlgorithmType,
-                    StartIteration = part.Start,
-                    EndIteration = part.End,
-                    MemoryFolder = trainingConfig.MemoryFolder,
-                    InputDatasetFilename = trainingConfig.InputDatasetFilename,
-                    OutputDatasetFilename = trainingConfig.OutputDatasetFilename
-                });
+                // All settings are copied (learning rate, shuffling...); the learning rate decreases from the start of the whole training:
+                trainingConfigs.Add(trainingConfig.ForPart(part.Start, part.End));
             }
 
             Console.WriteLine("Train sub-configuration objects created!");

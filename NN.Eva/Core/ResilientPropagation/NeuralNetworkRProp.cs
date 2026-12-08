@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Linq;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.Core.ResilientPropagation.Layers;
@@ -7,6 +6,12 @@ using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 
 namespace NN.Eva.Core.ResilientPropagation
 {
+    /// <summary>
+    /// Network trained by RProp.
+    /// Thread safety: Compute does not change the network and can be called from several threads at once.
+    /// Train and SaveMemory are not thread-safe: do not call them concurrently with each other or with Compute
+    /// (Compute would see partially changed weights)
+    /// </summary>
     public class NeuralNetworkRProp
     {
         protected readonly LayerRProp[] Layers;
@@ -126,8 +131,8 @@ namespace NN.Eva.Core.ResilientPropagation
             double error = 0.0;
             for (int i = 0; i < input.Length; i++)
             {
-                // compute the network's output
-                Compute(input[i]);
+                // compute the network's output (storing the outputs of the neurons for the gradient):
+                ComputeForTraining(input[i]);
 
                 // calculate network error
                 error += CalculateError(output[i]);
@@ -141,8 +146,36 @@ namespace NN.Eva.Core.ResilientPropagation
             return error / input.Length;
         }
 
-        public double[] Compute(double[] input) => 
-            Layers.Aggregate(input, (current, layerRProp) => layerRProp.Compute(current));
+        /// <summary>
+        /// Output of the network. Does not change the network: can be called from several threads at once,
+        /// but not concurrently with Train (before, it stored the outputs of the neurons, so a call from another thread
+        /// during Train changed the outputs the gradient was calculated from)
+        /// </summary>
+        public double[] Compute(double[] input)
+        {
+            double[] current = input;
+
+            for (int i = 0; i < Layers.Length; i++)
+            {
+                current = Layers[i].ComputeOutput(current);
+            }
+
+            return current;
+        }
+
+        /// <summary>
+        /// Forward pass of training: the outputs of the neurons are stored for CalculateError and CalculateGradient.
+        /// The layers write them to their buffers (before, new arrays were created on every example)
+        /// </summary>
+        private void ComputeForTraining(double[] input)
+        {
+            double[] current = input;
+
+            for (int i = 0; i < Layers.Length; i++)
+            {
+                current = Layers[i].Forward(current);
+            }
+        }
 
         protected virtual void ResetGradient()
         {
@@ -169,12 +202,14 @@ namespace NN.Eva.Core.ResilientPropagation
             IActivationFunction function = Layers[0].Neurons[0].ActivationFunction;
 
             // calculate error values for the last layer first
-            var layer = Layers[layersCount - 1] as ActivationLayerRProp;
+            // (the layers are used as LayerRProp: before, "as ActivationLayerRProp" with "?." silently skipped
+            // the loop for a layer of another type)
+            NeuronRProp[] neurons = Layers[layersCount - 1].Neurons;
             double[] layerDerivatives = _neuronErrors[layersCount - 1];
 
-            for (int i = 0; i < layer?.Neurons.Length; i++)
+            for (int i = 0; i < neurons.Length; i++)
             {
-                double output = layer.Neurons[i].Output;
+                double output = neurons[i].Output;
 
                 double e = output - desiredOutput[i];
                 layerDerivatives[i] = e * function.Derivative2Function(output);
@@ -184,18 +219,24 @@ namespace NN.Eva.Core.ResilientPropagation
             // calculate error values for other layers
             for (int j = layersCount - 2; j >= 0; j--)
             {
-                layer = Layers[j] as ActivationLayerRProp;
+                neurons = Layers[j].Neurons;
                 layerDerivatives = _neuronErrors[j];
 
-                var layerNext = Layers[j + 1] as ActivationLayerRProp;
+                NeuronRProp[] nextNeurons = Layers[j + 1].Neurons;
                 double[] nextDerivatives = _neuronErrors[j + 1];
 
                 // for all neurons of the layer
-                for (int i = 0, n = layer.Neurons.Length; i < n; i++)
+                for (int i = 0; i < neurons.Length; i++)
                 {
-                    var sum = layerNext.Neurons.Select((neuronRProp, k) => nextDerivatives[k] * layerNext.Neurons[k].Weights[i]).Sum();
+                    // A loop instead of Select(...).Sum(), which created a delegate and an enumerator for every neuron:
+                    double sum = 0;
 
-                    layerDerivatives[i] = sum * function.Derivative2Function(layer.Neurons[i].Output);
+                    for (int k = 0; k < nextNeurons.Length; k++)
+                    {
+                        sum += nextDerivatives[k] * nextNeurons[k].Weights[i];
+                    }
+
+                    layerDerivatives[i] = sum * function.Derivative2Function(neurons[i].Output);
                 }
             }
 
@@ -207,7 +248,7 @@ namespace NN.Eva.Core.ResilientPropagation
             // for each layer of the network
             for (int i = 0; i < Layers.Length; i++)
             {
-                var layer = Layers[i] as ActivationLayerRProp;
+                NeuronRProp[] neurons = Layers[i].Neurons;
 
                 var layerWeightsUpdates = WeightsUpdates[i];
                 var layerThresholdUpdates = ThresholdsUpdates[i];
@@ -219,9 +260,9 @@ namespace NN.Eva.Core.ResilientPropagation
                 var layerPreviousThresholdDerivatives = ThresholdsPreviousDerivatives[i];
 
                 // for each neuron of the layer
-                for (int layerNeuronIndex = 0; layerNeuronIndex < layer?.Neurons.Length; layerNeuronIndex++)
+                for (int layerNeuronIndex = 0; layerNeuronIndex < neurons.Length; layerNeuronIndex++)
                 {
-                    var neuron = layer.Neurons[layerNeuronIndex];
+                    var neuron = neurons[layerNeuronIndex];
 
                     var neuronWeightUpdates = layerWeightsUpdates[layerNeuronIndex];
                     var neuronWeightDerivatives = layerWeightsDerivatives[layerNeuronIndex];
@@ -296,15 +337,15 @@ namespace NN.Eva.Core.ResilientPropagation
         protected virtual void CalculateGradient(double[] input)
         {
             // 1. calculate updates for the first layer
-            var layer = Layers[0] as ActivationLayerRProp;
+            NeuronRProp[] neurons = Layers[0].Neurons;
             double[] weightErrors = _neuronErrors[0];
             double[][] layerWeightsDerivatives = WeightsDerivatives[0];
             double[] layerThresholdDerivatives = ThresholdsDerivatives[0];
 
             // So, for each neuron of the first layer:
-            for (int i = 0; i < layer?.Neurons.Length; i++)
+            for (int i = 0; i < neurons.Length; i++)
             {
-                var neuron = layer.Neurons[i];
+                var neuron = neurons[i];
                 double[] neuronWeightDerivatives = layerWeightsDerivatives[i];
 
                 // for each weight of the neuron:
@@ -318,22 +359,22 @@ namespace NN.Eva.Core.ResilientPropagation
             // 2. for all other layers
             for (int k = 1; k < Layers.Length; k++)
             {
-                layer = Layers[k] as ActivationLayerRProp;
+                neurons = Layers[k].Neurons;
                 weightErrors = _neuronErrors[k];
                 layerWeightsDerivatives = WeightsDerivatives[k];
                 layerThresholdDerivatives = ThresholdsDerivatives[k];
 
-                var layerPrev = Layers[k - 1] as ActivationLayerRProp;
+                NeuronRProp[] prevNeurons = Layers[k - 1].Neurons;
 
                 // for each neuron of the layer
-                for (int i = 0; i < layer?.Neurons.Length; i++)
+                for (int i = 0; i < neurons.Length; i++)
                 {
                     double[] neuronWeightDerivatives = layerWeightsDerivatives[i];
 
                     // for each weight of the neuron
-                    for (int j = 0; j < layerPrev?.Neurons.Length; j++)
+                    for (int j = 0; j < prevNeurons.Length; j++)
                     {
-                        neuronWeightDerivatives[j] += weightErrors[i] * layerPrev.Neurons[j].Output;
+                        neuronWeightDerivatives[j] += weightErrors[i] * prevNeurons[j].Output;
                     }
                     layerThresholdDerivatives[i] += weightErrors[i];
                 }

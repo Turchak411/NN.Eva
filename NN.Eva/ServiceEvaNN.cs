@@ -7,6 +7,17 @@ using NN.Eva.Services;
 
 namespace NN.Eva
 {
+    /// <summary>
+    /// Facade of a feed-forward network.
+    /// Thread safety:
+    /// - Handle can be called from several threads at once, also while Train runs in another thread:
+    ///   it uses the network after the last finished part of the training (iterationsToPause), never partially changed weights;
+    /// - two Train calls of one instance run one after another;
+    /// - CreateNetwork must finish before any other call; BackupMemory, DBMemoryLoad and DBMemoryAbort
+    ///   must not run concurrently with Train or with each other;
+    /// - different instances with different memory folders are independent.
+    /// Console output and the log files are shared by all instances
+    /// </summary>
     public class ServiceEvaNN
     {
         // NetworksTeacher is obsolete only as a public type (it will be internal in 2.0); the facade keeps using it:
@@ -15,6 +26,8 @@ namespace NN.Eva
 #pragma warning restore CS0618
 
         private NetworkStructure _networkStructure = null;
+
+        private readonly object _trainingSync = new object();
 
         /// <summary>
         /// Creating FeedForward - Neural Network
@@ -104,17 +117,22 @@ namespace NN.Eva
             Process thisProc = Process.GetCurrentProcess();
             thisProc.PriorityClass = processPriorityClass;
 
-            // The datasets are read once: the same rows are checked and then trained on
-            // (before, the files were read and split three times by the checks and once more by the training):
-            if (!_networkTeacher.CheckMemory() ||
-                !FileManager.TryLoadTrainingDatasets(trainingConfiguration, out var inputSets, out var outputSets) ||
-                !_networkTeacher.CheckDatasets(trainingConfiguration, _networkStructure, inputSets, outputSets))
+            // Trainings of this instance run one after another: the memory check of a second training
+            // must not read the memory file while the first one writes it:
+            lock (_trainingSync)
             {
-                Console.WriteLine("Training failed!");
-                return;
-            }
+                // The datasets are read once: the same rows are checked and then trained on
+                // (before, the files were read and split three times by the checks and once more by the training):
+                if (!_networkTeacher.CheckMemory() ||
+                    !FileManager.TryLoadTrainingDatasets(trainingConfiguration, out var inputSets, out var outputSets) ||
+                    !_networkTeacher.CheckDatasets(trainingConfiguration, _networkStructure, inputSets, outputSets))
+                {
+                    Console.WriteLine("Training failed!");
+                    return;
+                }
 
-            _networkTeacher.TrainNet(trainingConfiguration, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
+                _networkTeacher.TrainNet(trainingConfiguration, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
+            }
         }
 
         /// <summary>

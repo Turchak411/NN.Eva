@@ -9,6 +9,11 @@ using NN.Eva.Models.Database;
 
 namespace NN.Eva.RL
 {
+    /// <summary>
+    /// Facade of a reinforcement learning agent.
+    /// Thread safety: not thread-safe - UseAgent and TrainingTick change the agent's history and re-train its network,
+    /// so call the methods of one instance from one thread at a time. Different instances with different memory folders are independent
+    /// </summary>
     public class ServiceEvaRL
     {
         private RLManager _RLManager = null;
@@ -121,15 +126,13 @@ namespace NN.Eva.RL
                 throw new Exception("Training tick failed!");
             }
 
-            // Start process timer:
-            Stopwatch stopWatch = new Stopwatch();
-            stopWatch.Start();
-
             // Set the process priority class:
             Process thisProc = Process.GetCurrentProcess();
             thisProc.PriorityClass = processPriorityClass;
 
-            if (_RLManager.CheckMemory())
+            // A tick prints nothing if everything is right (before, the start of the memory check, its result
+            // and the time of the tick were printed on every tick):
+            if (_RLManager.CheckMemory(false))
             {
                 double[] agentResult;
 
@@ -142,18 +145,10 @@ namespace NN.Eva.RL
                     throw ex;
                 }
 
-                // Stopping timer and print spend time in [HH:MM:SS]:
-                stopWatch.Stop();
-                TimeSpan ts = stopWatch.Elapsed;
-
-                string elapsedTime = Logger.FormatElapsedTime(ts);
-                Console.WriteLine("Time spend: " + elapsedTime);
-
                 return agentResult;
             }
             else
             {
-                stopWatch.Stop();
                 Console.WriteLine("Training tick failed!");
                 throw new Exception("Training tick failed!");
             }

@@ -1,15 +1,18 @@
 ﻿using System;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Collections.Generic;
 using NN.Eva.Extensions;
 using NN.Eva.Models;
 using NN.Eva.Models.GeneticAlgorithm;
 using NN.Eva.Services;
-using NN.Eva.Services.WeightsGenerator;
 
 namespace NN.Eva.Core.GeneticAlgorithm
 {
+    /// <summary>
+    /// Training by the genetic algorithm (see GeneticAlgorithmSettings). The error of a chromosome is the error of its network
+    /// on the training set (FitnessFunction.Value), the lower the better. The best chromosome always survives,
+    /// and the best one found is saved to the memory file
+    /// </summary>
     public class GeneticAlgorithmTeacher
     {
         public List<double[]> InputDatasets { get; set; }
@@ -18,16 +21,27 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
         public NetworkStructure NetworkStructure { get; set; }
 
-        #region Synchronization's objects
+        /// <summary>
+        /// Settings of the algorithm (before, they were constants in the code)
+        /// </summary>
+        /// <exception cref="ArgumentNullException">Null value</exception>
+        public GeneticAlgorithmSettings Settings
+        {
+            get { return _settings; }
+            set { _settings = value ?? throw new ArgumentNullException(nameof(value)); }
+        }
 
-        private object _sync = new object();
+        private GeneticAlgorithmSettings _settings = new GeneticAlgorithmSettings();
 
-        #endregion
+        /// <summary>
+        /// Number of last generations checked for a stagnation of the error (see IsPopulationDegenerated)
+        /// </summary>
+        private const int StagnationTraceLength = 100;
 
         #region State kept between StartTraining calls
 
         /// <summary>
-        /// Population after the last StartTraining call: the next call continues with it
+        /// Population after the last StartTraining call, the best chromosome first: the next call continues with it
         /// (before, every part of training started with a new population from the memory file)
         /// </summary>
         private List<List<double>> _population;
@@ -39,302 +53,346 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
         private NetworkStructure _populationNetworkStructure;
 
+        /// <summary>
+        /// The best chromosome found and its error (before, the first chromosome of the last population was saved,
+        /// which after a "cataclysm" was a random one)
+        /// </summary>
+        private List<double> _bestChromosome;
+
+        private double _bestFitness;
+
+        /// <summary>
+        /// Errors of the best chromosomes of the last generations
+        /// </summary>
         private readonly List<double> _fitnessValuesTrace = new List<double>();
 
         private int _generationNumber;
+
+        /// <summary>
+        /// One generator for the whole training (before, a new one with the seed DateTime.Now.Millisecond in every method)
+        /// </summary>
+        private Random _random;
 
         #endregion
 
         /// <summary>
         /// Training: the population is created from the memory file, the best network is saved to the same file.
         /// The next call with the same memory file and structure continues with the population of this call,
-        /// so training split into parts goes as one training
+        /// so training split into parts goes as one training. The progress is printed every 100 generations
         /// </summary>
-        /// <param name="iterationCount"></param>
-        /// <param name="unsafeMode"></param>
+        /// <param name="iterationCount">Number of generations</param>
+        /// <param name="unsafeMode">Without checking the lengths of the input vectors</param>
         /// <param name="memoryPath">Full path of the network's memory file</param>
         public void StartTraining(int iterationCount, bool unsafeMode, string memoryPath)
         {
-            int networkChromosomesCount = 10;
-            int newChromosomeCount = 5;
-            int luckerCount = 3;
+            int startIteration = IsPopulationOf(memoryPath) ? _generationNumber : 0;
 
-            Random rnd = new Random(DateTime.Now.Millisecond);
+            Train(startIteration, iterationCount, unsafeMode, memoryPath,
+                  new TrainingProgressReporter(TrainingAlgorithmType.GeneticAlg, 100, startIteration + iterationCount - 1, null));
+        }
 
-            List<FitnessFunction> fitnessFuncValues = new List<FitnessFunction>();
-
-            if (_population == null || _populationMemoryPath != memoryPath || !ReferenceEquals(_populationNetworkStructure, NetworkStructure))
+        /// <summary>
+        /// Training with the progress reported by the reporter; the generations are reported
+        /// as iterations startIteration, startIteration + 1...
+        /// False - the training data or the settings are wrong (the reason is logged), the memory file is not changed
+        /// </summary>
+        internal bool Train(int startIteration, int iterationCount, bool unsafeMode, string memoryPath, TrainingProgressReporter progressReporter)
+        {
+            if (!CanTrain(unsafeMode))
             {
-                // Generations list (actual and previously):
-                // Chromosome in NN context = Network's weights in row
-                _population = GenerateExistentPopulation(networkChromosomesCount, memoryPath, newChromosomeCount);
+                return false;
+            }
+
+            if (!IsPopulationOf(memoryPath))
+            {
+                // Chromosome in NN context = network's weights and biases in row
+                _random = RandomFactory.Create(Settings.Seed);
+                _population = GenerateExistentPopulation(memoryPath);
                 _populationMemoryPath = memoryPath;
                 _populationNetworkStructure = NetworkStructure;
+                _bestChromosome = null;
+                _bestFitness = double.PositiveInfinity;
                 _fitnessValuesTrace.Clear();
                 _generationNumber = 0;
             }
 
-            List<List<double>> actualGeneration = _population;
-
-            int currentIteration = 0;
-            List<double> fitnessValuesTrace = _fitnessValuesTrace;
-
-            do
+            for (int i = 0; i < iterationCount; i++)
             {
-                // Selection:
-                actualGeneration = DoSelection(actualGeneration);
+                double generationBestFitness = DoGeneration(unsafeMode);
 
-                // Mutation:
-                actualGeneration = DoMutation(actualGeneration);
+                // Trace of the best errors (before, of the average ones, and the log called it "learning rate"):
+                _fitnessValuesTrace.Add(generationBestFitness);
 
-                // Fitness function calculating:
-                fitnessFuncValues = CalculateFitnessFunctionValues(actualGeneration, unsafeMode);
-                // Sorting fitness values by value:
-                fitnessFuncValues = fitnessFuncValues.OrderBy(x => x.Value).ToList();
-
-                // Sorting generation by already sorted fitness values:
-                List<List<double>> tempGenerationList = new List<List<double>>();
-
-                // Adding with cutting generation by started generation count:
-                for (int k = 0; k < networkChromosomesCount - luckerCount; k++)
+                if (_fitnessValuesTrace.Count > StagnationTraceLength)
                 {
-                    tempGenerationList.Add(actualGeneration[fitnessFuncValues[k].ChromosomeIndex]);
+                    _fitnessValuesTrace.RemoveAt(0);
                 }
 
-                // Add "luckers":
-                for (int i = 0; i < luckerCount; i++)
-                {
-                    int luckerIndex = rnd.Next(networkChromosomesCount - luckerCount - 1, fitnessFuncValues.Count);
-                    tempGenerationList.Add(actualGeneration[fitnessFuncValues[luckerIndex].ChromosomeIndex]);
-                }
-
-                actualGeneration = tempGenerationList;
-
-                double avgFitnessValue = fitnessFuncValues.Average(x => x.Value);
-
-                // Add avg fitness value to trace:
-                fitnessValuesTrace.Add(avgFitnessValue);
-                //Remove trace tail if exist one:
-                if (fitnessValuesTrace.Count > 100)
-                {
-                    fitnessValuesTrace.RemoveAt(0);
-                }
-
-                Console.WriteLine("Average generation {0} learning rate: {1}", _generationNumber,
-                                                                               avgFitnessValue);
+                // FitnessFunction.Value is Σ(right answer − output)² / examples count; the progress shows a half of it, as RProp:
+                progressReporter.Report(startIteration + i, generationBestFitness / 2);
 
                 // Cataclysm:
-                if (fitnessValuesTrace.Count == 100 && IsPopulationDegenerated(fitnessValuesTrace))
+                if (_fitnessValuesTrace.Count == StagnationTraceLength && IsPopulationDegenerated(_fitnessValuesTrace))
                 {
+                    int replacedCount = DoCataclysm(_population, Settings.CataclysmPercent);
+
                     Console.WriteLine("=========================\n" +
                                       "Corrective \"cataclysm\"!\n" +
-                                      $"Removed: {actualGeneration.Count * 0.6}\n" +
+                                      $"Removed: {replacedCount}\n" +
                                       "=========================");
 
-                    actualGeneration = DoCataclysm(actualGeneration, 0.6);
-
                     // Clear values trace for avoid multiple cataclysms by old data:
-                    fitnessValuesTrace.Clear();
+                    _fitnessValuesTrace.Clear();
                 }
 
-                currentIteration++;
                 _generationNumber++;
             }
-            while (currentIteration < iterationCount); // && fitnessFuncValues.Average(x => x.Value) > 0.00001);
 
-            // The next call continues with this population:
-            _population = actualGeneration;
+            // Saving the best network found to the memory file it was loaded from:
+            CreateNetworkMemoryFileByWeightsVector(_bestChromosome ?? _population[0], memoryPath);
 
-            // Saving the best network to the memory file it was loaded from:
-            CreateNetworkMemoryFileByWeightsVector(actualGeneration[0], memoryPath);
+            return true;
+        }
+
+        private bool IsPopulationOf(string memoryPath)
+        {
+            return _population != null &&
+                   _population.Count == Settings.PopulationSize &&
+                   _populationMemoryPath == memoryPath &&
+                   ReferenceEquals(_populationNetworkStructure, NetworkStructure);
         }
 
         /// <summary>
-        /// Generate new random population
+        /// Checking the settings and (safe mode) the lengths of the input vectors once, not for every chromosome
         /// </summary>
-        /// <param name="chromosomesCount"></param>
-        /// <returns></returns>
-        private List<List<double>> GeneratePopulation(int chromosomesCount)
+        private bool CanTrain(bool unsafeMode)
         {
-            List<List<double>> generation = new List<List<double>>();
+            string settingsError = Settings.GetInconsistency();
 
-            Random rnd = new Random(DateTime.Now.Millisecond);
-
-            for (int i = 0; i < chromosomesCount; i++)
+            if (settingsError != null)
             {
-                // Weights and biases (before, only weights):
-                generation.Add(Chromosome.GenerateRandom(NetworkStructure, rnd));
+                Logger.LogError(ErrorType.TrainError, "GeneticAlgorithmTeacher: " + settingsError);
+                return false;
             }
 
-            return generation;
+            if (InputDatasets == null || OutputDatasets == null || InputDatasets.Count == 0 || InputDatasets.Count != OutputDatasets.Count)
+            {
+                Logger.LogError(ErrorType.SetMissing, "GeneticAlgorithmTeacher: the training sets are missing or their sizes differ!");
+                return false;
+            }
+
+            if (!unsafeMode)
+            {
+                foreach (double[] inputSet in InputDatasets)
+                {
+                    if (inputSet.Length != NetworkStructure.InputVectorLength)
+                    {
+                        Logger.LogError(ErrorType.NonEqualsInputLengths,
+                            String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
+                                          NetworkStructure.InputVectorLength, inputSet.Length));
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// One generation: every chromosome gives a child, the best of the parents and the children and the "luckers" survive.
+        /// Returns the error of the best chromosome of the generation
+        /// </summary>
+        private double DoGeneration(bool unsafeMode)
+        {
+            int populationSize = Settings.PopulationSize;
+
+            // Parents and children (before, children were made by crossover only, and 1% of the chromosomes mutated):
+            List<List<double>> pool = _population.CloneGeneration();
+            pool.AddRange(CreateChildren(_population));
+
+            double[] fitnessValues = CalculateFitnessFunctionValues(pool, unsafeMode);
+
+            // Indexes sorted by the error; the sorting is stable, so the order does not depend on the threads:
+            int[] order = Enumerable.Range(0, pool.Count).OrderBy(i => fitnessValues[i]).ToArray();
+
+            if (fitnessValues[order[0]] < _bestFitness)
+            {
+                _bestFitness = fitnessValues[order[0]];
+                _bestChromosome = pool[order[0]].CloneChromosome();
+            }
+
+            _population = DoSelection(pool, order, populationSize);
+
+            return fitnessValues[order[0]];
         }
 
         /// <summary>
         /// Generate whole population with items from memory and random
         /// </summary>
-        /// <param name="chromosomesCount"></param>
-        /// <param name="memoryPath"></param>
-        /// <param name="newChromosomesCount"></param>
-        /// <returns></returns>
-        private List<List<double>> GenerateExistentPopulation(int chromosomesCount, string memoryPath, int newChromosomesCount)
+        private List<List<double>> GenerateExistentPopulation(string memoryPath)
         {
-            if(chromosomesCount < newChromosomesCount)
-            {
-                return new List<List<double>>();
-            }
-
             List<List<double>> generation = new List<List<double>>();
 
             // Weights and biases of the network (before, only weights, and a broken file gave an empty chromosome).
             // InvalidDataException if the file does not match the format or the structure:
             List<double> networkFromFile = Chromosome.Load(memoryPath, NetworkStructure);
 
-            for(int i = 0; i < chromosomesCount - newChromosomesCount; i++)
+            for (int i = 0; i < Settings.PopulationSize - Settings.RandomChromosomesCount; i++)
             {
                 generation.Add(networkFromFile.CloneChromosome());
             }
 
             // Added random chromosomes:
-            generation.AddRange(GeneratePopulation(newChromosomesCount));
+            for (int i = 0; i < Settings.RandomChromosomesCount; i++)
+            {
+                generation.Add(Chromosome.GenerateRandom(NetworkStructure, _random));
+            }
 
             return generation;
         }
 
         /// <summary>
-        /// Fitness function calculating
+        /// Errors of the chromosomes (by the index of the chromosome). The networks are evaluated one by one:
+        /// before, Parallel.For with a lock around the whole body did the same, only slower
         /// </summary>
-        /// <param name="generation"></param>
-        /// <param name="unsafeMode"></param>
-        /// <returns></returns>
-        private List<FitnessFunction> CalculateFitnessFunctionValues(List<List<double>> generation, bool unsafeMode)
+        private double[] CalculateFitnessFunctionValues(List<List<double>> generation, bool unsafeMode)
         {
-            // Creating real neural networks by weights lists:
-            // The networks compute the same function as BProp and RProp networks: the same biases, activation function and Alpha
-            List<NeuralNetworkGeneticAlg> networksList = generation.Select(t => NeuralNetworkGeneticAlg.FromChromosome(t, NetworkStructure)).ToList();
+            double[] fitnessValues = new double[generation.Count];
 
-            // Calculating values:
-            List<FitnessFunction> fitnessFuncValues = new List<FitnessFunction>();
-
-            Parallel.For(0, networksList.Count, i =>
+            for (int i = 0; i < generation.Count; i++)
             {
+                // The networks compute the same function as BProp and RProp networks: the same biases, activation function and Alpha
+                NeuralNetworkGeneticAlg network = NeuralNetworkGeneticAlg.FromChromosome(generation[i], NetworkStructure);
+
                 FitnessFunction fitnessFunction = new FitnessFunction
                 {
                     ChromosomeIndex = i
                 };
 
-                fitnessFunction.CalculateValue(networksList[i], InputDatasets, OutputDatasets, unsafeMode);
+                fitnessFunction.CalculateValue(network, InputDatasets, OutputDatasets, unsafeMode);
 
-                lock (_sync)
-                {
-                    fitnessFuncValues.Add(fitnessFunction);
-                }
-               
-            });
+                fitnessValues[i] = fitnessFunction.Value;
+            }
 
-            return fitnessFuncValues;
+            return fitnessValues;
         }
 
         /// <summary>
-        /// Selection operation
+        /// A child of every chromosome: a crossover with a random partner (CrossoverChance) or a copy, then a mutation
         /// </summary>
-        /// <param name="generation"></param>
-        /// <param name="selectionChance"></param>
-        /// <returns></returns>
-        private List<List<double>> DoSelection(List<List<double>> generation, double selectionChance = 0.64)
+        private List<List<double>> CreateChildren(List<List<double>> generation)
         {
-            // Cloning generation to new generation list:
-            List<List<double>> newGeneration = generation.CloneGeneration();
-
-            Random rnd = new Random(DateTime.Now.Millisecond);
+            List<List<double>> children = new List<List<double>>(generation.Count);
 
             for (int i = 0; i < generation.Count; i++)
             {
-                // Choosing partner for selection:
-                int randomPartnerNumber;
+                List<double> child;
 
-                do
+                // A population of one chromosome has no partners (before, the search for a partner never ended):
+                if (generation.Count > 1 && _random.NextDouble() < Settings.CrossoverChance)
                 {
-                    randomPartnerNumber = rnd.Next(generation.Count);
-                }
-                while (randomPartnerNumber == i);
+                    // A random partner other than the chromosome itself:
+                    int partnerIndex = _random.Next(generation.Count - 1);
 
-                // Probe to selection by selection-chance:
-                if (rnd.NextDouble() < selectionChance)
-                {
-                    // Then do selection >>> crossover operator:
-                    newGeneration.Add(CrossoverOperator(generation[i], generation[randomPartnerNumber], rnd));
-                }
-            }
+                    if (partnerIndex >= i)
+                    {
+                        partnerIndex++;
+                    }
 
-            return newGeneration;
-        }
-
-        /// <summary>
-        /// Crossover operator
-        /// P.S. processing different in genetic alg + neural networks
-        /// </summary>
-        /// <param name="chromosome0"></param>
-        /// <param name="chromosome1"></param>
-        /// <param name="rnd"></param>
-        /// <returns></returns>
-        private List<double> CrossoverOperator(List<double> chromosome0, List<double> chromosome1, Random rnd)
-        {
-            double localGenSelectionChance = 0.5;
-
-            List<double> newChromosome = new List<double>();
-
-            for (int i = 0; i < chromosome0.Count; i++)
-            {
-                if (rnd.NextDouble() <= localGenSelectionChance)
-                {
-                    // Adding gen from parent 0:
-                    newChromosome.Add(chromosome0[i]);
+                    child = CrossoverOperator(generation[i], generation[partnerIndex]);
                 }
                 else
                 {
-                    // Otherwise adding gen from parent 1:
-                    newChromosome.Add(chromosome1[i]);
+                    child = generation[i].CloneChromosome();
                 }
+
+                MutationOperator(child);
+
+                children.Add(child);
+            }
+
+            return children;
+        }
+
+        /// <summary>
+        /// Uniform crossover: every gene from one of the parents
+        /// </summary>
+        private List<double> CrossoverOperator(List<double> chromosome0, List<double> chromosome1)
+        {
+            List<double> newChromosome = new List<double>(chromosome0.Count);
+
+            for (int i = 0; i < chromosome0.Count; i++)
+            {
+                newChromosome.Add(_random.NextDouble() < 0.5 ? chromosome0[i] : chromosome1[i]);
             }
 
             return newChromosome;
         }
 
         /// <summary>
-        /// Mutation operation
+        /// Mutation: every gene changes with GeneMutationChance by Gaussian noise with MutationStandardDeviation
+        /// (before, uniform noise in [-10, 10) was added to every gene of 1% of the chromosomes)
         /// </summary>
-        /// <param name="generation"></param>
-        /// <param name="mutationChance"></param>
-        /// <returns></returns>
-        private List<List<double>> DoMutation(List<List<double>> generation, double mutationChance = 0.01)
+        private void MutationOperator(List<double> chromosome)
         {
-            List<List<double>> newGeneration = generation.CloneGeneration();
+            for (int i = 0; i < chromosome.Count; i++)
+            {
+                if (_random.NextDouble() < Settings.GeneMutationChance)
+                {
+                    chromosome[i] += NextGaussian() * Settings.MutationStandardDeviation;
+                }
+            }
+        }
 
-            Random rnd = new Random(DateTime.Now.Millisecond);
+        /// <summary>
+        /// Standard normal random value (Box–Muller transform)
+        /// </summary>
+        private double NextGaussian()
+        {
+            double u1 = 1.0 - _random.NextDouble();
+            double u2 = _random.NextDouble();
 
-            // Do mutation with mutation-chance (1%)
-            newGeneration.AddRange(from t in generation 
-                where rnd.NextDouble() < mutationChance
-                select MutationOperator(t, rnd));
+            return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+        }
+
+        /// <summary>
+        /// Selection: the best populationSize − LuckersCount chromosomes and LuckersCount random different ones of the rest
+        /// (before, "luckers" were taken from the index that was among the best already, and could repeat)
+        /// </summary>
+        /// <param name="pool">Parents and children</param>
+        /// <param name="order">Indexes of the pool sorted by the error</param>
+        /// <param name="populationSize"></param>
+        private List<List<double>> DoSelection(List<List<double>> pool, int[] order, int populationSize)
+        {
+            int bestCount = populationSize - Settings.LuckersCount;
+
+            List<List<double>> newGeneration = new List<List<double>>(populationSize);
+
+            for (int i = 0; i < bestCount; i++)
+            {
+                newGeneration.Add(pool[order[i]]);
+            }
+
+            // Random different "luckers" of the rest: a partial Fisher–Yates shuffle of the rest of the order
+            int[] rest = order.Skip(bestCount).ToArray();
+            int luckersCount = Math.Min(Settings.LuckersCount, rest.Length);
+
+            for (int i = 0; i < luckersCount; i++)
+            {
+                int k = i + _random.Next(rest.Length - i);
+
+                int temp = rest[i];
+                rest[i] = rest[k];
+                rest[k] = temp;
+
+                newGeneration.Add(pool[rest[i]]);
+            }
 
             return newGeneration;
         }
 
         /// <summary>
-        /// Mutation operator
-        /// </summary>
-        /// <param name="chromosome"></param>
-        /// <param name="rnd"></param>
-        /// <returns></returns>
-        private List<double> MutationOperator(List<double> chromosome, Random rnd)
-        {
-            return (from t in chromosome 
-                let changingValue = (double) rnd.Next(-1000, 1000) / 100.0
-                select t + changingValue).ToList();
-        }
-
-        /// <summary>
-        /// Check for degenerated population
+        /// Check for degenerated population: most of the last errors are the same
         /// </summary>
         /// <param name="fitnessValuesTrace"></param>
         /// <param name="valueRoundCount"></param>
@@ -346,45 +404,31 @@ namespace NN.Eva.Core.GeneticAlgorithm
         }
 
         /// <summary>
-        /// Cataclysm operation
+        /// Cataclysm: random chromosomes replace the part of the population chosen at random, except the best one (index 0).
+        /// Before, the best one could be replaced too. Returns the number of the replaced chromosomes
         /// </summary>
-        /// <param name="generation"></param>
-        /// <param name="removingPercent"></param>
-        /// <returns></returns>
-        private List<List<double>> DoCataclysm(List<List<double>> generation, double removingPercent = 0.5)
+        private int DoCataclysm(List<List<double>> generation, double removingPercent)
         {
-            // Thanos snap:
-            int generationRemovedResultCount = (int)(generation.Count * removingPercent);
+            int replacedCount = Math.Min((int)(generation.Count * removingPercent), generation.Count - 1);
 
-            ShuffleList(generation);
+            // Indexes 1..Count-1 in random order (Fisher–Yates; before, the shuffle gave unequal chances to the permutations):
+            int[] candidates = Enumerable.Range(1, generation.Count - 1).ToArray();
 
-            // Creating queue by generation list:
-            Queue<List<double>> generationInQueue = new Queue<List<double>>(generation);
-
-            Random rnd = new Random(DateTime.Now.Millisecond);
-
-            for (int i = 0; i < generationRemovedResultCount; i++)
+            for (int i = candidates.Length - 1; i > 0; i--)
             {
-                generationInQueue.Dequeue();
-                generationInQueue.Enqueue(Chromosome.GenerateRandom(NetworkStructure, rnd));
+                int k = _random.Next(i + 1);
+
+                int temp = candidates[i];
+                candidates[i] = candidates[k];
+                candidates[k] = temp;
             }
 
-            return generationInQueue.ToList();
-        }
-
-        /// <summary>
-        /// Shuffling list
-        /// </summary>
-        /// <param name="generation"></param>
-        private void ShuffleList(List<List<double>> generation)
-        {
-            Random rnd = new Random(DateTime.Now.Millisecond);
-
-            for(int i = generation.Count; i > 0; i--)
+            for (int i = 0; i < replacedCount; i++)
             {
-                // Swapping:
-                generation.SwapItems(0, rnd.Next(0, i));
+                generation[candidates[i]] = Chromosome.GenerateRandom(NetworkStructure, _random);
             }
+
+            return replacedCount;
         }
 
         /// <summary>

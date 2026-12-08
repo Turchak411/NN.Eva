@@ -8,9 +8,12 @@ namespace NN.Eva.Models.GeneticAlgorithm
     public class FitnessFunction
     {
         /// <summary>
-        /// Function value - network's training accuracy
+        /// Error of the network on the training set: Σ(right answer − output)² over all outputs and examples,
+        /// divided by the number of examples. The lower the better.
+        /// PositiveInfinity if the network could not handle the data or the error is not a number
+        /// (before, such a network got 0 - the best value)
         /// </summary>
-        public double Value { get; private set; }
+        public double Value { get; private set; } = double.PositiveInfinity;
 
         /// <summary>
         /// Chromosome index in generation
@@ -37,6 +40,7 @@ namespace NN.Eva.Models.GeneticAlgorithm
                     if (netResult == null)
                     {
                         Logger.LogError(ErrorType.NonEqualsInputLengths, handlingErrorText);
+                        Value = double.PositiveInfinity;
                         return;
                     }
 
@@ -44,7 +48,10 @@ namespace NN.Eva.Models.GeneticAlgorithm
                 }
             }
 
-            Value = RecalculateEpochError(netAnswers, outputDatasets);
+            double value = RecalculateEpochError(netAnswers, outputDatasets);
+
+            // NaN would be sorted before every number, i.e. as the best error:
+            Value = double.IsNaN(value) ? double.PositiveInfinity : value;
         }
 
         private double RecalculateEpochError(List<double[]> netResultList, List<double[]> outputDatasets)

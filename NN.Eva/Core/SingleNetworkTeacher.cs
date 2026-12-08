@@ -193,82 +193,124 @@ namespace NN.Eva.Core
 
         private void SavedTrainingBProp()
         {
+            TrainingBProp(true);
+        }
+
+        private void UnsafeTrainingBProp()
+        {
+            TrainingBProp(false);
+        }
+
+        /// <param name="checkInputLengths">Safe mode: the length of every input vector is checked</param>
+        private void TrainingBProp(bool checkInputLengths)
+        {
             // BProp changes the memory, a kept trainer of another algorithm would continue from the old one:
             _trainer = null;
+
+            int[] order = new int[InputDatasets.Length];
+
+            var progressReporter = new TrainingProgressReporter(TrainingConfiguration);
 
             for (int iteration = TrainingConfiguration.StartIteration; iteration < Iteration; iteration++)
             {
                 // Calculating learn-speed rate:
-                var learningSpeed = 0.01 * Math.Pow(0.1, (double)iteration / 150000);
+                double learningSpeed = GetLearningRate(TrainingConfiguration, iteration);
 
-                int foreachIndex = 0;
+                FillOrder(order, iteration);
 
-                foreach(double[] inputSet in InputDatasets)
+                double error = 0;
+
+                foreach (int index in order)
                 {
-                    string handlingErrorText = "";
+                    double[] inputSet = InputDatasets[index];
 
-                    // Handling:
-                    double[] netResult = Network.Handle(inputSet, ref handlingErrorText);
-
-                    if (netResult == null)
+                    if (checkInputLengths && inputSet.Length != Network.InputVectorLength)
                     {
-                        Logger.LogError(ErrorType.NonEqualsInputLengths, handlingErrorText);
+                        Logger.LogError(ErrorType.NonEqualsInputLengths,
+                            String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}", Network.InputVectorLength, inputSet.Length));
                         return;
                     }
 
-                    // Teaching:
+                    // Teaching (with its own forward pass; before, it used the answers stored by the preceding Handle):
                     try
                     {
-                        Network.TeachBProp(inputSet, OutputDatasets[foreachIndex], learningSpeed);
+                        error += Network.Teach(inputSet, OutputDatasets[index], learningSpeed);
                     }
                     catch (Exception ex)
                     {
                         Logger.LogError(ErrorType.TrainError, ex);
                         return;
                     }
-
-                    foreachIndex++;
                 }
+
+                progressReporter.Report(iteration, order.Length > 0 ? error / order.Length : 0);
             }
 
             // Запись события об успешном обучении:
             LastTrainingSuccess = true;
         }
 
-        private void UnsafeTrainingBProp()
+        /// <summary>
+        /// BProp learning rate: LearningRate · 0.1^(k / LearningRateDecayIterations), k - iterations from the start of the training.
+        /// Before, 0.01 · 0.1^(iteration / 150000) from iteration 0
+        /// </summary>
+        internal static double GetLearningRate(TrainingConfiguration trainingConfiguration, int iteration)
         {
-            // BProp changes the memory, a kept trainer of another algorithm would continue from the old one:
-            _trainer = null;
-
-            for (int iteration = TrainingConfiguration.StartIteration; iteration < Iteration; iteration++)
+            if (trainingConfiguration.LearningRateDecayIterations == 0)
             {
-                // Calculating learn-speed rate:
-                var learningSpeed = 0.01 * Math.Pow(0.1, (double)iteration / 150000);
-
-                int foreachIndex = 0;
-
-                foreach (double[] inputSet in InputDatasets)
-                {
-                    // Handling:
-                    Network.HandleUnsafe(inputSet);
-
-                    // Teaching:
-                    try
-                    {
-                        Network.TeachBProp(inputSet, OutputDatasets[foreachIndex], learningSpeed);
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError(ErrorType.TrainError, ex);
-                        return;
-                    }
-
-                    foreachIndex++;
-                }
+                return trainingConfiguration.LearningRate;
             }
 
-            // Запись события об успешном обучении:
-            LastTrainingSuccess = true;
+            int scheduleStart = trainingConfiguration.ScheduleStartIteration ?? trainingConfiguration.StartIteration;
+
+            return trainingConfiguration.LearningRate *
+                   Math.Pow(0.1, (double)(iteration - scheduleStart) / trainingConfiguration.LearningRateDecayIterations);
+        }
+
+        /// <summary>
+        /// Seed of the order when ShuffleSeed is not set: chosen once for this teacher, so all parts of the training use it
+        /// </summary>
+        private int? _randomShuffleSeed;
+
+        /// <summary>
+        /// Order of the training examples on the iteration: the dataset order or (ShuffleTrainingSets) a random permutation
+        /// that depends only on the seed and the iteration number
+        /// </summary>
+        private void FillOrder(int[] order, int iteration)
+        {
+            for (int i = 0; i < order.Length; i++)
+            {
+                order[i] = i;
+            }
+
+            if (!TrainingConfiguration.ShuffleTrainingSets)
+            {
+                return;
+            }
+
+            if (TrainingConfiguration.ShuffleSeed == null && _randomShuffleSeed == null)
+            {
+                _randomShuffleSeed = new Random().Next();
+            }
+
+            int seed = TrainingConfiguration.ShuffleSeed ?? _randomShuffleSeed.Value;
+
+            Shuffle(order, new Random(unchecked(seed * 486187739 + iteration)));
+        }
+
+        /// <summary>
+        /// Fisher–Yates shuffle
+        /// </summary>
+        internal static void Shuffle(int[] items, Random rnd)
+        {
+            for (int i = items.Length - 1; i > 0; i--)
+            {
+                int k = rnd.Next(i + 1);
+
+                int temp = items[i];
+                items[i] = items[k];
+                items[k] = temp;
+            }
         }
 
         #endregion
@@ -287,10 +329,13 @@ namespace NN.Eva.Core
             var inputSets = InputDatasets;
             var outputSets = OutputDatasets;
 
+            // The progress every ProgressReportInterval iterations (before, every iteration was printed):
+            var progressReporter = new TrainingProgressReporter(TrainingConfiguration);
+
             for (int iteration = TrainingConfiguration.StartIteration; iteration < TrainingConfiguration.EndIteration; iteration++)
             {
                 var error = neuralNetworkRProp.Train(inputSets, outputSets);
-                Console.WriteLine($"Iteration: {iteration}\t Error: {error}");
+                progressReporter.Report(iteration, error);
             }
 
             neuralNetworkRProp.SaveMemory(memoryLocation.NetworkMemoryFilePath, NetworkStructure);
@@ -314,17 +359,13 @@ namespace NN.Eva.Core
             var inputSets = InputDatasets.ToArray();
             var outputSets = OutputDatasets.ToArray();
 
-            int count = 0;
+            // The progress every ProgressReportInterval iterations (before, every 500):
+            var progressReporter = new TrainingProgressReporter(TrainingConfiguration);
+
             for (int iteration = TrainingConfiguration.StartIteration; iteration < TrainingConfiguration.EndIteration; iteration++)
             {
                 var error = neuralNetworkRProp.Train(inputSets, outputSets);
-                if (count >= 500)
-                {
-                    count = 0;
-                    Console.WriteLine($"Iteration: {iteration}\t Error: {error}");
-                }
-
-                count++;
+                progressReporter.Report(iteration, error);
             }
 
             neuralNetworkRProp.SaveMemory(memoryLocation.NetworkMemoryFilePath, NetworkStructure);
@@ -353,9 +394,17 @@ namespace NN.Eva.Core
                                                             OutputDatasets = OutputDatasets.ToList()
                                                         };
 
-            geneticAlgTeacher.StartTraining(TrainingConfiguration.EndIteration - TrainingConfiguration.StartIteration,
-                                            unsafeMode,
-                                            memoryFilePath);
+            geneticAlgTeacher.Settings = TrainingConfiguration.GeneticAlgorithmSettings;
+
+            // False - the datasets or the settings are wrong (logged), the memory file is not changed:
+            if (!geneticAlgTeacher.Train(TrainingConfiguration.StartIteration,
+                                         TrainingConfiguration.EndIteration - TrainingConfiguration.StartIteration,
+                                         unsafeMode,
+                                         memoryFilePath,
+                                         new TrainingProgressReporter(TrainingConfiguration)))
+            {
+                return;
+            }
 
             KeepTrainer(geneticAlgTeacher, memoryFilePath);
 

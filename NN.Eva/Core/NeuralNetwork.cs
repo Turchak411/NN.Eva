@@ -6,6 +6,12 @@ using NN.Eva.Services;
 
 namespace NN.Eva.Core
 {
+    /// <summary>
+    /// Feed-forward network trained by BProp.
+    /// Thread safety: Handle and HandleUnsafe do not change the network and can be called from several threads at once.
+    /// TeachBProp, SaveMemory and other changing methods are not thread-safe: do not call them concurrently
+    /// with each other or with Handle (Handle would see partially changed weights)
+    /// </summary>
     public class NeuralNetwork
     {
         public Guid Id { get; set; } = Guid.NewGuid();
@@ -13,6 +19,21 @@ namespace NN.Eva.Core
         protected Layer[] _layerList;
 
         protected NeuralNetwork() { }
+
+        /// <summary>
+        /// Copy with its own weights: training the copy does not change this network
+        /// </summary>
+        internal NeuralNetwork Clone()
+        {
+            var copy = new NeuralNetwork { _layerList = new Layer[_layerList.Length] };
+
+            for (int i = 0; i < _layerList.Length; i++)
+            {
+                copy._layerList[i] = _layerList[i].Clone();
+            }
+
+            return copy;
+        }
 
         /// <summary>
         /// Network from the clear memory
@@ -60,21 +81,35 @@ namespace NN.Eva.Core
         /// <returns></returns>
         public double[] Handle(double[] data, ref string errorText)
         {
-            // Check for non equaling of input length of data and network's receptors:
-            if (data.Length != _layerList[0].GetWeights()[0].Length)
+            // Check for non equaling of input length of data and network's receptors
+            // (before, an array of all the weights of the first layer was created for this check on every call):
+            if (data.Length != InputVectorLength)
             {
-                errorText = String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}", _layerList[0].GetWeights()[0].Length, data.Length);
+                errorText = String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}", InputVectorLength, data.Length);
                 return null;
             }
 
+            return Compute(data);
+        }
+
+        /// <summary>
+        /// Length of the input vector of the network
+        /// </summary>
+        internal int InputVectorLength => _layerList[0].InputsCount;
+
+        /// <summary>
+        /// Forward pass that does not change the network (before, every neuron stored its answer,
+        /// so Handle from another thread during training changed the answers TeachBProp used)
+        /// </summary>
+        private double[] Compute(double[] data)
+        {
             double[] tempData = data;
 
-            foreach(Layer layer in _layerList)
+            foreach (Layer layer in _layerList)
             {
-                tempData = layer.Handle(tempData);
+                tempData = layer.Compute(tempData);
             }
 
-            // There is one double value at the last handle
             return tempData;
         }
 
@@ -85,15 +120,7 @@ namespace NN.Eva.Core
         /// <returns></returns>
         public double[] HandleUnsafe(double[] data)
         {
-            double[] tempData = data;
-
-            foreach (Layer layer in _layerList)
-            {
-                tempData = layer.Handle(tempData);
-            }
-
-            // There is one double value at the last handle
-            return tempData;
+            return Compute(data);
         }
 
         #endregion
@@ -104,17 +131,39 @@ namespace NN.Eva.Core
         {
             _layerList[_layerList.Length - 1].CalcErrorAsOut(rightAnswersSet);
 
+            // The neurons of the next layer are read directly (before, arrays of their weights and errors
+            // were created for every layer on every example):
             for (int i = _layerList.Length - 2; i >= 0; i--)
             {
-                double[][] nextLayerWeights = _layerList[i + 1].GetWeights();
-                double[] nextLayerErrors = _layerList[i + 1].GetNeuronErrors();
-
-                _layerList[i].CalcErrorAsHidden(nextLayerWeights, nextLayerErrors);
+                _layerList[i].CalcErrorAsHidden(_layerList[i + 1]);
             }
         }
 
+        /// <summary>
+        /// One BProp step on one example. The forward pass is made here (before, the answers stored
+        /// by the preceding Handle were used; Handle no longer stores them)
+        /// </summary>
         public void TeachBProp(double[] data, double[] rightAnswersSet, double learnSpeed)
         {
+            Teach(data, rightAnswersSet, learnSpeed);
+        }
+
+        /// <summary>
+        /// One BProp step on one example without allocations: the answers of the layers are kept in their buffers.
+        /// Returns the error of the example before the step: half of the sum of squared errors of the outputs
+        /// </summary>
+        internal double Teach(double[] data, double[] rightAnswersSet, double learnSpeed)
+        {
+            // Forward pass with storing the answers of the neurons:
+            double[] tempData = data;
+
+            foreach (Layer layer in _layerList)
+            {
+                tempData = layer.Forward(tempData);
+            }
+
+            double error = _layerList[_layerList.Length - 1].GetHalfSquaredError(rightAnswersSet);
+
             // Подсчет ошибки (внутреннее изменение):
             CalculateErrors(rightAnswersSet);
 
@@ -124,8 +173,10 @@ namespace NN.Eva.Core
             foreach (Layer layer in _layerList)
             {
                 layer.ChangeWeightsBProp(learnSpeed, answersFromPrevLayer);
-                answersFromPrevLayer = layer.GetLastAnswers();
+                answersFromPrevLayer = layer.LastForwardAnswers;
             }
+
+            return error;
         }
 
         #endregion
