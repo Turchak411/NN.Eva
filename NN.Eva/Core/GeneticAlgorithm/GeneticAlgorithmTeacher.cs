@@ -24,8 +24,31 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
         #endregion
 
+        #region State kept between StartTraining calls
+
         /// <summary>
-        /// Training: the population is created from the memory file, the best network is saved to the same file
+        /// Population after the last StartTraining call: the next call continues with it
+        /// (before, every part of training started with a new population from the memory file)
+        /// </summary>
+        private List<List<double>> _population;
+
+        /// <summary>
+        /// Memory file and structure the population belongs to: another file or structure starts a new population
+        /// </summary>
+        private string _populationMemoryPath;
+
+        private NetworkStructure _populationNetworkStructure;
+
+        private readonly List<double> _fitnessValuesTrace = new List<double>();
+
+        private int _generationNumber;
+
+        #endregion
+
+        /// <summary>
+        /// Training: the population is created from the memory file, the best network is saved to the same file.
+        /// The next call with the same memory file and structure continues with the population of this call,
+        /// so training split into parts goes as one training
         /// </summary>
         /// <param name="iterationCount"></param>
         /// <param name="unsafeMode"></param>
@@ -40,12 +63,21 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
             List<FitnessFunction> fitnessFuncValues = new List<FitnessFunction>();
 
-            // Generations list (actual and previously):
-            // Chromosome in NN context = Network's weights in row
-            List<List<double>> actualGeneration = GenerateExistentPopulation(networkChromosomesCount, memoryPath, newChromosomeCount);
+            if (_population == null || _populationMemoryPath != memoryPath || !ReferenceEquals(_populationNetworkStructure, NetworkStructure))
+            {
+                // Generations list (actual and previously):
+                // Chromosome in NN context = Network's weights in row
+                _population = GenerateExistentPopulation(networkChromosomesCount, memoryPath, newChromosomeCount);
+                _populationMemoryPath = memoryPath;
+                _populationNetworkStructure = NetworkStructure;
+                _fitnessValuesTrace.Clear();
+                _generationNumber = 0;
+            }
+
+            List<List<double>> actualGeneration = _population;
 
             int currentIteration = 0;
-            List<double> fitnessValuesTrace = new List<double>();
+            List<double> fitnessValuesTrace = _fitnessValuesTrace;
 
             do
             {
@@ -88,7 +120,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
                     fitnessValuesTrace.RemoveAt(0);
                 }
 
-                Console.WriteLine("Average generation {0} learning rate: {1}", currentIteration,
+                Console.WriteLine("Average generation {0} learning rate: {1}", _generationNumber,
                                                                                avgFitnessValue);
 
                 // Cataclysm:
@@ -106,8 +138,12 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 }
 
                 currentIteration++;
-            } 
+                _generationNumber++;
+            }
             while (currentIteration < iterationCount); // && fitnessFuncValues.Average(x => x.Value) > 0.00001);
+
+            // The next call continues with this population:
+            _population = actualGeneration;
 
             // Saving the best network to the memory file it was loaded from:
             CreateNetworkMemoryFileByWeightsVector(actualGeneration[0], memoryPath);

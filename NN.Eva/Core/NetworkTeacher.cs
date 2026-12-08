@@ -97,8 +97,25 @@ namespace NN.Eva.Core
 
                 if (outputVector != null)
                 {
-                    Console.ForegroundColor = GetColorByActivation(outputVector[0]);
-                    Console.Write($"{outputVector[0]:f5}\t");
+                    // All outputs of the network (before, only the first one); one output is printed as before:
+                    if (outputVector.Length == 1)
+                    {
+                        Console.ForegroundColor = GetColorByActivation(outputVector[0]);
+                        Console.Write($"{outputVector[0]:f5}\t");
+                        continue;
+                    }
+
+                    Console.ForegroundColor = ConsoleColor.Gray;
+                    Console.Write('[');
+
+                    for (int i = 0; i < outputVector.Length; i++)
+                    {
+                        Console.ForegroundColor = GetColorByActivation(outputVector[i]);
+                        Console.Write(i == 0 ? $"{outputVector[i]:f5}" : $" {outputVector[i]:f5}");
+                    }
+
+                    Console.ForegroundColor = ConsoleColor.Gray;
+                    Console.Write("]\t");
                 }
                 else
                 {
@@ -266,12 +283,9 @@ namespace NN.Eva.Core
                 ? MemoryLocation.NetworkMemoryFilePath
                 : Path.Combine(memoryFolder, MemoryLocation.NetworkMemoryFileName);
 
-            bool isCurrentNetMemoryValid = _networkStructure == null ?
-                _memoryChecker.IsFileNotCorrupted(memoryFilePath)
-                : _memoryChecker.IsValid(memoryFilePath, _networkStructure) &&
-                  FileManager.IsMemoryEqualsDefault(MemoryLocation, memoryFilePath);
+            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure, MemoryLocation);
 
-            if (isCurrentNetMemoryValid)
+            if (memoryProblem == null)
             {
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine("memory.txt is valid.");
@@ -281,6 +295,7 @@ namespace NN.Eva.Core
                 isValid = false;
                 Console.ForegroundColor = ConsoleColor.Red;
                 Console.WriteLine("memory.txt - is invalid!");
+                Console.WriteLine(memoryProblem);
             }
 
             Console.ForegroundColor = ConsoleColor.Gray;
@@ -407,10 +422,11 @@ namespace NN.Eva.Core
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine("Report created successfully!\nFilename: " + reportName + ".zip");
             }
-            catch
+            catch (Exception ex)
             {
+                // The reason is printed (before, only "Error in report creating!"):
                 Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("Error in report creating!");
+                Console.WriteLine("Error in report creating: " + ex.Message);
             }
 
             Console.ForegroundColor = ConsoleColor.Gray;
@@ -432,6 +448,8 @@ namespace NN.Eva.Core
                   "NetworksTeacher will be internal in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = true, bool unsafeTrainingMode = false)
         {
+            TrainingSchedule.Validate(trainingConfig, iterationsToPause, nameof(trainingConfig));
+
             if (!FileManager.TryLoadTrainingDatasets(trainingConfig, out List<double[]> inputSets, out List<double[]> outputSets))
             {
                 return;
@@ -447,6 +465,10 @@ namespace NN.Eva.Core
         internal void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic, bool unsafeTrainingMode,
                                List<double[]> inputSets, List<double[]> outputSets)
         {
+            // Before, iterationsToPause <= 0 (except -1) or EndIteration == StartIteration hung the training
+            // (the list of parts grew until OutOfMemoryException):
+            TrainingSchedule.Validate(trainingConfig, iterationsToPause, nameof(trainingConfig));
+
             // Start process timer:
             Stopwatch stopWatch = new Stopwatch();
             stopWatch.Start();
@@ -500,8 +522,11 @@ namespace NN.Eva.Core
                     // and no CPU core is spent on waiting for a thread:
                     netSubTeacher.Train();
 
+                    // The flag is the result of this part only (it is reset by every Train() call):
                     if (!netSubTeacher.LastTrainingSuccess)
                     {
+                        stopWatch.Stop();
+                        Console.WriteLine($"Training failed on iterations {trainingConfigs[j].StartIteration}-{trainingConfigs[j].EndIteration}! See the error log.");
                         return;
                     }
 
@@ -509,14 +534,8 @@ namespace NN.Eva.Core
                     _net = GetTrainedNetwork(trainingConfig.TrainingAlgorithmType, netSubTeacher);
                     netSubTeacher.Network = _net;
 
-                    if (j != trainingConfigs.Count - 1)
-                    {
-                        Console.WriteLine("Iterations already finished: " + iterationsToPause * (j + 1));
-                    }
-                    else
-                    {
-                        Console.WriteLine("Iterations already finished: " + trainingConfig.EndIteration);
-                    }
+                    // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
+                    Console.WriteLine("Iterations already finished: " + trainingConfigs[j].EndIteration);
 
                     // Test after this iteration's part
                     CommonTest(true);
@@ -528,7 +547,7 @@ namespace NN.Eva.Core
                 stopWatch.Stop();
                 TimeSpan ts = stopWatch.Elapsed;
 
-                string elapsedTime = String.Format("{0:00}:{1:00}:{2:00}", ts.Hours, ts.Minutes, ts.Seconds);
+                string elapsedTime = Logger.FormatElapsedTime(ts);
                 Console.WriteLine("Time spend: " + elapsedTime);
 
                 if(printLearnStatistic)
@@ -582,41 +601,17 @@ namespace NN.Eva.Core
         {
             List<TrainingConfiguration> trainingConfigs = new List<TrainingConfiguration>();
 
-            int currentIterPosition = trainingConfig.StartIteration;
-            while (true)
+            foreach (var part in TrainingSchedule.Split(trainingConfig.StartIteration, trainingConfig.EndIteration, iterationsToPause))
             {
-                if (trainingConfig.EndIteration - currentIterPosition - 1 >= iterationsToPause)
+                trainingConfigs.Add(new TrainingConfiguration
                 {
-                    var trainingConfigItem = new TrainingConfiguration
-                    {
-                        TrainingAlgorithmType = trainingConfig.TrainingAlgorithmType,
-                        StartIteration = currentIterPosition,
-                        EndIteration = currentIterPosition + iterationsToPause,
-                        MemoryFolder = trainingConfig.MemoryFolder,
-                        InputDatasetFilename = trainingConfig.InputDatasetFilename,
-                        OutputDatasetFilename = trainingConfig.OutputDatasetFilename
-                    };
-
-                    trainingConfigs.Add(trainingConfigItem);
-
-                    currentIterPosition += iterationsToPause;
-                }
-                else
-                {
-                    var trainingConfigItem = new TrainingConfiguration
-                    {
-                        TrainingAlgorithmType = trainingConfig.TrainingAlgorithmType,
-                        StartIteration = currentIterPosition,
-                        EndIteration = trainingConfig.EndIteration,
-                        MemoryFolder = trainingConfig.MemoryFolder,
-                        InputDatasetFilename = trainingConfig.InputDatasetFilename,
-                        OutputDatasetFilename = trainingConfig.OutputDatasetFilename
-                    };
-
-                    trainingConfigs.Add(trainingConfigItem);
-
-                    break;
-                }
+                    TrainingAlgorithmType = trainingConfig.TrainingAlgorithmType,
+                    StartIteration = part.Start,
+                    EndIteration = part.End,
+                    MemoryFolder = trainingConfig.MemoryFolder,
+                    InputDatasetFilename = trainingConfig.InputDatasetFilename,
+                    OutputDatasetFilename = trainingConfig.OutputDatasetFilename
+                });
             }
 
             Console.WriteLine("Train sub-configuration objects created!");

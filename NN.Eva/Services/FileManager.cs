@@ -50,6 +50,8 @@ namespace NN.Eva.Services
         {
             if (string.IsNullOrWhiteSpace(memoryFolderPath) || string.IsNullOrWhiteSpace(defaultMemoryFilePath))
             {
+                Logger.LogError(ErrorType.MemoryFolderNotSet,
+                                $"Memory folder: \"{memoryFolderPath}\", clear memory file: \"{defaultMemoryFilePath}\".");
                 return false;
             }
 
@@ -206,7 +208,7 @@ namespace NN.Eva.Services
         /// Path of the network's memory file in the memory folder.
         /// The file is created from the clear memory if it does not exist yet
         /// </summary>
-        private static string GetNetworkMemoryPath(MemoryLocation memoryLocation, string memoryPath)
+        internal static string GetNetworkMemoryPath(MemoryLocation memoryLocation, string memoryPath)
         {
             string fullMemoryPath = memoryLocation.GetFilePath(memoryPath);
 

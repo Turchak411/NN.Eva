@@ -1,5 +1,6 @@
 ﻿using NN.Eva.Models;
 using System;
+using System.Globalization;
 using System.IO;
 using System.Management;
 
@@ -19,8 +20,8 @@ namespace NN.Eva.Services
                 Directory.CreateDirectory(TrainLogsDirectoryName);
             }
 
-            // Save log:
-            using (StreamWriter fileWriter = new StreamWriter(Path.Combine(TrainLogsDirectoryName, trainConfig.EndIteration + ".txt")))
+            // Save log (to a new file: before, the log was named by EndIteration only and the previous one was overwritten):
+            using (StreamWriter fileWriter = new StreamWriter(GetNewTrainingLogPath(trainConfig.EndIteration, DateTime.Now)))
             {
                 fileWriter.WriteLine("Test passed: " + testPassed);
                 fileWriter.WriteLine("Test failed: " + testFailed);
@@ -66,6 +67,34 @@ namespace NN.Eva.Services
             }
 
             Console.WriteLine("Learn statistic logs saved in {0}!", TrainLogsDirectoryName);
+        }
+
+        /// <summary>
+        /// Path of a training log that does not exist yet: "{endIteration}_{date}_{time}.txt",
+        /// with "_2", "_3"... if the logs are written within one second
+        /// </summary>
+        internal static string GetNewTrainingLogPath(int endIteration, DateTime time)
+        {
+            string fileName = endIteration.ToString(CultureInfo.InvariantCulture) + "_" +
+                              time.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+
+            string path = Path.Combine(TrainLogsDirectoryName, fileName + ".txt");
+
+            for (int number = 2; File.Exists(path); number++)
+            {
+                path = Path.Combine(TrainLogsDirectoryName, fileName + "_" + number.ToString(CultureInfo.InvariantCulture) + ".txt");
+            }
+
+            return path;
+        }
+
+        /// <summary>
+        /// Elapsed time as [HH:MM:SS]; hours are not limited by 24 (before, the days were dropped)
+        /// </summary>
+        internal static string FormatElapsedTime(TimeSpan elapsed)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00}",
+                                 (long)elapsed.TotalHours, elapsed.Minutes, elapsed.Seconds);
         }
 
         public static void LogWarning(WarningType warningType)
@@ -156,6 +185,9 @@ namespace NN.Eva.Services
                     break;
                 case ErrorType.NoTrainingConfiguration:
                     errorText = "Error: No training configuration!";
+                    break;
+                case ErrorType.MemoryFolderNotSet:
+                    errorText = "Memory folder or clear memory file name is not set (null, empty or whitespace)!";
                     break;
                 case ErrorType.UnknownError:
                 default:

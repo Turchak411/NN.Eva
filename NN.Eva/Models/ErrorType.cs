@@ -16,6 +16,7 @@ namespace NN.Eva.Models
         DBMemoryLoadError,
         NonEqualsInputLengths,
         OperationWithNonexistentNetwork,
-        NoTrainingConfiguration
+        NoTrainingConfiguration,
+        MemoryFolderNotSet
     }
 }

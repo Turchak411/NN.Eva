@@ -58,8 +58,13 @@ namespace NN.Eva.RL.Services
         public RLManager(NetworkStructure networkStructure, RLConfigModel RLConfigModel)
             : this(networkStructure, RLConfigModel, FileManager.GetGlobalMemoryLocation()) { }
 
+        /// <exception cref="ArgumentNullException">trainingConfiguration is null</exception>
+        /// <exception cref="ArgumentOutOfRangeException">StartIteration is negative or EndIteration is not greater than StartIteration
+        /// (before, EndIteration == StartIteration hung the first re-training)</exception>
         internal RLManager(NetworkStructure networkStructure, RLConfigModelTraining configModel, TrainingConfigurationLite trainingConfiguration, MemoryLocation memoryLocation)
         {
+            TrainingSchedule.Validate(trainingConfiguration, TrainingSchedule.WithoutPauses, nameof(trainingConfiguration));
+
             _networkStructure = networkStructure;
             _trainingConfiguration = trainingConfiguration;
             _configModel = configModel;
@@ -238,7 +243,7 @@ namespace NN.Eva.RL.Services
             _configModel.MainTail = UpdateTail(_configModel.MainTail, _configModel.NegativePrice);
 
             // Re-training agent:
-            RetrainAgent(_trainingConfiguration.EndIteration - _trainingConfiguration.StartIteration, true);
+            RetrainAgent(TrainingSchedule.WithoutPauses, true);
 
             // Clear tails:
             _configModel.MainTail = new List<RLTail>();
@@ -311,19 +316,15 @@ namespace NN.Eva.RL.Services
                     // and no CPU core is spent on waiting for a thread:
                     netSubTeacher.Train();
 
+                    // The flag is the result of this part only (it is reset by every Train() call):
                     if (!netSubTeacher.LastTrainingSuccess)
                     {
+                        Console.WriteLine($"Re-training failed on iterations {trainingConfigs[j].StartIteration}-{trainingConfigs[j].EndIteration}! See the error log.");
                         return;
                     }
 
-                    if (j != trainingConfigs.Count - 1)
-                    {
-                        Console.WriteLine("Iterations already finished: " + iterationsToPause * (j + 1));
-                    }
-                    else
-                    {
-                        Console.WriteLine("Iterations already finished: " + _trainingConfiguration.EndIteration);
-                    }
+                    // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
+                    Console.WriteLine("Iterations already finished: " + trainingConfigs[j].EndIteration);
                 }
 
                 // Проведение завершающих операций после обучения модели:
@@ -342,37 +343,15 @@ namespace NN.Eva.RL.Services
         {
             List<TrainingConfiguration> trainingConfigs = new List<TrainingConfiguration>();
 
-            int currentIterPosition = _trainingConfiguration.StartIteration;
-            while (true)
+            foreach (var part in TrainingSchedule.Split(_trainingConfiguration.StartIteration, _trainingConfiguration.EndIteration, iterationsToPause))
             {
-                if (_trainingConfiguration.EndIteration - currentIterPosition - 1 >= iterationsToPause)
+                trainingConfigs.Add(new TrainingConfiguration
                 {
-                    var trainingConfigItem = new TrainingConfiguration
-                    {
-                        TrainingAlgorithmType = TrainingAlgorithmType.BProp,
-                        StartIteration = currentIterPosition,
-                        EndIteration = currentIterPosition + iterationsToPause,
-                        MemoryFolder = _trainingConfiguration.MemoryFolder
-                    };
-
-                    trainingConfigs.Add(trainingConfigItem);
-
-                    currentIterPosition += iterationsToPause;
-                }
-                else
-                {
-                    var trainingConfigItem = new TrainingConfiguration
-                    {
-                        TrainingAlgorithmType = TrainingAlgorithmType.BProp,
-                        StartIteration = currentIterPosition,
-                        EndIteration = _trainingConfiguration.EndIteration,
-                        MemoryFolder = _trainingConfiguration.MemoryFolder
-                    };
-
-                    trainingConfigs.Add(trainingConfigItem);
-
-                    break;
-                }
+                    TrainingAlgorithmType = TrainingAlgorithmType.BProp,
+                    StartIteration = part.Start,
+                    EndIteration = part.End,
+                    MemoryFolder = _trainingConfiguration.MemoryFolder
+                });
             }
 
             Console.WriteLine("Train sub-configuration objects created!");
@@ -397,12 +376,9 @@ namespace NN.Eva.RL.Services
 
             string memoryFilePath = _memoryLocation.NetworkMemoryFilePath;
 
-            bool isCurrentNetMemoryValid = _networkStructure == null ?
-                _memoryChecker.IsFileNotCorrupted(memoryFilePath)
-                : _memoryChecker.IsValid(memoryFilePath, _networkStructure) &&
-                  FileManager.IsMemoryEqualsDefault(_memoryLocation, memoryFilePath);
+            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure, _memoryLocation);
 
-            if (isCurrentNetMemoryValid)
+            if (memoryProblem == null)
             {
                 Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine("memory.txt is valid.");
@@ -412,6 +388,7 @@ namespace NN.Eva.RL.Services
                 isValid = false;
                 Console.ForegroundColor = ConsoleColor.Red;
                 Console.WriteLine("memory.txt - is invalid!");
+                Console.WriteLine(memoryProblem);
             }
 
             Console.ForegroundColor = ConsoleColor.Gray;

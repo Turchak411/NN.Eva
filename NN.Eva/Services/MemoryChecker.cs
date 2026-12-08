@@ -127,6 +127,63 @@ namespace NN.Eva.Services
         }
 
         /// <summary>
+        /// Full check of the network's memory file with the reason of a failure:
+        /// the file exists, can be read, matches the structure and its size is close to the clear memory
+        /// </summary>
+        /// <param name="memoryFilePath"></param>
+        /// <param name="networkStructure">Structure to check; null - only a quick check of the file</param>
+        /// <param name="memoryLocation">Memory folder with the clear memory to compare the size with</param>
+        /// <returns>Why the memory is invalid; null - the memory is valid</returns>
+        internal string FindMemoryProblem(string memoryFilePath, NetworkStructure networkStructure, MemoryLocation memoryLocation)
+        {
+            if (!File.Exists(memoryFilePath))
+            {
+                return $"\"{memoryFilePath}\" is not found.";
+            }
+
+            if (networkStructure == null)
+            {
+                return IsFileNotCorrupted(memoryFilePath)
+                    ? null
+                    : $"\"{memoryFilePath}\" is damaged: every line must have at least two values.";
+            }
+
+            try
+            {
+                NetworkMemory memory = FileManager.ReadMemoryFile(memoryFilePath);
+
+                if (!NetworkStructureModelsEquals(memory.Metadata, networkStructure))
+                {
+                    return $"\"{memoryFilePath}\" is saved for another network structure: " +
+                           $"{DescribeStructure(memory.Metadata)} instead of {DescribeStructure(networkStructure)} " +
+                           "(input vector length and neurons count of every layer).";
+                }
+
+                if (!IsValid(memory, networkStructure))
+                {
+                    return $"\"{memoryFilePath}\" does not have exactly one line with the right count of weights " +
+                           $"for every neuron of the structure {DescribeStructure(networkStructure)}.";
+                }
+
+                if (!FileManager.IsMemoryEqualsDefault(memoryLocation, memoryFilePath))
+                {
+                    return $"\"{memoryFilePath}\" size differs from the clear memory \"{memoryLocation.ClearMemoryFilePath}\" by more than a half.";
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return $"\"{memoryFilePath}\" can't be read: {ex.Message}";
+            }
+
+            return null;
+        }
+
+        private static string DescribeStructure(NetworkStructure networkStructure)
+        {
+            return networkStructure.InputVectorLength + " " + string.Join(" ", networkStructure.NeuronsByLayers);
+        }
+
+        /// <summary>
         /// Checking already loaded memory: metadata is equal to the structure,
         /// and there is exactly one line with the right count of weights for every neuron of the structure
         /// </summary>

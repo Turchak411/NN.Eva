@@ -162,6 +162,99 @@ namespace NN.Eva.NUnitTest
             Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
         }
 
+        private string NetworkMemoryPath => Path.Combine(_memoryFolder, "memory.txt");
+
+        private string FindMemoryProblem(NetworkStructure networkStructure)
+        {
+            return new MemoryChecker().FindMemoryProblem(NetworkMemoryPath, networkStructure, new MemoryLocation(_memoryFolder));
+        }
+
+        [Test]
+        public void FindMemoryProblem_ValidMemory_Null()
+        {
+            File.Copy(ClearMemoryPath, NetworkMemoryPath);
+
+            Assert.IsNull(FindMemoryProblem(TestStructure));
+            Assert.IsNull(FindMemoryProblem(null));
+        }
+
+        [Test]
+        public void FindMemoryProblem_MissingFile_Explained()
+        {
+            StringAssert.Contains("is not found", FindMemoryProblem(TestStructure));
+        }
+
+        [Test]
+        public void FindMemoryProblem_OtherStructure_BothStructuresInMessage()
+        {
+            File.Copy(ClearMemoryPath, NetworkMemoryPath);
+            var otherStructure = new NetworkStructure { InputVectorLength = 5, NeuronsByLayers = new[] { 7, 4, 2 } };
+
+            string problem = FindMemoryProblem(otherStructure);
+
+            StringAssert.Contains("another network structure", problem);
+            StringAssert.Contains("5 7 3 2 instead of 5 7 4 2", problem);
+        }
+
+        [Test]
+        public void FindMemoryProblem_DamagedFile_LineInMessage()
+        {
+            List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
+            lines[2] += " not_a_number";
+            File.WriteAllLines(NetworkMemoryPath, lines);
+
+            string problem = FindMemoryProblem(TestStructure);
+
+            StringAssert.Contains("can't be read", problem);
+            StringAssert.Contains("line 3", problem);
+        }
+
+        [Test]
+        public void FindMemoryProblem_MuchSmallerThanClearMemory_Explained()
+        {
+            // Valid structure, but every weight is "0": the file is much smaller than the clear memory
+            List<string> lines = File.ReadAllLines(ClearMemoryPath)
+                                     .Select((line, index) => index == 0 ? line : ZeroWeights(line))
+                                     .ToList();
+            File.WriteAllLines(NetworkMemoryPath, lines);
+
+            StringAssert.Contains("size differs from the clear memory", FindMemoryProblem(TestStructure));
+        }
+
+        private static string ZeroWeights(string neuronLine)
+        {
+            string[] values = neuronLine.Split(' ');
+
+            return string.Join(" ", values.Select((value, index) => index < 4 ? value : "0"));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" ")]
+        public void CheckMemoryIntegrity_NoMemoryFolder_False(string memoryFolder)
+        {
+            Assert.IsFalse(FileManager.CheckMemoryIntegrity(TestStructure, memoryFolder));
+        }
+
+        [Test]
+        public void TrainingConfiguration_MemoryFolder_DefaultInModel()
+        {
+            var trainingConfig = new TrainingConfiguration();
+            Assert.AreEqual("Memory", trainingConfig.MemoryFolder);
+            Assert.IsFalse(trainingConfig.IsMemoryFolderSet);
+
+            trainingConfig.MemoryFolder = null;
+            Assert.AreEqual("Memory", trainingConfig.MemoryFolder);
+
+            trainingConfig.MemoryFolder = " ";
+            Assert.AreEqual("Memory", trainingConfig.MemoryFolder);
+            Assert.IsFalse(trainingConfig.IsMemoryFolderSet);
+
+            trainingConfig.MemoryFolder = "MyMemory";
+            Assert.AreEqual("MyMemory", trainingConfig.MemoryFolder);
+            Assert.IsTrue(trainingConfig.IsMemoryFolderSet);
+        }
+
         #endregion
 
         #region Datasets

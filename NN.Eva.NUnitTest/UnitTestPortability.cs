@@ -232,16 +232,22 @@ namespace NN.Eva.NUnitTest
             File.SetLastWriteTimeUtc(memoryA, OldWriteTime);
 
             TrainingConfiguration trainingConfig = CreateTrainingConfigurationA(TrainingAlgorithmType.BProp, otherFolder);
+            int errorLogsCount = CountErrorLogs();
+
             networkA.Train(trainingConfig, false, ProcessPriorityClass.Normal);
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
             Assert.IsFalse(Directory.Exists(otherFolder));
             Assert.AreEqual(otherFolder, trainingConfig.MemoryFolder, "The configuration of the user is not changed");
+            Assert.AreEqual(errorLogsCount + 1, CountErrorLogs(), "The warning about the ignored folder is logged");
         }
 
-        [Test]
-        public void Train_NoMemoryFolderInConfiguration_NetworksFolderIsUsed()
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("  ")]
+        public void Train_NoMemoryFolderInConfiguration_NetworksFolderIsUsedWithoutWarning(string memoryFolder)
         {
+            // The network's folder is not the default "Memory":
             string folderA = Path.Combine(_testFolder, "MemoryA");
 
             var networkA = new ServiceEvaNN();
@@ -250,11 +256,24 @@ namespace NN.Eva.NUnitTest
             string memoryA = Path.Combine(folderA, "memory.txt");
             File.SetLastWriteTimeUtc(memoryA, OldWriteTime);
 
-            TrainingConfiguration trainingConfig = CreateTrainingConfigurationA(TrainingAlgorithmType.RProp, null);
+            TrainingConfiguration trainingConfig = CreateTrainingConfigurationA(TrainingAlgorithmType.RProp, memoryFolder);
+            int errorLogsCount = CountErrorLogs();
+
             networkA.Train(trainingConfig, false, ProcessPriorityClass.Normal);
 
             Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
-            Assert.IsNull(trainingConfig.MemoryFolder, "The configuration of the user is not changed");
+            Assert.AreEqual("Memory", trainingConfig.MemoryFolder, "The default folder of the model, the configuration is not changed by Train");
+            Assert.AreEqual(errorLogsCount, CountErrorLogs(), "The default folder is not reported as an ignored one");
+        }
+
+        /// <summary>
+        /// Count of files in the error logs folder (warnings are written there too)
+        /// </summary>
+        private static int CountErrorLogs()
+        {
+            string errorLogsFolder = Path.Combine(".logs", "errorLogs");
+
+            return Directory.Exists(errorLogsFolder) ? Directory.GetFiles(errorLogsFolder).Length : 0;
         }
 
         [Test]

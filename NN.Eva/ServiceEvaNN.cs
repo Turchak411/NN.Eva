@@ -63,24 +63,26 @@ namespace NN.Eva
         /// <param name="printLearnStatistic"></param>
         /// <param name="processPriorityClass"></param>
         /// <param name="unsafeTrainingMode"></param>
-        /// <param name="iterationsToPause"></param>
+        /// <param name="iterationsToPause">Iterations between pauses for testing and printing the progress (positive),
+        /// -1 - without pauses. Pauses do not change the result of training</param>
+        /// <exception cref="ArgumentNullException">trainingConfiguration is null</exception>
+        /// <exception cref="ArgumentOutOfRangeException">StartIteration is negative, EndIteration is not greater than StartIteration
+        /// or iterationsToPause is neither positive nor -1</exception>
         public void Train(TrainingConfiguration trainingConfiguration,
                           bool printLearnStatistic = false,
                           ProcessPriorityClass processPriorityClass = ProcessPriorityClass.Normal,
                           bool unsafeTrainingMode = false,
                           int iterationsToPause = -1)
         {
+            // Before, iterationsToPause <= 0 (except -1) or EndIteration == StartIteration hung the training
+            // (the list of parts grew until OutOfMemoryException):
+            TrainingSchedule.Validate(trainingConfiguration, iterationsToPause);
+
             // Check for unexistent network:
             if (_networkTeacher == null)
             {
                 Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Training failed!");
                 return;
-            }
-
-            // Check for set of iterations to pause:
-            if (iterationsToPause == -1)
-            {
-                iterationsToPause = trainingConfiguration.EndIteration - trainingConfiguration.StartIteration;
             }
 
             // Print warning about using unsafe mode:
@@ -91,7 +93,7 @@ namespace NN.Eva
 
             // The network's memory folder is the one passed to CreateNetwork. Before, BProp saved memory
             // to TrainingConfiguration.MemoryFolder while the network was reloaded from the other folder:
-            if (!string.IsNullOrWhiteSpace(trainingConfiguration.MemoryFolder) &&
+            if (trainingConfiguration.IsMemoryFolderSet &&
                 !_networkTeacher.MemoryLocation.IsSameFolder(trainingConfiguration.MemoryFolder))
             {
                 Logger.LogWarning(WarningType.TrainingMemoryFolderIgnored,
@@ -124,7 +126,7 @@ namespace NN.Eva
         {
             if (_networkTeacher == null)
             {
-                Logger.LogError(ErrorType.TrainError, "Training failed! Please, create the Network first!");
+                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Handling failed!");
                 return null;
             }
 

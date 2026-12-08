@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using NN.Eva.Core;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.RL.Services;
@@ -20,10 +21,15 @@ namespace NN.Eva.RL
         /// <param name="trainingConfiguration">*Only BProp available to agent retraining</param>
         /// <param name="networkStructure">Network's structure</param>
         /// <returns>Returns success result of Agent creating</returns>
+        /// <exception cref="ArgumentNullException">trainingConfiguration is null</exception>
+        /// <exception cref="ArgumentOutOfRangeException">StartIteration is negative or EndIteration is not greater than StartIteration
+        /// (before, EndIteration == StartIteration hung the first re-training)</exception>
         public bool CreateAgent(RLConfigModelTraining configModel,
                                 NetworkStructure networkStructure,
                                 TrainingConfigurationLite trainingConfiguration)
         {
+            TrainingSchedule.Validate(trainingConfiguration, TrainingSchedule.WithoutPauses);
+
             _networkStructure = networkStructure;
 
             if (FileManager.CheckMemoryIntegrity(networkStructure, trainingConfiguration.MemoryFolder))
@@ -86,7 +92,7 @@ namespace NN.Eva.RL
         {
             if (_RLManager == null)
             {
-                Logger.LogError(ErrorType.TrainError, "Training failed! Please, create the Network first!");
+                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Agent using failed! Please, create the Agent first!");
                 return null;
             }
 
@@ -140,7 +146,7 @@ namespace NN.Eva.RL
                 stopWatch.Stop();
                 TimeSpan ts = stopWatch.Elapsed;
 
-                string elapsedTime = String.Format("{0:00}:{1:00}:{2:00}", ts.Hours, ts.Minutes, ts.Seconds);
+                string elapsedTime = Logger.FormatElapsedTime(ts);
                 Console.WriteLine("Time spend: " + elapsedTime);
 
                 return agentResult;
