@@ -8,6 +8,7 @@ using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.Services.WeightsGenerator;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -78,7 +79,7 @@ namespace NN.Eva.NUnitTest
             CollectionAssert.AreEqual(new[] { "networks", "layers", "neurons", "neurons" }.Concat(Enumerable.Repeat("weights", 7)),
                                       batches.Select(batch => batch.TableName));
             CollectionAssert.AreEqual(new[] { 1, 3, 10, 2, 10, 10, 10, 10, 10, 10, 2 }, batches.Select(batch => batch.RowsCount));
-            Assert.AreEqual(WeightsCount(Structure), batches.Where(batch => batch.TableName == "weights").Sum(batch => batch.RowsCount));
+            ClassicAssert.AreEqual(WeightsCount(Structure), batches.Where(batch => batch.TableName == "weights").Sum(batch => batch.RowsCount));
         }
 
         [Test]
@@ -89,8 +90,8 @@ namespace NN.Eva.NUnitTest
             List<DBInsertBatch> batches = DBInserter.BuildInsertBatches(record, 2);
 
             // The columns are named (before, "INSERT INTO layers VALUES(...)" depended on the order of the table's columns):
-            Assert.AreEqual("INSERT INTO `layers` (`id`, `userId`, `networkId`, `number`) VALUES (@p0, @p1, @p2, @p3), (@p4, @p5, @p6, @p7)", batches[1].Query);
-            Assert.AreEqual("INSERT INTO `layers` (`id`, `userId`, `networkId`, `number`) VALUES (@p0, @p1, @p2, @p3)", batches[2].Query);
+            ClassicAssert.AreEqual("INSERT INTO `layers` (`id`, `userId`, `networkId`, `number`) VALUES (@p0, @p1, @p2, @p3), (@p4, @p5, @p6, @p7)", batches[1].Query);
+            ClassicAssert.AreEqual("INSERT INTO `layers` (`id`, `userId`, `networkId`, `number`) VALUES (@p0, @p1, @p2, @p3)", batches[2].Query);
 
             foreach (DBInsertBatch batch in batches)
             {
@@ -98,7 +99,7 @@ namespace NN.Eva.NUnitTest
                 StringAssert.DoesNotContain(UserId.ToString(), batch.Query);
 
                 int columnsCount = batch.Values.Count / batch.RowsCount;
-                Assert.AreEqual(batch.RowsCount * columnsCount, batch.Values.Count);
+                ClassicAssert.AreEqual(batch.RowsCount * columnsCount, batch.Values.Count);
 
                 for (int i = 0; i < batch.Values.Count; i++)
                 {
@@ -119,21 +120,21 @@ namespace NN.Eva.NUnitTest
 
             // Columns: networks (id, userId, savingDate, networkStructure, iterations):
             object[] networkRow = GetRows(batches, "networks", 5).Single();
-            Assert.AreEqual(network.Id.ToString(), networkRow[0]);
-            Assert.AreEqual(UserId.ToString(), networkRow[1]);
-            Assert.AreEqual("5 7 3 2", networkRow[3]);
-            Assert.AreEqual(42, networkRow[4]);
+            ClassicAssert.AreEqual(network.Id.ToString(), networkRow[0]);
+            ClassicAssert.AreEqual(UserId.ToString(), networkRow[1]);
+            ClassicAssert.AreEqual("5 7 3 2", networkRow[3]);
+            ClassicAssert.AreEqual(42, networkRow[4]);
 
             // layers (id, userId, networkId, number):
             List<object[]> layerRows = GetRows(batches, "layers", 4);
             CollectionAssert.AreEqual(record.Layers.Select(layer => layer.Id.ToString()), layerRows.Select(row => row[0]));
             CollectionAssert.AreEqual(new[] { 0, 1, 2 }, layerRows.Select(row => row[3]));
-            Assert.IsTrue(layerRows.All(row => (string)row[2] == network.Id.ToString()));
+            ClassicAssert.IsTrue(layerRows.All(row => (string)row[2] == network.Id.ToString()));
 
             // neurons (id, userId, layerId, number, offsetValue, offsetWeight) and weights (id, userId, neuronId, number, value):
             List<object[]> neuronRows = GetRows(batches, "neurons", 6);
             List<object[]> weightRows = GetRows(batches, "weights", 5);
-            Assert.AreEqual(Structure.NeuronsByLayers.Sum(), neuronRows.Count);
+            ClassicAssert.AreEqual(Structure.NeuronsByLayers.Sum(), neuronRows.Count);
 
             var neuronsById = neuronRows.ToDictionary(row => (string)row[0]);
 
@@ -144,10 +145,10 @@ namespace NN.Eva.NUnitTest
                     NeuronDBRecord neuron = record.Layers[i].Neurons[k];
                     object[] neuronRow = neuronsById[neuron.Id.ToString()];
 
-                    Assert.AreEqual(record.Layers[i].Id.ToString(), neuronRow[2]);
-                    Assert.AreEqual(k, neuronRow[3]);
-                    Assert.AreEqual(1.0, neuronRow[4]);
-                    Assert.AreEqual(neuron.OffsetWeight, neuronRow[5]);
+                    ClassicAssert.AreEqual(record.Layers[i].Id.ToString(), neuronRow[2]);
+                    ClassicAssert.AreEqual(k, neuronRow[3]);
+                    ClassicAssert.AreEqual(1.0, neuronRow[4]);
+                    ClassicAssert.AreEqual(neuron.OffsetWeight, neuronRow[5]);
 
                     // The weights of the neuron, ordered by number, are the weights of the network:
                     double[] weights = weightRows.Where(row => (string)row[2] == neuron.Id.ToString())
@@ -159,7 +160,7 @@ namespace NN.Eva.NUnitTest
                 }
             }
 
-            Assert.AreEqual(weightRows.Count, weightRows.Select(row => row[0]).Distinct().Count(), "Every weight row has its own id");
+            ClassicAssert.AreEqual(weightRows.Count, weightRows.Select(row => row[0]).Distinct().Count(), "Every weight row has its own id");
         }
 
         [Test]
@@ -171,8 +172,8 @@ namespace NN.Eva.NUnitTest
 
             List<DBInsertBatch> batches = DBInserter.BuildInsertBatches(record, DBInserter.RowsPerInsert);
 
-            Assert.AreEqual(1 + 1 + 1 + 100, batches.Count);
-            Assert.LessOrEqual(batches.Max(batch => batch.Values.Count), 6 * DBInserter.RowsPerInsert);
+            ClassicAssert.AreEqual(1 + 1 + 1 + 100, batches.Count);
+            ClassicAssert.LessOrEqual(batches.Max(batch => batch.Values.Count), 6 * DBInserter.RowsPerInsert);
         }
 
         [Test]
@@ -182,8 +183,8 @@ namespace NN.Eva.NUnitTest
             NetworkDBRecord record = CreateNetwork(Structure).ToDBRecord(1, "", UserId);
 
             // Before, the local time of the saving machine:
-            Assert.AreEqual(DateTimeKind.Utc, record.SavingDate.Kind);
-            Assert.AreEqual(0, record.SavingDate.Millisecond);
+            ClassicAssert.AreEqual(DateTimeKind.Utc, record.SavingDate.Kind);
+            ClassicAssert.AreEqual(0, record.SavingDate.Millisecond);
             Assert.That(record.SavingDate, Is.InRange(before, DateTime.UtcNow));
         }
 
@@ -191,10 +192,10 @@ namespace NN.Eva.NUnitTest
         public void Queries_NameTheirColumns()
         {
             // Before, "SELECT *" was read by column positions:
-            Assert.AreEqual("SELECT `id` FROM `layers` WHERE `networkId` = @id ORDER BY `number`", DBSelector.LayersByNetworkQuery);
-            Assert.AreEqual("SELECT `id`, `offsetValue`, `offsetWeight` FROM `neurons` WHERE `layerId` = @id ORDER BY `number`", DBSelector.NeuronsByLayerQuery);
-            Assert.AreEqual("SELECT `value` FROM `weights` WHERE `neuronId` = @id ORDER BY `number`", DBSelector.WeightsByNeuronQuery);
-            Assert.AreEqual("DELETE FROM `weights` WHERE `neuronId` = @id", DBSchema.DeleteQuery(DBSchema.Weights, DBSchema.NeuronIdColumn));
+            ClassicAssert.AreEqual("SELECT `id` FROM `layers` WHERE `networkId` = @id ORDER BY `number`", DBSelector.LayersByNetworkQuery);
+            ClassicAssert.AreEqual("SELECT `id`, `offsetValue`, `offsetWeight` FROM `neurons` WHERE `layerId` = @id ORDER BY `number`", DBSelector.NeuronsByLayerQuery);
+            ClassicAssert.AreEqual("SELECT `value` FROM `weights` WHERE `neuronId` = @id ORDER BY `number`", DBSelector.WeightsByNeuronQuery);
+            ClassicAssert.AreEqual("DELETE FROM `weights` WHERE `neuronId` = @id", DBSchema.DeleteQuery(DBSchema.Weights, DBSchema.NeuronIdColumn));
         }
 
         /// <summary>
@@ -207,7 +208,7 @@ namespace NN.Eva.NUnitTest
             while (!File.Exists(Path.Combine(folder, "docs", "database", "schema.sql")))
             {
                 folder = Path.GetDirectoryName(folder);
-                Assert.IsNotNull(folder, "docs/database/schema.sql is not found");
+                ClassicAssert.IsNotNull(folder, "docs/database/schema.sql is not found");
             }
 
             var tables = new Dictionary<string, List<string>>();
@@ -261,17 +262,17 @@ namespace NN.Eva.NUnitTest
         {
             string memoryFolder = Path.Combine(_folder, "Users", UserId.ToString(), "Memory");
             var service = new ServiceEvaNN();
-            Assert.IsTrue(service.CreateNetwork(memoryFolder, Structure));
+            ClassicAssert.IsTrue(service.CreateNetwork(memoryFolder, Structure));
 
             // A local backup without the database:
-            Assert.IsTrue(service.BackupMemory(memoryFolder));
-            Assert.AreEqual(1, Directory.GetDirectories(Path.Combine(memoryFolder, ".memory_backups")).Length);
+            ClassicAssert.IsTrue(service.BackupMemory(memoryFolder));
+            ClassicAssert.AreEqual(1, Directory.GetDirectories(Path.Combine(memoryFolder, ".memory_backups")).Length);
 
             // The user id is passed explicitly, so the database configuration is required:
             Assert.Throws<ArgumentNullException>(() => service.BackupMemory(memoryFolder, null, UserId));
 
 #pragma warning disable CS0618 // the overload that parses the user id from the folder
-            Assert.IsTrue(service.BackupMemory(memoryFolder, null));
+            ClassicAssert.IsTrue(service.BackupMemory(memoryFolder, null));
 #pragma warning restore CS0618
         }
 

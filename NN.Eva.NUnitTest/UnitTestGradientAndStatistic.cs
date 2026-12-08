@@ -7,6 +7,7 @@ using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.Services.WeightsGenerator;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -74,7 +75,7 @@ namespace NN.Eva.NUnitTest
             double error = network.Teach(Input, Target, learningRate);
             List<double> stepped = network.ExportParameters().ToVector();
 
-            Assert.AreEqual(GetError(parameters, structure), error, 1e-12, "Teach returns the error before the step");
+            ClassicAssert.AreEqual(GetError(parameters, structure), error, 1e-12, "Teach returns the error before the step");
 
             const double h = 1e-6;
 
@@ -88,7 +89,7 @@ namespace NN.Eva.NUnitTest
                 double numericalGradient = (GetError(plus, structure) - GetError(minus, structure)) / (2 * h);
                 double bpropGradient = -(stepped[i] - parameters[i]) / learningRate;
 
-                Assert.AreEqual(numericalGradient, bpropGradient, 1e-5 + 1e-3 * Math.Abs(numericalGradient),
+                ClassicAssert.AreEqual(numericalGradient, bpropGradient, 1e-5 + 1e-3 * Math.Abs(numericalGradient),
                                 $"Parameter {i} of {parameters.Count} (weights, then biases)");
             }
         }
@@ -100,8 +101,8 @@ namespace NN.Eva.NUnitTest
         [Test]
         public void IsClassificationSet_OnlyZerosAndOnes()
         {
-            Assert.IsTrue(NetworksTeacher.IsClassificationSet(new List<double[]> { new double[] { 0, 1 }, new double[] { 1, 1 } }));
-            Assert.IsFalse(NetworksTeacher.IsClassificationSet(new List<double[]> { new double[] { 0, 1 }, new double[] { 0.5, 1 } }));
+            ClassicAssert.IsTrue(NetworksTeacher.IsClassificationSet(new List<double[]> { new double[] { 0, 1 }, new double[] { 1, 1 } }));
+            ClassicAssert.IsFalse(NetworksTeacher.IsClassificationSet(new List<double[]> { new double[] { 0, 1 }, new double[] { 0.5, 1 } }));
         }
 
         [TestCase(new double[] { 1, 0 }, new double[] { 0.51, 0.49 }, true)]
@@ -111,7 +112,7 @@ namespace NN.Eva.NUnitTest
         [TestCase(new double[] { 1, 0 }, new double[] { 0.9 }, false)]
         public void IsAnswerCorrect_Classification_SideOfThreshold(double[] expected, double[] actual, bool isCorrect)
         {
-            Assert.AreEqual(isCorrect, NetworksTeacher.IsAnswerCorrect(expected, actual, true));
+            ClassicAssert.AreEqual(isCorrect, NetworksTeacher.IsAnswerCorrect(expected, actual, true));
         }
 
         [TestCase(0.5, 0.509, true)]
@@ -122,7 +123,7 @@ namespace NN.Eva.NUnitTest
         [TestCase(0.0, 0.001, false)]
         public void IsAnswerCorrect_Regression_TwoPercentOfTarget(double expected, double actual, bool isCorrect)
         {
-            Assert.AreEqual(isCorrect, NetworksTeacher.IsAnswerCorrect(new[] { expected }, new[] { actual }, false));
+            ClassicAssert.AreEqual(isCorrect, NetworksTeacher.IsAnswerCorrect(new[] { expected }, new[] { actual }, false));
         }
 
         [Test]
@@ -143,7 +144,7 @@ namespace NN.Eva.NUnitTest
             new Generator().GenerateMemory(2, structure.NeuronsByLayers, location.ClearMemoryFilePath, new Random(1));
 
             var network = new ServiceEvaNN();
-            Assert.IsTrue(network.CreateNetwork(location.FolderPath, structure));
+            ClassicAssert.IsTrue(network.CreateNetwork(location.FolderPath, structure));
 
             string inputPath = Path.Combine(folder, "inputSets.txt");
             string outputPath = Path.Combine(folder, "outputSets.txt");

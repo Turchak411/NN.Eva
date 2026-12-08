@@ -6,6 +6,7 @@ using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -79,7 +80,7 @@ namespace NN.Eva.NUnitTest
             });
 
             // Before: 1296 bytes per example for 20-32-16-1
-            Assert.Less(allocated, MaxAllocatedBytes);
+            ClassicAssert.Less(allocated, MaxAllocatedBytes);
         }
 
         [Test]
@@ -94,7 +95,7 @@ namespace NN.Eva.NUnitTest
             long allocated = MeasureAllocatedBytes(() => network.Train(inputs, outputs));
 
             // Before: about 6000 bytes per example (LINQ in the error calculation, new arrays in the forward pass)
-            Assert.Less(allocated, MaxAllocatedBytes);
+            ClassicAssert.Less(allocated, MaxAllocatedBytes);
         }
 
         [Test]

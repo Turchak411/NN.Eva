@@ -8,6 +8,7 @@ using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -45,7 +46,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         private static NetworkParameters CreateParameters(int seed)
@@ -58,7 +59,7 @@ namespace NN.Eva.NUnitTest
 
         private static void AssertEqual(NetworkParameters expected, NetworkParameters actual)
         {
-            Assert.AreEqual(expected.InputVectorLength, actual.InputVectorLength);
+            ClassicAssert.AreEqual(expected.InputVectorLength, actual.InputVectorLength);
             CollectionAssert.AreEqual(expected.ToVector(), actual.ToVector());
         }
 
@@ -116,7 +117,7 @@ namespace NN.Eva.NUnitTest
             AssertEqual(parameters, NetworkParameters.FromMemory(FileManager.ReadMemoryFile(path), Structure));
             // The chromosome of the file is the same vector:
             CollectionAssert.AreEqual(parameters.ToVector(), Chromosome.Load(path, Structure));
-            Assert.IsTrue(new MemoryChecker().IsValid(path, Structure));
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(path, Structure));
         }
 
         [Test]
@@ -132,9 +133,9 @@ namespace NN.Eva.NUnitTest
 
             string expected = File.ReadAllText(Path.Combine(folder, "parameters.txt"));
 
-            Assert.AreEqual(expected, File.ReadAllText(Path.Combine(folder, "bProp.txt")));
-            Assert.AreEqual(expected, File.ReadAllText(Path.Combine(folder, "rProp.txt")));
-            Assert.AreEqual(expected, File.ReadAllText(Path.Combine(folder, "geneticAlg.txt")));
+            ClassicAssert.AreEqual(expected, File.ReadAllText(Path.Combine(folder, "bProp.txt")));
+            ClassicAssert.AreEqual(expected, File.ReadAllText(Path.Combine(folder, "rProp.txt")));
+            ClassicAssert.AreEqual(expected, File.ReadAllText(Path.Combine(folder, "geneticAlg.txt")));
         }
 
         [Test]
@@ -143,12 +144,12 @@ namespace NN.Eva.NUnitTest
             NetworkParameters parameters = CreateParameters(5);
             var vector = parameters.ToVector();
 
-            Assert.AreEqual(3 * 4 + 4 * 2 + 4 + 2, vector.Count);
-            Assert.AreEqual(parameters.Weights[0][0][0], vector[0]);
-            Assert.AreEqual(parameters.Weights[0][1][0], vector[3], "Neuron by neuron");
-            Assert.AreEqual(parameters.Weights[1][0][0], vector[12], "Layer by layer");
-            Assert.AreEqual(parameters.Biases[0][0], vector[20], "The biases follow all weights");
-            Assert.AreEqual(parameters.Biases[1][1], vector[25]);
+            ClassicAssert.AreEqual(3 * 4 + 4 * 2 + 4 + 2, vector.Count);
+            ClassicAssert.AreEqual(parameters.Weights[0][0][0], vector[0]);
+            ClassicAssert.AreEqual(parameters.Weights[0][1][0], vector[3], "Neuron by neuron");
+            ClassicAssert.AreEqual(parameters.Weights[1][0][0], vector[12], "Layer by layer");
+            ClassicAssert.AreEqual(parameters.Biases[0][0], vector[20], "The biases follow all weights");
+            ClassicAssert.AreEqual(parameters.Biases[1][1], vector[25]);
         }
 
         [Test]
@@ -197,8 +198,8 @@ namespace NN.Eva.NUnitTest
 
             teacher.Train();
 
-            Assert.IsTrue(teacher.LastTrainingSuccess);
-            Assert.AreNotSame(networkBefore, teacher.Network, "Network is the trained network (before, it was not changed)");
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.AreNotSame(networkBefore, teacher.Network, "Network is the trained network (before, it was not changed)");
 
             // The trained network in memory is the one saved to the file:
             NetworkParameters saved = NetworkParameters.FromMemory(FileManager.ReadMemoryFile(_memoryLocation.NetworkMemoryFilePath), Structure);
@@ -208,7 +209,7 @@ namespace NN.Eva.NUnitTest
             {
                 // The first population has copies of Network and the best chromosome survives, so the result is
                 // not worse than the start (from the saturated network of the file the error would stay large)
-                Assert.LessOrEqual(GetError(saved), GetError(start));
+                ClassicAssert.LessOrEqual(GetError(saved), GetError(start));
             }
             else
             {
@@ -219,7 +220,7 @@ namespace NN.Eva.NUnitTest
 
                 for (int i = 0; i < startVector.Count; i++)
                 {
-                    Assert.AreEqual(startVector[i], savedVector[i], 0.1, $"Parameter {i}");
+                    ClassicAssert.AreEqual(startVector[i], savedVector[i], 0.1, $"Parameter {i}");
                 }
             }
         }

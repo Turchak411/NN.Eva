@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using NN.Eva.Models;
 using NN.Eva.Models.RL;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
     /// <summary>
-    /// Defaults and checks of the models. Before, the tests checked Assert.IsNotNull of a just created object
+    /// Defaults and checks of the models. Before, the tests checked ClassicAssert.IsNotNull of a just created object
     /// (always true, for the structure TrainObject - by definition)
     /// </summary>
     public class UnitTestModels
@@ -17,9 +18,9 @@ namespace NN.Eva.NUnitTest
         {
             var structure = new NetworkStructure { InputVectorLength = 2, NeuronsByLayers = new[] { 3, 1 } };
 
-            Assert.IsNull(structure.FindProblem());
-            Assert.AreEqual(ActivationFunction.Sigmoid, structure.ActivationFunction, "Default activation function (as before)");
-            Assert.AreEqual(1.0, structure.Alpha);
+            ClassicAssert.IsNull(structure.FindProblem());
+            ClassicAssert.AreEqual(ActivationFunction.Sigmoid, structure.ActivationFunction, "Default activation function (as before)");
+            ClassicAssert.AreEqual(1.0, structure.Alpha);
         }
 
         private static IEnumerable<TestCaseData> InvalidStructures()
@@ -36,7 +37,7 @@ namespace NN.Eva.NUnitTest
         [TestCaseSource(nameof(InvalidStructures))]
         public void NetworkStructure_Invalid_Problem(NetworkStructure structure)
         {
-            Assert.IsNotNull(structure.FindProblem());
+            ClassicAssert.IsNotNull(structure.FindProblem());
         }
 
         [Test]
@@ -44,17 +45,17 @@ namespace NN.Eva.NUnitTest
         {
             var configuration = new TrainingConfiguration();
 
-            Assert.AreEqual(TrainingAlgorithmType.BProp, configuration.TrainingAlgorithmType);
-            Assert.AreEqual(0.01, configuration.LearningRate);
-            Assert.AreEqual(150000, configuration.LearningRateDecayIterations);
-            Assert.AreEqual(0, configuration.ValidationSetSize);
-            Assert.AreEqual(100, configuration.ProgressReportInterval);
-            Assert.AreEqual("Memory", configuration.MemoryFolder);
-            Assert.IsNull(configuration.DatasetColumnSeparator);
-            Assert.IsFalse(configuration.DatasetHasHeader);
-            Assert.IsFalse(configuration.ShuffleTrainingSets);
-            Assert.IsNull(configuration.Progress);
-            Assert.IsNotNull(configuration.GeneticAlgorithmSettings);
+            ClassicAssert.AreEqual(TrainingAlgorithmType.BProp, configuration.TrainingAlgorithmType);
+            ClassicAssert.AreEqual(0.01, configuration.LearningRate);
+            ClassicAssert.AreEqual(150000, configuration.LearningRateDecayIterations);
+            ClassicAssert.AreEqual(0, configuration.ValidationSetSize);
+            ClassicAssert.AreEqual(100, configuration.ProgressReportInterval);
+            ClassicAssert.AreEqual("Memory", configuration.MemoryFolder);
+            ClassicAssert.IsNull(configuration.DatasetColumnSeparator);
+            ClassicAssert.IsFalse(configuration.DatasetHasHeader);
+            ClassicAssert.IsFalse(configuration.ShuffleTrainingSets);
+            ClassicAssert.IsNull(configuration.Progress);
+            ClassicAssert.IsNotNull(configuration.GeneticAlgorithmSettings);
         }
 
         [Test]
@@ -72,8 +73,8 @@ namespace NN.Eva.NUnitTest
             Assert.Throws<ArgumentException>(() => configuration.DatasetColumnSeparator = '.');
 
             // The configuration is not changed by a refused value:
-            Assert.AreEqual(0, configuration.ValidationSetSize);
-            Assert.AreEqual(0.01, configuration.LearningRate);
+            ClassicAssert.AreEqual(0, configuration.ValidationSetSize);
+            ClassicAssert.AreEqual(0.01, configuration.LearningRate);
         }
 
         [TestCase(null)]
@@ -81,8 +82,8 @@ namespace NN.Eva.NUnitTest
         [TestCase("  ")]
         public void MemoryFolder_NotSet_DefaultFolder(string memoryFolder)
         {
-            Assert.AreEqual("Memory", new TrainingConfiguration { MemoryFolder = memoryFolder }.MemoryFolder);
-            Assert.AreEqual("Memory", new TrainingConfigurationLite { MemoryFolder = memoryFolder }.MemoryFolder);
+            ClassicAssert.AreEqual("Memory", new TrainingConfiguration { MemoryFolder = memoryFolder }.MemoryFolder);
+            ClassicAssert.AreEqual("Memory", new TrainingConfigurationLite { MemoryFolder = memoryFolder }.MemoryFolder);
         }
 
         [Test]
@@ -91,10 +92,10 @@ namespace NN.Eva.NUnitTest
             double[] vector = { 0.5, 1.5 };
             var trainObject = new TrainObject("row", vector);
 
-            Assert.AreEqual("row", trainObject.Content);
-            Assert.AreSame(vector, trainObject.VectorValues);
-            Assert.AreEqual(trainObject._content, trainObject.Content, "The obsolete fields work as before");
-            Assert.AreSame(trainObject._vectorValues, trainObject.VectorValues);
+            ClassicAssert.AreEqual("row", trainObject.Content);
+            ClassicAssert.AreSame(vector, trainObject.VectorValues);
+            ClassicAssert.AreEqual(trainObject._content, trainObject.Content, "The obsolete fields work as before");
+            ClassicAssert.AreSame(trainObject._vectorValues, trainObject.VectorValues);
         }
 
         [Test]
@@ -102,10 +103,10 @@ namespace NN.Eva.NUnitTest
         {
             var configModel = new RLConfigModelTraining(new RLConfigModel { ActionsCount = 3 });
 
-            Assert.AreEqual(3, configModel.ActionsCount);
-            Assert.AreEqual(0.1, configModel.PositivePrice);
-            Assert.AreEqual(-0.1, configModel.NegativePrice);
-            Assert.AreEqual(0.0, configModel.GreedyChance);
+            ClassicAssert.AreEqual(3, configModel.ActionsCount);
+            ClassicAssert.AreEqual(0.1, configModel.PositivePrice);
+            ClassicAssert.AreEqual(-0.1, configModel.NegativePrice);
+            ClassicAssert.AreEqual(0.0, configModel.GreedyChance);
             CollectionAssert.IsEmpty(configModel.MainTail);
             CollectionAssert.IsEmpty(configModel.FantomTail);
         }

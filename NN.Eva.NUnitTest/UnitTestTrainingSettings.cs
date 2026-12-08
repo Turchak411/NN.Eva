@@ -6,6 +6,7 @@ using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.Services.WeightsGenerator;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -29,7 +30,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         #region Learning rate
@@ -40,23 +41,23 @@ namespace NN.Eva.NUnitTest
             var configuration = new TrainingConfiguration { StartIteration = 400000, EndIteration = 700000 };
 
             // Before: 0.01 · 0.1^(400000 / 150000) ≈ 2·10⁻⁵ at the first iteration
-            Assert.AreEqual(0.01, SingleNetworkTeacher.GetLearningRate(configuration, 400000), 1e-15);
-            Assert.AreEqual(0.001, SingleNetworkTeacher.GetLearningRate(configuration, 550000), 1e-15);
+            ClassicAssert.AreEqual(0.01, SingleNetworkTeacher.GetLearningRate(configuration, 400000), 1e-15);
+            ClassicAssert.AreEqual(0.001, SingleNetworkTeacher.GetLearningRate(configuration, 550000), 1e-15);
 
             // A part of the training continues the schedule of the whole training:
             TrainingConfiguration part = configuration.ForPart(550000, 600000);
-            Assert.AreEqual(0.001, SingleNetworkTeacher.GetLearningRate(part, 550000), 1e-15);
+            ClassicAssert.AreEqual(0.001, SingleNetworkTeacher.GetLearningRate(part, 550000), 1e-15);
         }
 
         [Test]
         public void LearningRate_Configurable()
         {
             var configuration = new TrainingConfiguration { StartIteration = 0, EndIteration = 100, LearningRate = 0.5, LearningRateDecayIterations = 10 };
-            Assert.AreEqual(0.5, SingleNetworkTeacher.GetLearningRate(configuration, 0), 1e-15);
-            Assert.AreEqual(0.05, SingleNetworkTeacher.GetLearningRate(configuration, 10), 1e-15);
+            ClassicAssert.AreEqual(0.5, SingleNetworkTeacher.GetLearningRate(configuration, 0), 1e-15);
+            ClassicAssert.AreEqual(0.05, SingleNetworkTeacher.GetLearningRate(configuration, 10), 1e-15);
 
             configuration.LearningRateDecayIterations = 0;
-            Assert.AreEqual(0.5, SingleNetworkTeacher.GetLearningRate(configuration, 99), "0 - the rate does not decrease");
+            ClassicAssert.AreEqual(0.5, SingleNetworkTeacher.GetLearningRate(configuration, 99), "0 - the rate does not decrease");
         }
 
         [TestCase(0.0)]
@@ -96,24 +97,24 @@ namespace NN.Eva.NUnitTest
 
             TrainingConfiguration part = configuration.ForPart(40, 70);
 
-            Assert.AreEqual(3, part.ProgressReportInterval);
-            Assert.AreSame(configuration.Progress, part.Progress);
-            Assert.AreSame(configuration.GeneticAlgorithmSettings, part.GeneticAlgorithmSettings);
+            ClassicAssert.AreEqual(3, part.ProgressReportInterval);
+            ClassicAssert.AreSame(configuration.Progress, part.Progress);
+            ClassicAssert.AreSame(configuration.GeneticAlgorithmSettings, part.GeneticAlgorithmSettings);
 
-            Assert.AreEqual(40, part.StartIteration);
-            Assert.AreEqual(70, part.EndIteration);
-            Assert.AreEqual(10, part.ScheduleStartIteration);
-            Assert.AreEqual(TrainingAlgorithmType.RProp, part.TrainingAlgorithmType);
-            Assert.AreEqual("Folder", part.MemoryFolder);
-            Assert.AreEqual(';', part.DatasetColumnSeparator);
-            Assert.AreEqual(20, part.ValidationSetSize);
-            Assert.AreEqual(0.3, part.LearningRate);
-            Assert.AreEqual(7, part.LearningRateDecayIterations);
-            Assert.IsTrue(part.ShuffleTrainingSets);
-            Assert.AreEqual(5, part.ShuffleSeed);
+            ClassicAssert.AreEqual(40, part.StartIteration);
+            ClassicAssert.AreEqual(70, part.EndIteration);
+            ClassicAssert.AreEqual(10, part.ScheduleStartIteration);
+            ClassicAssert.AreEqual(TrainingAlgorithmType.RProp, part.TrainingAlgorithmType);
+            ClassicAssert.AreEqual("Folder", part.MemoryFolder);
+            ClassicAssert.AreEqual(';', part.DatasetColumnSeparator);
+            ClassicAssert.AreEqual(20, part.ValidationSetSize);
+            ClassicAssert.AreEqual(0.3, part.LearningRate);
+            ClassicAssert.AreEqual(7, part.LearningRateDecayIterations);
+            ClassicAssert.IsTrue(part.ShuffleTrainingSets);
+            ClassicAssert.AreEqual(5, part.ShuffleSeed);
 
-            Assert.AreEqual(10, configuration.StartIteration, "The configuration of the user is not changed");
-            Assert.IsNull(configuration.ScheduleStartIteration);
+            ClassicAssert.AreEqual(10, configuration.StartIteration, "The configuration of the user is not changed");
+            ClassicAssert.IsNull(configuration.ScheduleStartIteration);
         }
 
         #endregion
@@ -150,7 +151,7 @@ namespace NN.Eva.NUnitTest
             {
                 teacher.TrainingConfiguration = configuration.ForPart(part.Start, part.End);
                 teacher.Train();
-                Assert.IsTrue(teacher.LastTrainingSuccess);
+                ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
             }
 
             return File.ReadAllText(_memoryLocation.NetworkMemoryFilePath);
@@ -161,10 +162,10 @@ namespace NN.Eva.NUnitTest
         {
             string shuffled = TrainBProp(true, 5, 30, -1);
 
-            Assert.AreEqual(shuffled, TrainBProp(true, 5, 30, -1), "The same seed gives the same result");
-            Assert.AreEqual(shuffled, TrainBProp(true, 5, 30, 7), "The order of an iteration does not depend on the parts");
-            Assert.AreNotEqual(shuffled, TrainBProp(false, null, 30, -1), "Control: the dataset order gives another result");
-            Assert.AreNotEqual(shuffled, TrainBProp(true, 6, 30, -1), "Control: another seed gives another order");
+            ClassicAssert.AreEqual(shuffled, TrainBProp(true, 5, 30, -1), "The same seed gives the same result");
+            ClassicAssert.AreEqual(shuffled, TrainBProp(true, 5, 30, 7), "The order of an iteration does not depend on the parts");
+            ClassicAssert.AreNotEqual(shuffled, TrainBProp(false, null, 30, -1), "Control: the dataset order gives another result");
+            ClassicAssert.AreNotEqual(shuffled, TrainBProp(true, 6, 30, -1), "Control: another seed gives another order");
         }
 
         [Test]
@@ -193,7 +194,7 @@ namespace NN.Eva.NUnitTest
                 Directory.Delete(location.FolderPath, true);
             }
 
-            Assert.IsTrue(FileManager.PrepareMemory(location, structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(location, structure));
             NetworkMemory memory = FileManager.ReadClearMemory(location);
 
             for (int layer = 0; layer < structure.NeuronsByLayers.Length; layer++)
@@ -205,17 +206,17 @@ namespace NN.Eva.NUnitTest
                                              .SelectMany(neuron => memory.GetNeuron(layer, neuron).Weights).ToArray();
 
                 // Before: [-0.5, 0.5) for any number of inputs
-                Assert.LessOrEqual(weights.Max(Math.Abs), limit, $"layer {layer}");
-                Assert.Greater(weights.Max(Math.Abs), limit * 0.8, $"layer {layer}: the whole range is used");
+                ClassicAssert.LessOrEqual(weights.Max(Math.Abs), limit, $"layer {layer}");
+                ClassicAssert.Greater(weights.Max(Math.Abs), limit * 0.8, $"layer {layer}: the whole range is used");
 
                 for (int neuron = 0; neuron < structure.NeuronsByLayers[layer]; neuron++)
                 {
                     NeuronMemory neuronMemory = memory.GetNeuron(layer, neuron);
-                    Assert.AreEqual(0.0, neuronMemory.OffsetValue * neuronMemory.OffsetWeight, "Bias 0 (before: 0.5 · (-1))");
+                    ClassicAssert.AreEqual(0.0, neuronMemory.OffsetValue * neuronMemory.OffsetWeight, "Bias 0 (before: 0.5 · (-1))");
                 }
             }
 
-            Assert.AreEqual(Math.Sqrt(6.0 / 150), Generator.GetXavierLimit(100, 50), 1e-15);
+            ClassicAssert.AreEqual(Math.Sqrt(6.0 / 150), Generator.GetXavierLimit(100, 50), 1e-15);
         }
 
         #endregion

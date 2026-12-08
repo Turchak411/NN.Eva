@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using NN.Eva.Core.GeneticAlgorithm;
 using NN.Eva.Models;
 using NN.Eva.Models.GeneticAlgorithm;
 using NN.Eva.Services;
 using NN.Eva.Services.WeightsGenerator;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -81,14 +83,14 @@ namespace NN.Eva.NUnitTest
         {
             CreateMemory(seed);
 
-            Assert.IsTrue(CreateTeacher(seed, xor).Train(0, generations, _memoryPath, Reporter()));
+            ClassicAssert.IsTrue(CreateTeacher(seed, xor).Train(0, generations, _memoryPath, Reporter()));
 
             // Before: about 0.185 for every input, the error of the population did not decrease
             List<double[]> outputs = Outputs(xor);
 
             for (int i = 0; i < Inputs.Count; i++)
             {
-                Assert.AreEqual(outputs[i][0], HandleSavedNetwork(Inputs[i])[0], 0.15, $"Input {i}");
+                ClassicAssert.AreEqual(outputs[i][0], HandleSavedNetwork(Inputs[i])[0], 0.15, $"Input {i}");
             }
         }
 
@@ -96,22 +98,22 @@ namespace NN.Eva.NUnitTest
         public void SameSeed_SameResult_IndependentOfParts()
         {
             CreateMemory(7);
-            Assert.IsTrue(CreateTeacher(7).Train(0, 60, _memoryPath, Reporter()));
+            ClassicAssert.IsTrue(CreateTeacher(7).Train(0, 60, _memoryPath, Reporter()));
             string whole = File.ReadAllText(_memoryPath);
 
             CreateMemory(7);
-            Assert.IsTrue(CreateTeacher(7).Train(0, 60, _memoryPath, Reporter()));
-            Assert.AreEqual(whole, File.ReadAllText(_memoryPath), "The same seed gives the same result");
+            ClassicAssert.IsTrue(CreateTeacher(7).Train(0, 60, _memoryPath, Reporter()));
+            ClassicAssert.AreEqual(whole, File.ReadAllText(_memoryPath), "The same seed gives the same result");
 
             CreateMemory(7);
             GeneticAlgorithmTeacher teacher = CreateTeacher(7);
-            Assert.IsTrue(teacher.Train(0, 25, _memoryPath, Reporter()));
-            Assert.IsTrue(teacher.Train(25, 35, _memoryPath, Reporter()));
-            Assert.AreEqual(whole, File.ReadAllText(_memoryPath), "Training by parts continues the population and the random numbers");
+            ClassicAssert.IsTrue(teacher.Train(0, 25, _memoryPath, Reporter()));
+            ClassicAssert.IsTrue(teacher.Train(25, 35, _memoryPath, Reporter()));
+            ClassicAssert.AreEqual(whole, File.ReadAllText(_memoryPath), "Training by parts continues the population and the random numbers");
 
             CreateMemory(7);
-            Assert.IsTrue(CreateTeacher(8).Train(0, 60, _memoryPath, Reporter()));
-            Assert.AreNotEqual(whole, File.ReadAllText(_memoryPath), "Control: another seed gives another result");
+            ClassicAssert.IsTrue(CreateTeacher(8).Train(0, 60, _memoryPath, Reporter()));
+            ClassicAssert.AreNotEqual(whole, File.ReadAllText(_memoryPath), "Control: another seed gives another result");
         }
 
         [Test]
@@ -120,33 +122,37 @@ namespace NN.Eva.NUnitTest
             CreateMemory(4);
             var progress = new ProgressList();
 
-            Assert.IsTrue(CreateTeacher(4).Train(0, 150, _memoryPath, Reporter(progress, 1)));
+            ClassicAssert.IsTrue(CreateTeacher(4).Train(0, 150, _memoryPath, Reporter(progress, 1)));
 
-            Assert.AreEqual(150, progress.Items.Count);
-            Assert.AreEqual(Enumerable.Range(0, 150), progress.Items.Select(p => p.Iteration));
+            ClassicAssert.AreEqual(150, progress.Items.Count);
+            ClassicAssert.AreEqual(Enumerable.Range(0, 150), progress.Items.Select(p => p.Iteration));
 
             // The best chromosome always survives, the "cataclysm" does not replace it:
             for (int i = 1; i < progress.Items.Count; i++)
             {
-                Assert.LessOrEqual(progress.Items[i].Error, progress.Items[i - 1].Error, $"Generation {i}");
+                ClassicAssert.LessOrEqual(progress.Items[i].Error, progress.Items[i - 1].Error, $"Generation {i}");
             }
 
             // The saved network is the best one found:
             var fitness = new FitnessFunction();
             fitness.CalculateValue(NeuralNetworkGeneticAlg.FromChromosome(Chromosome.Load(_memoryPath, Structure), Structure),
                                    Inputs, Outputs(false), false);
-            Assert.AreEqual(progress.Items.Last().Error, fitness.Value / 2, 1e-12);
+            ClassicAssert.AreEqual(progress.Items.Last().Error, fitness.Value / 2, 1e-12);
         }
 
-        [Test, Timeout(30000)]
+        [Test]
         public void PopulationOfOne_DoesNotHang()
         {
             CreateMemory(5);
             GeneticAlgorithmTeacher teacher = CreateTeacher(5);
             teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 1, RandomChromosomesCount = 0, LuckersCount = 0, Seed = 5 };
 
-            // Before, the search for a partner of the crossover never ended:
-            Assert.IsTrue(teacher.Train(0, 20, _memoryPath, Reporter()));
+            // Before, the search for a partner of the crossover never ended. NUnit 4 has no [Timeout] on .NET (it aborted
+            // the thread of the test), so the training runs in a task: a hang fails the test instead of hanging the run
+            Task<bool> training = Task.Run(() => teacher.Train(0, 20, _memoryPath, Reporter()));
+
+            ClassicAssert.IsTrue(training.Wait(TimeSpan.FromSeconds(30)), "The training has not finished in 30 s");
+            ClassicAssert.IsTrue(training.Result);
         }
 
         [Test]
@@ -157,12 +163,12 @@ namespace NN.Eva.NUnitTest
 
             GeneticAlgorithmTeacher teacher = CreateTeacher(6);
             teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 3, LuckersCount = 3 };
-            Assert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
+            ClassicAssert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
 
             teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 3, RandomChromosomesCount = 4 };
-            Assert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
+            ClassicAssert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
 
-            Assert.AreEqual(memory, File.ReadAllText(_memoryPath), "The memory file is not changed");
+            ClassicAssert.AreEqual(memory, File.ReadAllText(_memoryPath), "The memory file is not changed");
         }
 
         [Test]
@@ -174,8 +180,8 @@ namespace NN.Eva.NUnitTest
             GeneticAlgorithmTeacher teacher = CreateTeacher(6);
             teacher.InputDatasets = Inputs.Select(input => new double[] { input[0] }).ToList();
 
-            Assert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
-            Assert.AreEqual(memory, File.ReadAllText(_memoryPath));
+            ClassicAssert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
+            ClassicAssert.AreEqual(memory, File.ReadAllText(_memoryPath));
         }
 
         [Test]
@@ -188,7 +194,7 @@ namespace NN.Eva.NUnitTest
             fitness.CalculateValue(network, new List<double[]> { new double[] { 1 } }, new List<double[]> { new double[] { 1 } }, false);
 
             // Before, the value stayed 0 - the best one:
-            Assert.AreEqual(double.PositiveInfinity, fitness.Value);
+            ClassicAssert.AreEqual(double.PositiveInfinity, fitness.Value);
         }
 
         [Test]

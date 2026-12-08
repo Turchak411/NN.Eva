@@ -5,6 +5,7 @@ using NN.Eva.Core;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -28,7 +29,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         /// <summary>
@@ -59,7 +60,7 @@ namespace NN.Eva.NUnitTest
                 Console.SetOut(console);
             }
 
-            Assert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
 
             return output.ToString();
         }
@@ -84,8 +85,8 @@ namespace NN.Eva.NUnitTest
 
             // Iterations are numbered as in the configuration; the last one is reported too:
             CollectionAssert.AreEqual(new[] { 19, 39, 59, 65 }, progress.Items.Select(p => p.Iteration));
-            Assert.IsTrue(progress.Items.All(p => p.Algorithm == algorithm));
-            Assert.IsTrue(progress.Items.All(p => p.Error >= 0 && !double.IsInfinity(p.Error)));
+            ClassicAssert.IsTrue(progress.Items.All(p => p.Algorithm == algorithm));
+            ClassicAssert.IsTrue(progress.Items.All(p => p.Error >= 0 && !double.IsInfinity(p.Error)));
 
             // Before, RProp printed every iteration, the genetic algorithm - every generation:
             StringAssert.DoesNotContain("Iteration", console);
@@ -107,8 +108,8 @@ namespace NN.Eva.NUnitTest
                 Progress = progress
             });
 
-            Assert.AreEqual(300, progress.Items.Count);
-            Assert.Less(progress.Items.Last().Error, progress.Items.First().Error / 2);
+            ClassicAssert.AreEqual(300, progress.Items.Count);
+            ClassicAssert.Less(progress.Items.Last().Error, progress.Items.First().Error / 2);
         }
 
         [Test]
@@ -124,7 +125,7 @@ namespace NN.Eva.NUnitTest
             string[] lines = console.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
                                     .Where(line => line.StartsWith("Iteration: ")).ToArray();
 
-            Assert.AreEqual(3, lines.Length);
+            ClassicAssert.AreEqual(3, lines.Length);
             StringAssert.StartsWith("Iteration: 99\t", lines[0]);
             StringAssert.StartsWith("Iteration: 249\t", lines[2]);
         }
@@ -142,7 +143,7 @@ namespace NN.Eva.NUnitTest
                 Progress = progress
             });
 
-            Assert.IsEmpty(progress.Items);
+            ClassicAssert.IsEmpty(progress.Items);
             StringAssert.DoesNotContain("Iteration", console);
         }
 

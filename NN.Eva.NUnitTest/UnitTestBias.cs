@@ -8,6 +8,7 @@ using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -91,11 +92,11 @@ namespace NN.Eva.NUnitTest
 
         private static void AssertSameOutputs(double[] expected, double[] actual, string message)
         {
-            Assert.AreEqual(expected.Length, actual.Length, message);
+            ClassicAssert.AreEqual(expected.Length, actual.Length, message);
 
             for (int i = 0; i < expected.Length; i++)
             {
-                Assert.AreEqual(expected[i], actual[i], 1e-12, message);
+                ClassicAssert.AreEqual(expected[i], actual[i], 1e-12, message);
             }
         }
 
@@ -157,14 +158,14 @@ namespace NN.Eva.NUnitTest
             double[] input = { 0.3, 0.6 };
             double learnSpeed = 0.1;
 
-            Assert.AreEqual(-0.5, neuron.Bias, 1e-15, "b = offsetValue · offsetWeight");
+            ClassicAssert.AreEqual(-0.5, neuron.Bias, 1e-15, "b = offsetValue · offsetWeight");
 
             neuron.Handle(input);
             neuron.CalcErrorForOutNeuron(1.0);
             neuron.ChangeWeightsBProp(learnSpeed, input);
 
             // ∂z/∂b = 1: before, offsetWeight changed by learnSpeed · error, so b changed by 0.5 · learnSpeed · error
-            Assert.AreEqual(-0.5 + learnSpeed * neuron.Error, neuron.Bias, 1e-15);
+            ClassicAssert.AreEqual(-0.5 + learnSpeed * neuron.Error, neuron.Bias, 1e-15);
         }
 
         [Test]
@@ -175,11 +176,11 @@ namespace NN.Eva.NUnitTest
 
             var chromosome = Chromosome.FromMemory(memory, structure);
 
-            Assert.AreEqual(3 * 4 + 4 * 2, Chromosome.WeightsCount(structure));
-            Assert.AreEqual(3 * 4 + 4 * 2 + 4 + 2, chromosome.Count);
+            ClassicAssert.AreEqual(3 * 4 + 4 * 2, Chromosome.WeightsCount(structure));
+            ClassicAssert.AreEqual(3 * 4 + 4 * 2 + 4 + 2, chromosome.Count);
 
             NeuronMemory lastNeuron = memory.GetNeuron(1, 1);
-            Assert.AreEqual(lastNeuron.OffsetValue * lastNeuron.OffsetWeight, chromosome.Last(), 1e-15);
+            ClassicAssert.AreEqual(lastNeuron.OffsetValue * lastNeuron.OffsetWeight, chromosome.Last(), 1e-15);
             CollectionAssert.AreEqual(memory.GetNeuron(0, 0).Weights, chromosome.Take(3));
 
             Assert.Throws<ArgumentException>(() => NeuralNetworkGeneticAlg.FromChromosome(chromosome.Take(20).ToList(), structure));

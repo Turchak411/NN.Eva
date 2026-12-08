@@ -5,6 +5,7 @@ using NN.Eva.Models.GeneticAlgorithm;
 using NN.Eva.Services;
 using NN.Eva.Services.WeightsGenerator;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -47,7 +48,7 @@ namespace NN.Eva.NUnitTest
             new Generator().GenerateMemory(structure.InputVectorLength, structure.NeuronsByLayers, location.ClearMemoryFilePath, new Random(seed));
 
             var network = new ServiceEvaNN();
-            Assert.IsTrue(network.CreateNetwork(memoryFolder, structure));
+            ClassicAssert.IsTrue(network.CreateNetwork(memoryFolder, structure));
             return network;
         }
 
@@ -77,8 +78,8 @@ namespace NN.Eva.NUnitTest
             {
                 double answer = network.Handle(Inputs[i])[0];
 
-                Assert.AreEqual(Targets[i] == 1, answer >= 0.5, $"Answer {answer} on {Inputs[i][0]} {Inputs[i][1]} is on the wrong side of 0.5");
-                Assert.AreEqual(Targets[i], answer, tolerance, $"Answer on {Inputs[i][0]} {Inputs[i][1]}");
+                ClassicAssert.AreEqual(Targets[i] == 1, answer >= 0.5, $"Answer {answer} on {Inputs[i][0]} {Inputs[i][1]} is on the wrong side of 0.5");
+                ClassicAssert.AreEqual(Targets[i], answer, tolerance, $"Answer on {Inputs[i][0]} {Inputs[i][1]}");
             }
         }
 
@@ -113,7 +114,7 @@ namespace NN.Eva.NUnitTest
 
             foreach (double[] input in Inputs)
             {
-                Assert.AreEqual(network0.Handle(input)[0], network1.Handle(input)[0], 0.0, "The tests do not depend on chance");
+                ClassicAssert.AreEqual(network0.Handle(input)[0], network1.Handle(input)[0], 0.0, "The tests do not depend on chance");
             }
         }
     }

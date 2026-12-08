@@ -5,6 +5,7 @@ using System.Linq;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -31,7 +32,7 @@ namespace NN.Eva.NUnitTest
             }
 
             // Generates the clear memory and sets FileManager's memory folder:
-            Assert.IsTrue(FileManager.PrepareMemory(_memoryFolder, TestStructure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryFolder, TestStructure));
 
             // The tests of the memory checker write memory.txt themselves:
             File.Delete(NetworkMemoryPath);
@@ -44,9 +45,9 @@ namespace NN.Eva.NUnitTest
         {
             NetworkMemory memory = FileManager.ReadClearMemory();
 
-            Assert.AreEqual(TestStructure.InputVectorLength, memory.Metadata.InputVectorLength);
+            ClassicAssert.AreEqual(TestStructure.InputVectorLength, memory.Metadata.InputVectorLength);
             CollectionAssert.AreEqual(TestStructure.NeuronsByLayers, memory.Metadata.NeuronsByLayers);
-            Assert.AreEqual(TestStructure.NeuronsByLayers.Sum(), memory.NeuronLinesCount);
+            ClassicAssert.AreEqual(TestStructure.NeuronsByLayers.Sum(), memory.NeuronLinesCount);
 
             for (int layer = 0; layer < TestStructure.NeuronsByLayers.Length; layer++)
             {
@@ -58,8 +59,8 @@ namespace NN.Eva.NUnitTest
 
                     NeuronMemory neuronMemory = memory.GetNeuron(layer, neuron);
 
-                    Assert.AreEqual(offsetValue, neuronMemory.OffsetValue);
-                    Assert.AreEqual(offsetWeight, neuronMemory.OffsetWeight);
+                    ClassicAssert.AreEqual(offsetValue, neuronMemory.OffsetValue);
+                    ClassicAssert.AreEqual(offsetWeight, neuronMemory.OffsetWeight);
                     CollectionAssert.AreEqual(weights, neuronMemory.Weights);
                 }
             }
@@ -78,7 +79,7 @@ namespace NN.Eva.NUnitTest
 
             NetworkMemory memory = FileManager.ReadNetworkMemory("memory.txt");
 
-            Assert.IsTrue(new MemoryChecker().IsValid(memory, TestStructure));
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(memory, TestStructure));
             CollectionAssert.AreEqual(FileManager.LoadWholeMemoryFile(Path.Combine(_memoryFolder, "memory.txt")),
                                       Enumerable.Range(0, TestStructure.NeuronsByLayers.Length)
                                                 .SelectMany(layer => Enumerable.Range(0, TestStructure.NeuronsByLayers[layer])
@@ -95,8 +96,8 @@ namespace NN.Eva.NUnitTest
 
                     NeuronMemory neuronMemory = memory.GetNeuron(layer, neuron);
 
-                    Assert.AreEqual(offsetValue, neuronMemory.OffsetValue);
-                    Assert.AreEqual(offsetWeight, neuronMemory.OffsetWeight);
+                    ClassicAssert.AreEqual(offsetValue, neuronMemory.OffsetValue);
+                    ClassicAssert.AreEqual(offsetWeight, neuronMemory.OffsetWeight);
                     CollectionAssert.AreEqual(neuronWeights, neuronMemory.Weights);
                 }
             }
@@ -117,8 +118,8 @@ namespace NN.Eva.NUnitTest
         {
             var memoryChecker = new MemoryChecker();
 
-            Assert.IsTrue(memoryChecker.IsValid(ClearMemoryPath, TestStructure));
-            Assert.IsTrue(memoryChecker.IsValid(ClearMemoryPath, null), "Without a structure the memory is checked by its metadata");
+            ClassicAssert.IsTrue(memoryChecker.IsValid(ClearMemoryPath, TestStructure));
+            ClassicAssert.IsTrue(memoryChecker.IsValid(ClearMemoryPath, null), "Without a structure the memory is checked by its metadata");
         }
 
         [Test]
@@ -130,7 +131,7 @@ namespace NN.Eva.NUnitTest
                 NeuronsByLayers = new[] { 7, 4, 2 }
             };
 
-            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, otherStructure));
+            ClassicAssert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, otherStructure));
         }
 
         [Test]
@@ -144,7 +145,7 @@ namespace NN.Eva.NUnitTest
             lines[2] += movedWeight;
             File.WriteAllLines(ClearMemoryPath, lines);
 
-            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
+            ClassicAssert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
         }
 
         [Test]
@@ -154,7 +155,7 @@ namespace NN.Eva.NUnitTest
             lines.Add(lines[1]);
             File.WriteAllLines(ClearMemoryPath, lines);
 
-            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
+            ClassicAssert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
         }
 
         [Test]
@@ -164,7 +165,7 @@ namespace NN.Eva.NUnitTest
             lines[3] = lines[3].Substring(0, lines[3].Length / 2) + " ,,";
             File.WriteAllLines(ClearMemoryPath, lines);
 
-            Assert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
+            ClassicAssert.IsFalse(new MemoryChecker().IsValid(ClearMemoryPath, TestStructure));
         }
 
         private string NetworkMemoryPath => Path.Combine(_memoryFolder, "memory.txt");
@@ -179,8 +180,8 @@ namespace NN.Eva.NUnitTest
         {
             File.Copy(ClearMemoryPath, NetworkMemoryPath);
 
-            Assert.IsNull(FindMemoryProblem(TestStructure));
-            Assert.IsNull(FindMemoryProblem(null));
+            ClassicAssert.IsNull(FindMemoryProblem(TestStructure));
+            ClassicAssert.IsNull(FindMemoryProblem(null));
         }
 
         [Test]
@@ -224,7 +225,7 @@ namespace NN.Eva.NUnitTest
                                      .ToList();
             File.WriteAllLines(NetworkMemoryPath, lines);
 
-            Assert.IsNull(FindMemoryProblem(TestStructure));
+            ClassicAssert.IsNull(FindMemoryProblem(TestStructure));
         }
 
         [Test]
@@ -269,24 +270,24 @@ namespace NN.Eva.NUnitTest
             File.WriteAllText(NetworkMemoryPath, firstLine);
 
             Assert.Throws<InvalidDataException>(() => new MemoryChecker().ReadNetworkMetadata(NetworkMemoryPath));
-            Assert.IsFalse(new MemoryChecker().IsFileNotCorrupted(NetworkMemoryPath));
+            ClassicAssert.IsFalse(new MemoryChecker().IsFileNotCorrupted(NetworkMemoryPath));
         }
 
         [Test]
         public void IsFileNotCorrupted_StrictCheck()
         {
             var memoryChecker = new MemoryChecker();
-            Assert.IsTrue(memoryChecker.IsFileNotCorrupted(ClearMemoryPath));
+            ClassicAssert.IsTrue(memoryChecker.IsFileNotCorrupted(ClearMemoryPath));
 
             // Before, every line with at least two values passed:
             List<string> lines = File.ReadAllLines(ClearMemoryPath).ToList();
             lines[3] = "layer_0 neuron_2";
             File.WriteAllLines(NetworkMemoryPath, lines);
-            Assert.IsFalse(memoryChecker.IsFileNotCorrupted(NetworkMemoryPath), "A neuron line without its values");
+            ClassicAssert.IsFalse(memoryChecker.IsFileNotCorrupted(NetworkMemoryPath), "A neuron line without its values");
 
             lines = File.ReadAllLines(ClearMemoryPath).Take(5).ToList();
             File.WriteAllLines(NetworkMemoryPath, lines);
-            Assert.IsFalse(memoryChecker.IsFileNotCorrupted(NetworkMemoryPath), "A cut file");
+            ClassicAssert.IsFalse(memoryChecker.IsFileNotCorrupted(NetworkMemoryPath), "A cut file");
         }
 
         [Test]
@@ -295,9 +296,9 @@ namespace NN.Eva.NUnitTest
             var memoryChecker = new MemoryChecker();
 
             // Before, a null structure gave NullReferenceException:
-            Assert.IsTrue(memoryChecker.IsValidQuickCheck(ClearMemoryPath, null));
-            Assert.IsFalse(memoryChecker.IsValidQuickCheck(ClearMemoryPath, new NetworkStructure { InputVectorLength = 5 }));
-            Assert.IsFalse(memoryChecker.IsValidQuickCheck(ClearMemoryPath, new NetworkStructure { InputVectorLength = 5, NeuronsByLayers = new[] { 7, 3 } }));
+            ClassicAssert.IsTrue(memoryChecker.IsValidQuickCheck(ClearMemoryPath, null));
+            ClassicAssert.IsFalse(memoryChecker.IsValidQuickCheck(ClearMemoryPath, new NetworkStructure { InputVectorLength = 5 }));
+            ClassicAssert.IsFalse(memoryChecker.IsValidQuickCheck(ClearMemoryPath, new NetworkStructure { InputVectorLength = 5, NeuronsByLayers = new[] { 7, 3 } }));
         }
 
         [Test]
@@ -344,9 +345,9 @@ namespace NN.Eva.NUnitTest
         public void CheckMemoryIntegrity_NoMemoryFolder_False(string memoryFolder)
         {
 #pragma warning disable CS0618 // CheckMemoryIntegrity will be removed in 2.0
-            Assert.IsFalse(FileManager.CheckMemoryIntegrity(TestStructure, memoryFolder));
+            ClassicAssert.IsFalse(FileManager.CheckMemoryIntegrity(TestStructure, memoryFolder));
 #pragma warning restore CS0618
-            Assert.IsFalse(FileManager.PrepareMemory(memoryFolder, TestStructure));
+            ClassicAssert.IsFalse(FileManager.PrepareMemory(memoryFolder, TestStructure));
         }
 
         private string CreateEmptyFolder(string name)
@@ -369,14 +370,14 @@ namespace NN.Eva.NUnitTest
 
             using (var log = CapturingLogger.Capture())
             {
-                Assert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
+                ClassicAssert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
 
                 // Before, the first start was logged as the error "Memory is missing!":
                 CollectionAssert.IsEmpty(log.Errors, "A first start is not an error");
             }
 
-            Assert.IsTrue(new MemoryChecker().IsValid(location.ClearMemoryFilePath, TestStructure));
-            Assert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(location.NetworkMemoryFilePath),
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(location.ClearMemoryFilePath, TestStructure));
+            ClassicAssert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(location.NetworkMemoryFilePath),
                             "memory.txt is created from the clear memory");
 
             // The second time the existing memory is kept:
@@ -384,9 +385,9 @@ namespace NN.Eva.NUnitTest
                                File.ReadAllLines(location.ClearMemoryFilePath).Select((line, index) => index == 0 ? line : ZeroWeights(line)));
             string networkMemory = File.ReadAllText(location.NetworkMemoryFilePath);
 
-            Assert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
-            Assert.IsTrue(FileManager.PrepareMemory(location, null), "Without a structure the clear memory is checked by its metadata");
-            Assert.AreEqual(networkMemory, File.ReadAllText(location.NetworkMemoryFilePath));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(location, TestStructure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(location, null), "Without a structure the clear memory is checked by its metadata");
+            ClassicAssert.AreEqual(networkMemory, File.ReadAllText(location.NetworkMemoryFilePath));
         }
 
         [Test]
@@ -401,16 +402,16 @@ namespace NN.Eva.NUnitTest
                 // Before, the structure was read from the console: an empty input failed with an exception, no input hung
                 Console.SetIn(new StringReader("5\n7 3 2\n"));
 
-                Assert.IsFalse(FileManager.PrepareMemory(location, null));
-                Assert.AreEqual("5", Console.In.ReadLine(), "The console is not read");
+                ClassicAssert.IsFalse(FileManager.PrepareMemory(location, null));
+                ClassicAssert.AreEqual("5", Console.In.ReadLine(), "The console is not read");
             }
             finally
             {
                 Console.SetIn(consoleInput);
             }
 
-            Assert.IsFalse(File.Exists(location.ClearMemoryFilePath));
-            Assert.IsFalse(File.Exists(location.NetworkMemoryFilePath));
+            ClassicAssert.IsFalse(File.Exists(location.ClearMemoryFilePath));
+            ClassicAssert.IsFalse(File.Exists(location.NetworkMemoryFilePath));
         }
 
         [TestCase(0, new[] { 7, 2 })]
@@ -422,8 +423,8 @@ namespace NN.Eva.NUnitTest
             string folder = CreateEmptyFolder("MemoryPrepareTest");
             var location = new MemoryLocation(folder);
 
-            Assert.IsFalse(FileManager.PrepareMemory(location, new NetworkStructure { InputVectorLength = inputVectorLength, NeuronsByLayers = neuronsByLayers }));
-            Assert.IsFalse(File.Exists(location.ClearMemoryFilePath));
+            ClassicAssert.IsFalse(FileManager.PrepareMemory(location, new NetworkStructure { InputVectorLength = inputVectorLength, NeuronsByLayers = neuronsByLayers }));
+            ClassicAssert.IsFalse(File.Exists(location.ClearMemoryFilePath));
         }
 
         [Test]
@@ -440,32 +441,32 @@ namespace NN.Eva.NUnitTest
             double[] weights = FileManager.LoadMemory(1, 2, "memoryOther.txt", ref offsetValue, ref offsetWeight);
 
             // Before, reading copied the clear memory to the file:
-            Assert.IsFalse(File.Exists(NetworkMemoryPath));
-            Assert.IsFalse(File.Exists(otherMemoryPath));
+            ClassicAssert.IsFalse(File.Exists(NetworkMemoryPath));
+            ClassicAssert.IsFalse(File.Exists(otherMemoryPath));
 
             CollectionAssert.AreEqual(clearMemory.GetNeuron(2, 1).Weights, memory.GetNeuron(2, 1).Weights);
             CollectionAssert.AreEqual(clearMemory.GetNeuron(1, 2).Weights, weights);
-            Assert.AreEqual(clearMemory.GetNeuron(1, 2).OffsetValue, offsetValue);
-            Assert.AreEqual(clearMemory.GetNeuron(1, 2).OffsetWeight, offsetWeight);
+            ClassicAssert.AreEqual(clearMemory.GetNeuron(1, 2).OffsetValue, offsetValue);
+            ClassicAssert.AreEqual(clearMemory.GetNeuron(1, 2).OffsetWeight, offsetWeight);
         }
 
         [Test]
         public void TrainingConfiguration_MemoryFolder_DefaultInModel()
         {
             var trainingConfig = new TrainingConfiguration();
-            Assert.AreEqual("Memory", trainingConfig.MemoryFolder);
-            Assert.IsFalse(trainingConfig.IsMemoryFolderSet);
+            ClassicAssert.AreEqual("Memory", trainingConfig.MemoryFolder);
+            ClassicAssert.IsFalse(trainingConfig.IsMemoryFolderSet);
 
             trainingConfig.MemoryFolder = null;
-            Assert.AreEqual("Memory", trainingConfig.MemoryFolder);
+            ClassicAssert.AreEqual("Memory", trainingConfig.MemoryFolder);
 
             trainingConfig.MemoryFolder = " ";
-            Assert.AreEqual("Memory", trainingConfig.MemoryFolder);
-            Assert.IsFalse(trainingConfig.IsMemoryFolderSet);
+            ClassicAssert.AreEqual("Memory", trainingConfig.MemoryFolder);
+            ClassicAssert.IsFalse(trainingConfig.IsMemoryFolderSet);
 
             trainingConfig.MemoryFolder = "MyMemory";
-            Assert.AreEqual("MyMemory", trainingConfig.MemoryFolder);
-            Assert.IsTrue(trainingConfig.IsMemoryFolderSet);
+            ClassicAssert.AreEqual("MyMemory", trainingConfig.MemoryFolder);
+            ClassicAssert.IsTrue(trainingConfig.IsMemoryFolderSet);
         }
 
         #endregion
@@ -491,8 +492,8 @@ namespace NN.Eva.NUnitTest
 
             var (inputTraining, inputValidation, outputTraining, outputValidation) = FileManager.SplitTrainingSets(inputSets, outputSets, 0, null);
 
-            Assert.AreEqual(0, inputValidation.Count);
-            Assert.AreEqual(0, outputValidation.Count);
+            ClassicAssert.AreEqual(0, inputValidation.Count);
+            ClassicAssert.AreEqual(0, outputValidation.Count);
             CollectionAssert.AreEqual(inputSets, inputTraining);
             CollectionAssert.AreEqual(outputSets, outputTraining);
         }
@@ -508,10 +509,10 @@ namespace NN.Eva.NUnitTest
             // The source lists are not changed:
             CollectionAssert.AreEqual(inputSetsBefore, inputSets);
 
-            Assert.AreEqual(200, inputValidation.Count);
-            Assert.AreEqual(200, outputValidation.Count);
-            Assert.AreEqual(800, inputTraining.Count);
-            Assert.AreEqual(800, outputTraining.Count);
+            ClassicAssert.AreEqual(200, inputValidation.Count);
+            ClassicAssert.AreEqual(200, outputValidation.Count);
+            ClassicAssert.AreEqual(800, inputTraining.Count);
+            ClassicAssert.AreEqual(800, outputTraining.Count);
 
             // Every row is in exactly one part:
             CollectionAssert.AreEquivalent(inputSets, inputTraining.Concat(inputValidation));
@@ -519,18 +520,18 @@ namespace NN.Eva.NUnitTest
             // Input and output rows stay in pairs:
             for (int i = 0; i < inputTraining.Count; i++)
             {
-                Assert.AreEqual(inputTraining[i][0] * 10, outputTraining[i][0]);
+                ClassicAssert.AreEqual(inputTraining[i][0] * 10, outputTraining[i][0]);
             }
 
             for (int i = 0; i < inputValidation.Count; i++)
             {
-                Assert.AreEqual(inputValidation[i][0] * 10, outputValidation[i][0]);
+                ClassicAssert.AreEqual(inputValidation[i][0] * 10, outputValidation[i][0]);
             }
 
             // Training rows keep the files' order:
             for (int i = 1; i < inputTraining.Count; i++)
             {
-                Assert.Less(inputTraining[i - 1][0], inputTraining[i][0]);
+                ClassicAssert.Less(inputTraining[i - 1][0], inputTraining[i][0]);
             }
         }
 

@@ -94,7 +94,7 @@ namespace NN.Eva.Core
         {
             if (printValidResult)
             {
-                Logger.Info("Start memory cheсking...");
+                Logger.Info("Start memory checking...");
             }
 
             string memoryFilePath = memoryFolder == null

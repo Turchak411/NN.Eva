@@ -6,6 +6,7 @@ using System.Linq;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -40,7 +41,7 @@ namespace NN.Eva.NUnitTest
             string errorMessage = "";
             var dataset = new List<double[]> { new double[] { 0, 1 }, new double[] { 0, 1, 1 } };
 
-            Assert.IsFalse(new DatasetChecker().CheckInputDataset(ref errorMessage, dataset, Structure));
+            ClassicAssert.IsFalse(new DatasetChecker().CheckInputDataset(ref errorMessage, dataset, Structure));
 
             StringAssert.Contains("Data row 2", errorMessage);
             StringAssert.Contains("has 3 values (columns), but the network's input vector length is 2", errorMessage);
@@ -53,7 +54,7 @@ namespace NN.Eva.NUnitTest
             string errorMessage = "";
             var dataset = new List<double[]> { new double[] { 0, 1 } };
 
-            Assert.IsFalse(new DatasetChecker().CheckOutputDataset(ref errorMessage, dataset, Structure));
+            ClassicAssert.IsFalse(new DatasetChecker().CheckOutputDataset(ref errorMessage, dataset, Structure));
 
             StringAssert.Contains("Data row 1", errorMessage);
             StringAssert.Contains("has 2 values (columns), but the number of neurons in the network's output layer is 1", errorMessage);
@@ -66,7 +67,7 @@ namespace NN.Eva.NUnitTest
             var inputSets = new List<double[]> { new double[] { 0, 1 }, new double[] { 1, 1 } };
             var outputSets = new List<double[]> { new double[] { 0 } };
 
-            Assert.IsFalse(new DatasetChecker().CheckTrainingSetsCounts(ref errorMessage, inputSets, outputSets));
+            ClassicAssert.IsFalse(new DatasetChecker().CheckTrainingSetsCounts(ref errorMessage, inputSets, outputSets));
 
             StringAssert.Contains("Input dataset has: 2 rows", errorMessage);
             StringAssert.Contains("Output dataset has: 1 rows", errorMessage);
@@ -82,9 +83,9 @@ namespace NN.Eva.NUnitTest
             // Before, the similarity was divided by the highest one (here negative): the value was out of [0, 1]
             List<double> normalized = DatasetChecker.NormalizeSimilarities(new List<double> { -0.5, -0.2, -0.1 });
 
-            Assert.AreEqual(0.0, normalized[0], 1e-12);
-            Assert.AreEqual(0.75, normalized[1], 1e-12);
-            Assert.AreEqual(1.0, normalized[2], 1e-12);
+            ClassicAssert.AreEqual(0.0, normalized[0], 1e-12);
+            ClassicAssert.AreEqual(0.75, normalized[1], 1e-12);
+            ClassicAssert.AreEqual(1.0, normalized[2], 1e-12);
         }
 
         [Test]
@@ -114,7 +115,7 @@ namespace NN.Eva.NUnitTest
 
                 using (ZipArchive archive = ZipFile.OpenRead(Path.Combine(_workFolder, "report.zip")))
                 {
-                    Assert.IsNotNull(archive.GetEntry("report.png"));
+                    ClassicAssert.IsNotNull(archive.GetEntry("report.png"));
 
                     using (StreamReader reader = new StreamReader(archive.GetEntry("report.txt").Open()))
                     {
@@ -142,8 +143,8 @@ namespace NN.Eva.NUnitTest
 
                 int[,] image = DecodePng(buffer.ToArray());
 
-                Assert.AreEqual(3, image.GetLength(0));
-                Assert.AreEqual(75, image.GetLength(1));
+                ClassicAssert.AreEqual(3, image.GetLength(0));
+                ClassicAssert.AreEqual(75, image.GetLength(1));
 
                 int[] expected = { 0xFF0000, 0xFF0000, 0x00FF00 };
 
@@ -152,7 +153,7 @@ namespace NN.Eva.NUnitTest
                 {
                     for (int y = 0; y < image.GetLength(1); y++)
                     {
-                        Assert.AreEqual(expected[x], image[x, y], $"Pixel ({x}, {y})");
+                        ClassicAssert.AreEqual(expected[x], image[x, y], $"Pixel ({x}, {y})");
                     }
                 }
             }
@@ -179,8 +180,8 @@ namespace NN.Eva.NUnitTest
         public void PngWriter_Checksums_KnownValues()
         {
             // Check values of CRC-32 (ISO 3309, as in PNG and zip) and Adler-32 (RFC 1950):
-            Assert.AreEqual(0xCBF43926u, PngWriter.UpdateCrc(0xFFFFFFFF, System.Text.Encoding.ASCII.GetBytes("123456789")) ^ 0xFFFFFFFF);
-            Assert.AreEqual(0x11E60398u, PngWriter.Adler32(System.Text.Encoding.ASCII.GetBytes("Wikipedia")));
+            ClassicAssert.AreEqual(0xCBF43926u, PngWriter.UpdateCrc(0xFFFFFFFF, System.Text.Encoding.ASCII.GetBytes("123456789")) ^ 0xFFFFFFFF);
+            ClassicAssert.AreEqual(0x11E60398u, PngWriter.Adler32(System.Text.Encoding.ASCII.GetBytes("Wikipedia")));
         }
 
         [Test]
@@ -196,7 +197,7 @@ namespace NN.Eva.NUnitTest
                 {
                     for (int y = 0; y < 3; y++)
                     {
-                        Assert.AreEqual((x * 60) << 16 | (y * 100) << 8 | (x + y), image[x, y], $"Pixel ({x}, {y})");
+                        ClassicAssert.AreEqual((x * 60) << 16 | (y * 100) << 8 | (x + y), image[x, y], $"Pixel ({x}, {y})");
                     }
                 }
             }
@@ -224,7 +225,7 @@ namespace NN.Eva.NUnitTest
                 byte[] typeAndData = png.Skip(offset + 4).Take(4 + length).ToArray();
 
                 uint crc = PngWriter.UpdateCrc(0xFFFFFFFF, typeAndData) ^ 0xFFFFFFFF;
-                Assert.AreEqual(crc, (uint)ReadBigEndian(png, offset + 8 + length), $"CRC of {type}");
+                ClassicAssert.AreEqual(crc, (uint)ReadBigEndian(png, offset + 8 + length), $"CRC of {type}");
 
                 switch (type)
                 {
@@ -238,7 +239,7 @@ namespace NN.Eva.NUnitTest
                         idat.Write(png, offset + 8, length);
                         break;
                     case "IEND":
-                        Assert.AreEqual(0xAE426082u, crc, "The CRC of IEND is a constant");
+                        ClassicAssert.AreEqual(0xAE426082u, crc, "The CRC of IEND is a constant");
                         hasEnd = true;
                         break;
                 }
@@ -246,7 +247,7 @@ namespace NN.Eva.NUnitTest
                 offset += 12 + length;
             }
 
-            Assert.IsTrue(hasEnd, "IEND");
+            ClassicAssert.IsTrue(hasEnd, "IEND");
 
             byte[] scanlines;
 
@@ -257,14 +258,14 @@ namespace NN.Eva.NUnitTest
                 scanlines = result.ToArray();
             }
 
-            Assert.AreEqual(height * (1 + 3 * width), scanlines.Length);
+            ClassicAssert.AreEqual(height * (1 + 3 * width), scanlines.Length);
 
             int[,] image = new int[width, height];
 
             for (int y = 0; y < height; y++)
             {
                 int rowStart = y * (1 + 3 * width);
-                Assert.AreEqual(0, scanlines[rowStart], "Filter \"None\"");
+                ClassicAssert.AreEqual(0, scanlines[rowStart], "Filter \"None\"");
 
                 for (int x = 0; x < width; x++)
                 {
@@ -325,8 +326,8 @@ namespace NN.Eva.NUnitTest
         [Test]
         public void FormatElapsedTime_MoreThanDay_HoursNotReset()
         {
-            Assert.AreEqual("25:30:07", Logger.FormatElapsedTime(new TimeSpan(1, 1, 30, 7)));
-            Assert.AreEqual("00:01:02", Logger.FormatElapsedTime(TimeSpan.FromSeconds(62)));
+            ClassicAssert.AreEqual("25:30:07", Logger.FormatElapsedTime(new TimeSpan(1, 1, 30, 7)));
+            ClassicAssert.AreEqual("00:01:02", Logger.FormatElapsedTime(TimeSpan.FromSeconds(62)));
         }
 
         [Test]
@@ -345,7 +346,7 @@ namespace NN.Eva.NUnitTest
 
                 string secondPath = Logger.GetNewTrainingLogPath(100, time);
 
-                Assert.AreNotEqual(firstPath, secondPath);
+                ClassicAssert.AreNotEqual(firstPath, secondPath);
                 StringAssert.EndsWith("100_2026-12-08_10-20-30_2.txt", secondPath);
             }
             finally

@@ -11,6 +11,7 @@ using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -40,7 +41,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(Path.Combine(_folder, "Memory"));
-            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         private NeuralNetwork CreateNetwork()
@@ -180,7 +181,7 @@ namespace NN.Eva.NUnitTest
 
             Parallel.For(0, 2000, _ => results.Add(HandleAll(network)));
 
-            Assert.IsTrue(results.All(result => result.SequenceEqual(expected)));
+            ClassicAssert.IsTrue(results.All(result => result.SequenceEqual(expected)));
         }
 
         [Test]
@@ -194,7 +195,7 @@ namespace NN.Eva.NUnitTest
             File.WriteAllLines(outputPath, new[] { "0", "0", "0", "1" });
 
             var service = new ServiceEvaNN();
-            Assert.IsTrue(service.CreateNetwork(_memoryLocation.FolderPath, Structure));
+            ClassicAssert.IsTrue(service.CreateNetwork(_memoryLocation.FolderPath, Structure));
 
             // The networks after every whole iteration, trained the same way without Handle from other threads:
             var expectedAnswers = new HashSet<double>();
@@ -242,13 +243,13 @@ namespace NN.Eva.NUnitTest
                 service.Train(configuration, false, iterationsToPause: 1);
             }
 
-            Assert.Greater(answers.Count, 0);
+            ClassicAssert.Greater(answers.Count, 0);
 
             // Before, Handle used the network trained in place and could see partially changed weights:
             double[] unexpected = answers.Where(answer => !expectedAnswers.Contains(answer)).Distinct().ToArray();
-            Assert.IsEmpty(unexpected, "Every answer is the answer of the network after a whole number of iterations");
+            ClassicAssert.IsEmpty(unexpected, "Every answer is the answer of the network after a whole number of iterations");
 
-            Assert.AreEqual(finalAnswer, service.Handle(Inputs[3])[0]);
+            ClassicAssert.AreEqual(finalAnswer, service.Handle(Inputs[3])[0]);
         }
 
         [TestCase(TrainingAlgorithmType.BProp)]
@@ -261,7 +262,7 @@ namespace NN.Eva.NUnitTest
             File.WriteAllLines(outputPath, new[] { "0", "0", "0", "1" });
 
             var service = new ServiceEvaNN();
-            Assert.IsTrue(service.CreateNetwork(_memoryLocation.FolderPath, Structure));
+            ClassicAssert.IsTrue(service.CreateNetwork(_memoryLocation.FolderPath, Structure));
 
             var configuration = new TrainingConfiguration
             {
@@ -281,10 +282,10 @@ namespace NN.Eva.NUnitTest
                                          .ToArray();
             Task.WaitAll(trainings);
 
-            Assert.AreEqual(errorLogsCount, Directory.Exists(errorLogsFolder) ? Directory.GetFiles(errorLogsFolder).Length : 0,
+            ClassicAssert.AreEqual(errorLogsCount, Directory.Exists(errorLogsFolder) ? Directory.GetFiles(errorLogsFolder).Length : 0,
                             "No training failed");
-            Assert.IsTrue(new MemoryChecker().IsValid(_memoryLocation.NetworkMemoryFilePath, Structure));
-            Assert.IsNotNull(service.Handle(Inputs[3]));
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(_memoryLocation.NetworkMemoryFilePath, Structure));
+            ClassicAssert.IsNotNull(service.Handle(Inputs[3]));
         }
     }
 }

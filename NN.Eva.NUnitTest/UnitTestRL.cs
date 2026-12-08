@@ -7,6 +7,7 @@ using NN.Eva.RL;
 using NN.Eva.RL.Services;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -34,13 +35,13 @@ namespace NN.Eva.NUnitTest
                 Directory.Delete(_memoryFolder, true);
             }
 
-            Assert.IsTrue(FileManager.PrepareMemory(new MemoryLocation(_memoryFolder), AgentStructure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(new MemoryLocation(_memoryFolder), AgentStructure));
         }
 
         private ServiceEvaRL CreateAgent(RLConfigModelTraining config)
         {
             var agent = new ServiceEvaRL();
-            Assert.IsTrue(agent.CreateAgent(config, AgentStructure, new TrainingConfigurationLite { EndIteration = 10, MemoryFolder = _memoryFolder }));
+            ClassicAssert.IsTrue(agent.CreateAgent(config, AgentStructure, new TrainingConfigurationLite { EndIteration = 10, MemoryFolder = _memoryFolder }));
             return agent;
         }
 
@@ -62,7 +63,7 @@ namespace NN.Eva.NUnitTest
             }
 
             // Between the failures the tails are trimmed in batches (before, RemoveAt(0) on every tick):
-            Assert.AreEqual(10, config.MainTail.Count + config.FantomTail.Count);
+            ClassicAssert.AreEqual(10, config.MainTail.Count + config.FantomTail.Count);
 
             agent.TrimTails();
 
@@ -82,8 +83,8 @@ namespace NN.Eva.NUnitTest
                 agent.TrainingTick(State(0.5));
             }
 
-            Assert.LessOrEqual(config.MainTail.Count, 5 + 64);
-            Assert.LessOrEqual(config.FantomTail.Count, 3);
+            ClassicAssert.LessOrEqual(config.MainTail.Count, 5 + 64);
+            ClassicAssert.LessOrEqual(config.FantomTail.Count, 3);
         }
 
         [Test]
@@ -95,7 +96,7 @@ namespace NN.Eva.NUnitTest
             // Before, every tick parsed and checked the whole memory file: a tick failed after the file was changed
             File.WriteAllText(Path.Combine(_memoryFolder, "memory.txt"), "changed by somebody else");
 
-            Assert.IsNotNull(agent.TrainingTick(State(0.5)));
+            ClassicAssert.IsNotNull(agent.TrainingTick(State(0.5)));
         }
 
         [Test]
@@ -112,15 +113,15 @@ namespace NN.Eva.NUnitTest
 
             using (var log = CapturingLogger.Capture())
             {
-                Assert.IsNull(agent.TrainingTick(new RLWorkingModel { CurrentEnvironment = FailureEnvironment, FailureEnvironment = FailureEnvironment }));
+                ClassicAssert.IsNull(agent.TrainingTick(new RLWorkingModel { CurrentEnvironment = FailureEnvironment, FailureEnvironment = FailureEnvironment }));
                 CollectionAssert.IsEmpty(log.Errors);
             }
 
             double[] after = agent.UseAgent(State(0.9));
 
-            Assert.Less(after[punishedAction], before[punishedAction], "The action before the failure is punished");
-            Assert.AreNotEqual(memoryBefore, File.ReadAllText(memoryPath), "The re-trained network is saved");
-            Assert.IsTrue(new MemoryChecker().IsValid(memoryPath, AgentStructure));
+            ClassicAssert.Less(after[punishedAction], before[punishedAction], "The action before the failure is punished");
+            ClassicAssert.AreNotEqual(memoryBefore, File.ReadAllText(memoryPath), "The re-trained network is saved");
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(memoryPath, AgentStructure));
             CollectionAssert.IsEmpty(config.MainTail);
             CollectionAssert.IsEmpty(config.FantomTail);
         }
@@ -136,10 +137,10 @@ namespace NN.Eva.NUnitTest
             double[] before = agent.UseAgent(State(0.5));
 
             // Before, the network was "trained" on no examples and saved:
-            Assert.IsNull(agent.TrainingTick(new RLWorkingModel { CurrentEnvironment = FailureEnvironment, FailureEnvironment = FailureEnvironment }));
+            ClassicAssert.IsNull(agent.TrainingTick(new RLWorkingModel { CurrentEnvironment = FailureEnvironment, FailureEnvironment = FailureEnvironment }));
 
             CollectionAssert.AreEqual(before, agent.UseAgent(State(0.5)));
-            Assert.AreEqual(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), File.GetLastWriteTimeUtc(memoryPath));
+            ClassicAssert.AreEqual(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), File.GetLastWriteTimeUtc(memoryPath));
         }
     }
 }

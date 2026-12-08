@@ -4,6 +4,7 @@ using NN.Eva.Core;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -29,7 +30,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         private SingleNetworkTeacher CreateTeacher()
@@ -61,7 +62,7 @@ namespace NN.Eva.NUnitTest
             SingleNetworkTeacher teacher = CreateTeacher();
 
             teacher.Train();
-            Assert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
 
             // The next part fails: the input vectors are longer than the network's input
             File.SetLastWriteTimeUtc(_memoryLocation.NetworkMemoryFilePath, OldWriteTime);
@@ -71,8 +72,8 @@ namespace NN.Eva.NUnitTest
 
             teacher.Train();
 
-            Assert.IsFalse(teacher.LastTrainingSuccess, "Before, the flag stayed true after the first successful part");
-            Assert.AreEqual(OldWriteTime, File.GetLastWriteTimeUtc(_memoryLocation.NetworkMemoryFilePath),
+            ClassicAssert.IsFalse(teacher.LastTrainingSuccess, "Before, the flag stayed true after the first successful part");
+            ClassicAssert.AreEqual(OldWriteTime, File.GetLastWriteTimeUtc(_memoryLocation.NetworkMemoryFilePath),
                             "The memory is not overwritten by a network whose training was broken off");
         }
 
@@ -82,23 +83,23 @@ namespace NN.Eva.NUnitTest
             SingleNetworkTeacher teacher = CreateTeacher();
 
             teacher.Train();
-            Assert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
 
             teacher.TrainingConfiguration = CreateConfiguration(4, 4);
             teacher.Train();
-            Assert.IsFalse(teacher.LastTrainingSuccess, "No iterations");
+            ClassicAssert.IsFalse(teacher.LastTrainingSuccess, "No iterations");
 
             teacher.TrainingConfiguration = CreateConfiguration(0, 2);
             teacher.Train();
-            Assert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
 
             teacher.InputDatasets = null;
             teacher.Train();
-            Assert.IsFalse(teacher.LastTrainingSuccess, "No datasets");
+            ClassicAssert.IsFalse(teacher.LastTrainingSuccess, "No datasets");
 
             teacher.Network = null;
             teacher.Train();
-            Assert.IsFalse(teacher.LastTrainingSuccess, "No network");
+            ClassicAssert.IsFalse(teacher.LastTrainingSuccess, "No network");
         }
 
         [Test]
@@ -108,9 +109,9 @@ namespace NN.Eva.NUnitTest
 
             teacher.Train();
 
-            Assert.IsTrue(teacher.LastTrainingSuccess);
-            Assert.IsTrue(File.Exists(_memoryLocation.NetworkMemoryFilePath));
-            Assert.IsTrue(new MemoryChecker().IsValid(_memoryLocation.NetworkMemoryFilePath, Structure));
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.IsTrue(File.Exists(_memoryLocation.NetworkMemoryFilePath));
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(_memoryLocation.NetworkMemoryFilePath, Structure));
         }
     }
 }

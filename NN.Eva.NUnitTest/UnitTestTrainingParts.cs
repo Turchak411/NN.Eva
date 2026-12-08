@@ -5,6 +5,7 @@ using NN.Eva.Core;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -33,7 +34,7 @@ namespace NN.Eva.NUnitTest
             }
 
             _memoryLocation = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(_memoryLocation, Structure));
         }
 
         #region 3.5: parameters
@@ -135,7 +136,7 @@ namespace NN.Eva.NUnitTest
                 teacher.TrainingConfiguration = CreateConfiguration(algorithm, part.Start, part.End);
                 teacher.Train();
 
-                Assert.IsTrue(teacher.LastTrainingSuccess);
+                ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
             }
 
             return File.ReadAllText(_memoryLocation.NetworkMemoryFilePath);
@@ -148,11 +149,11 @@ namespace NN.Eva.NUnitTest
             string wholeTraining = TrainFromClearMemory(algorithm, 30, -1);
             string trainingByParts = TrainFromClearMemory(algorithm, 30, 7);
 
-            Assert.AreEqual(wholeTraining, trainingByParts, "RProp keeps its step sizes and gradients between the parts");
+            ClassicAssert.AreEqual(wholeTraining, trainingByParts, "RProp keeps its step sizes and gradients between the parts");
 
             // Before, every part started with the initial step sizes, so the result depended on iterationsToPause:
             string trainingByResetParts = TrainFromClearMemory(algorithm, 30, 7, newTeacherForEveryPart: true);
-            Assert.AreNotEqual(wholeTraining, trainingByResetParts, "Control: resetting RProp between the parts changes the result");
+            ClassicAssert.AreNotEqual(wholeTraining, trainingByResetParts, "Control: resetting RProp between the parts changes the result");
         }
 
         [Test]
@@ -171,15 +172,15 @@ namespace NN.Eva.NUnitTest
             teacher.Train();
             string afterSecondTraining = File.ReadAllText(memoryPath);
 
-            Assert.IsTrue(teacher.LastTrainingSuccess);
-            Assert.AreNotEqual(afterFirstTraining, afterSecondTraining, "The second training goes on from the trained network");
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.AreNotEqual(afterFirstTraining, afterSecondTraining, "The second training goes on from the trained network");
 
             File.WriteAllText(memoryPath, afterFirstTraining);
             SingleNetworkTeacher newTeacher = CreateTeacher(TrainingAlgorithmType.RProp);
             newTeacher.TrainingConfiguration = CreateConfiguration(TrainingAlgorithmType.RProp, 0, 10);
             newTeacher.Train();
 
-            Assert.AreEqual(File.ReadAllText(memoryPath), afterSecondTraining);
+            ClassicAssert.AreEqual(File.ReadAllText(memoryPath), afterSecondTraining);
         }
 
         [Test]
@@ -189,7 +190,7 @@ namespace NN.Eva.NUnitTest
 
             teacher.TrainingConfiguration = CreateConfiguration(TrainingAlgorithmType.GeneticAlg, 0, 2);
             teacher.Train();
-            Assert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
 
             // The next part continues with the population, it does not create a new one from the memory file
             // (before, the corrupted file would be read here):
@@ -198,8 +199,8 @@ namespace NN.Eva.NUnitTest
             teacher.TrainingConfiguration = CreateConfiguration(TrainingAlgorithmType.GeneticAlg, 2, 4);
             teacher.Train();
 
-            Assert.IsTrue(teacher.LastTrainingSuccess);
-            Assert.IsTrue(new MemoryChecker().IsValid(_memoryLocation.NetworkMemoryFilePath, Structure),
+            ClassicAssert.IsTrue(teacher.LastTrainingSuccess);
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(_memoryLocation.NetworkMemoryFilePath, Structure),
                           "The best network of the population is saved");
         }
 

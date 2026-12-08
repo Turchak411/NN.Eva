@@ -10,6 +10,7 @@ using NN.Eva.RL;
 using NN.Eva.RL.Services;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -109,9 +110,9 @@ namespace NN.Eva.NUnitTest
                 Logger.LogError(ErrorType.DBInsertError, ex);
 
                 var error = log.Errors.Single();
-                Assert.AreEqual(1000 + (int)ErrorType.DBInsertError, error.EventId.Id);
-                Assert.AreEqual(nameof(ErrorType.DBInsertError), error.EventId.Name);
-                Assert.AreSame(ex, error.Exception, "The whole exception with its stack (before, only ex.Message)");
+                ClassicAssert.AreEqual(1000 + (int)ErrorType.DBInsertError, error.EventId.Id);
+                ClassicAssert.AreEqual(nameof(ErrorType.DBInsertError), error.EventId.Name);
+                ClassicAssert.AreSame(ex, error.Exception, "The whole exception with its stack (before, only ex.Message)");
             }
         }
 
@@ -128,23 +129,23 @@ namespace NN.Eva.NUnitTest
             {
                 string console = CaptureConsole(() =>
                 {
-                    Assert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
+                    ClassicAssert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
                     network.Train(trainingConfig, true);
                     network.CalculateStatistic(trainingConfig);
                 });
 
-                Assert.AreEqual("", console, "Before, the library printed the checks, the progress and the statistic to the console");
+                ClassicAssert.AreEqual("", console, "Before, the library printed the checks, the progress and the statistic to the console");
 
                 List<string> messages = log.Entries.Select(e => e.Message).ToList();
                 CollectionAssert.Contains(messages, "Training start...");
                 CollectionAssert.Contains(messages, "Training success!");
-                Assert.IsTrue(messages.Any(m => m.StartsWith("Training results:")), "The training results go to the logger");
-                Assert.IsTrue(messages.Any(m => m.Contains("Test passed: ")), "The statistic goes to the logger");
-                Assert.IsTrue(messages.Any(m => m.StartsWith("Iteration")), "The progress goes to the logger");
+                ClassicAssert.IsTrue(messages.Any(m => m.StartsWith("Training results:")), "The training results go to the logger");
+                ClassicAssert.IsTrue(messages.Any(m => m.Contains("Test passed: ")), "The statistic goes to the logger");
+                ClassicAssert.IsTrue(messages.Any(m => m.StartsWith("Iteration")), "The progress goes to the logger");
                 CollectionAssert.IsEmpty(log.Errors);
             }
 
-            Assert.AreEqual(trainingLogsCount, Directory.Exists(trainingLogs) ? Directory.GetFiles(trainingLogs).Length : 0,
+            ClassicAssert.AreEqual(trainingLogsCount, Directory.Exists(trainingLogs) ? Directory.GetFiles(trainingLogs).Length : 0,
                             "With a logger the library writes no files to the current folder");
         }
 
@@ -152,7 +153,7 @@ namespace NN.Eva.NUnitTest
         public void CheckDatasetsVectorsSimilarity_ReportFolder_ReportThere()
         {
             var network = new ServiceEvaNN();
-            Assert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
+            ClassicAssert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
             string reportFolder = Path.Combine(_testFolder, "Reports");
 
             using (var log = CapturingLogger.Capture())
@@ -168,8 +169,8 @@ namespace NN.Eva.NUnitTest
             using (var archive = System.IO.Compression.ZipFile.OpenRead(report))
             {
                 string name = Path.GetFileNameWithoutExtension(report);
-                Assert.IsNotNull(archive.GetEntry(name + ".png"), "The files of the report are inside the archive");
-                Assert.IsNotNull(archive.GetEntry(name + ".txt"));
+                ClassicAssert.IsNotNull(archive.GetEntry(name + ".png"), "The files of the report are inside the archive");
+                ClassicAssert.IsNotNull(archive.GetEntry(name + ".txt"));
             }
         }
 
@@ -177,7 +178,7 @@ namespace NN.Eva.NUnitTest
         public void CheckDatasetsVectorsSimilarity_Error_LoggedWithException()
         {
             var network = new ServiceEvaNN();
-            Assert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
+            ClassicAssert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
             string dataset = Path.Combine(_testFolder, "oneRow.txt");
             File.WriteAllLines(dataset, new[] { "0 1" });
 
@@ -186,7 +187,7 @@ namespace NN.Eva.NUnitTest
                 network.CheckDatasetsVectorsSimilarity(dataset, _testFolder);
 
                 // Before, only ex.Message was printed to the console:
-                Assert.IsInstanceOf<InvalidDataException>(log.ErrorsOfType(ErrorType.ReportError).Single().Exception);
+                ClassicAssert.IsInstanceOf<InvalidDataException>(log.ErrorsOfType(ErrorType.ReportError).Single().Exception);
             }
         }
 
@@ -197,8 +198,8 @@ namespace NN.Eva.NUnitTest
             {
                 Logger.Info("Dataset \"{0} {path}\"");
 
-                Assert.AreEqual("Dataset \"{0} {path}\"", log.Entries.Single().Message);
-                Assert.AreEqual(LogLevel.Information, log.Entries.Single().Level);
+                ClassicAssert.AreEqual("Dataset \"{0} {path}\"", log.Entries.Single().Message);
+                ClassicAssert.AreEqual(LogLevel.Information, log.Entries.Single().Level);
             }
         }
 
@@ -213,13 +214,13 @@ namespace NN.Eva.NUnitTest
                 Logger.LogError(ErrorType.TrainError, "Silent");
             });
 
-            Assert.AreEqual("", console);
+            ClassicAssert.AreEqual("", console);
         }
 
         [Test]
         public void WithoutTarget_ErrorsOfOneDayInOneFileWithStack()
         {
-            Assert.IsNull(Logger.Target);
+            ClassicAssert.IsNull(Logger.Target);
 
             string marker1 = Guid.NewGuid().ToString();
             string marker2 = Guid.NewGuid().ToString();
@@ -253,7 +254,7 @@ namespace NN.Eva.NUnitTest
 
             // Before, warnings were written to the folder of the errors:
             string errorLog = Path.Combine(".logs", "errorLogs", Logger.GetLogFileName(now));
-            Assert.IsFalse(File.Exists(errorLog) && File.ReadAllText(errorLog).Contains(marker));
+            ClassicAssert.IsFalse(File.Exists(errorLog) && File.ReadAllText(errorLog).Contains(marker));
         }
 
         #endregion
@@ -266,20 +267,20 @@ namespace NN.Eva.NUnitTest
             using (var log = CapturingLogger.Capture())
             {
                 Exception notLogged = Thrown("Not logged by the operation");
-                Assert.IsFalse(FacadeCall.TryRun(new object(), ErrorType.DBDeleteError, "Aborting failed!", () => throw notLogged));
+                ClassicAssert.IsFalse(FacadeCall.TryRun(new object(), ErrorType.DBDeleteError, "Aborting failed!", () => throw notLogged));
 
                 // Before, false without a log:
-                Assert.AreSame(notLogged, log.ErrorsOfType(ErrorType.DBDeleteError).Single().Exception);
+                ClassicAssert.AreSame(notLogged, log.ErrorsOfType(ErrorType.DBDeleteError).Single().Exception);
 
                 Exception logged = Thrown("Logged by the operation");
-                Assert.IsFalse(FacadeCall.TryRun(new object(), ErrorType.DBDeleteError, "Aborting failed!", () =>
+                ClassicAssert.IsFalse(FacadeCall.TryRun(new object(), ErrorType.DBDeleteError, "Aborting failed!", () =>
                 {
                     Logger.LogError(ErrorType.DBInsertError, logged);
                     throw logged;
                 }));
 
-                Assert.AreEqual(2, log.Errors.Count, "The exception logged by the operation is not logged again");
-                Assert.AreSame(logged, log.ErrorsOfType(ErrorType.DBInsertError).Single().Exception);
+                ClassicAssert.AreEqual(2, log.Errors.Count, "The exception logged by the operation is not logged again");
+                ClassicAssert.AreSame(logged, log.ErrorsOfType(ErrorType.DBInsertError).Single().Exception);
             }
         }
 
@@ -287,15 +288,15 @@ namespace NN.Eva.NUnitTest
         public void DBMemoryAbort_NoBackup_FalseAndLoggedOnce()
         {
             var network = new ServiceEvaNN();
-            Assert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
+            ClassicAssert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
 
             using (var log = CapturingLogger.Capture())
             {
-                Assert.IsFalse(network.DBMemoryAbort(new DatabaseConfig()));
+                ClassicAssert.IsFalse(network.DBMemoryAbort(new DatabaseConfig()));
 
                 var error = log.Errors.Single();
-                Assert.AreEqual(1000 + (int)ErrorType.DBDeleteError, error.EventId.Id);
-                Assert.IsInstanceOf<InvalidOperationException>(error.Exception);
+                ClassicAssert.AreEqual(1000 + (int)ErrorType.DBDeleteError, error.EventId.Id);
+                ClassicAssert.IsInstanceOf<InvalidOperationException>(error.Exception);
             }
         }
 
@@ -304,7 +305,7 @@ namespace NN.Eva.NUnitTest
         {
             string memoryFolder = Path.Combine(_testFolder, "Memory");
             var location = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(location, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(location, Structure));
             File.WriteAllText(location.NetworkMemoryFilePath, "damaged");
 
             var network = new ServiceEvaNN();
@@ -312,13 +313,13 @@ namespace NN.Eva.NUnitTest
             using (var log = CapturingLogger.Capture())
             {
                 // Before, true, and every Handle returned null:
-                Assert.IsFalse(network.CreateNetwork(memoryFolder, Structure));
+                ClassicAssert.IsFalse(network.CreateNetwork(memoryFolder, Structure));
 
                 var error = log.ErrorsOfType(ErrorType.MemoryInitializeError).Single();
-                Assert.IsNotNull(error.Exception, "The reason is logged");
+                ClassicAssert.IsNotNull(error.Exception, "The reason is logged");
 
-                Assert.IsNull(network.Handle(new double[] { 1, 1 }));
-                Assert.AreEqual(1, log.ErrorsOfType(ErrorType.OperationWithNonexistentNetwork).Count);
+                ClassicAssert.IsNull(network.Handle(new double[] { 1, 1 }));
+                ClassicAssert.AreEqual(1, log.ErrorsOfType(ErrorType.OperationWithNonexistentNetwork).Count);
             }
         }
 
@@ -327,12 +328,12 @@ namespace NN.Eva.NUnitTest
         {
             string memoryFolder = Path.Combine(_testFolder, "Memory");
             var location = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(location, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(location, Structure));
 
             using (var log = CapturingLogger.Capture())
             {
                 var otherStructure = new NetworkStructure { InputVectorLength = 3, NeuronsByLayers = new[] { 3, 1 } };
-                Assert.IsFalse(new ServiceEvaNN().CreateNetwork(memoryFolder, otherStructure));
+                ClassicAssert.IsFalse(new ServiceEvaNN().CreateNetwork(memoryFolder, otherStructure));
 
                 var error = log.ErrorsOfType(ErrorType.MemoryInitializeError).Single();
                 StringAssert.Contains(location.ClearMemoryFilePath, error.Message, "Before, only \"Memory initialize error!\"");
@@ -343,18 +344,18 @@ namespace NN.Eva.NUnitTest
         public void Handle_WrongInput_NullAndLogged()
         {
             var network = new ServiceEvaNN();
-            Assert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
+            ClassicAssert.IsTrue(network.CreateNetwork(Path.Combine(_testFolder, "Memory"), Structure));
 
             using (var log = CapturingLogger.Capture())
             {
-                Assert.IsNull(network.Handle(new double[] { 1, 1, 1 }));
-                Assert.IsNull(network.Handle(null));
+                ClassicAssert.IsNull(network.Handle(new double[] { 1, 1, 1 }));
+                ClassicAssert.IsNull(network.Handle(null));
 
-                Assert.AreEqual(2, log.ErrorsOfType(ErrorType.NonEqualsInputLengths).Count);
-                Assert.AreEqual(2, log.Errors.Count);
+                ClassicAssert.AreEqual(2, log.ErrorsOfType(ErrorType.NonEqualsInputLengths).Count);
+                ClassicAssert.AreEqual(2, log.Errors.Count);
 
-                Assert.IsNotNull(network.Handle(new double[] { 1, 1 }));
-                Assert.AreEqual(2, log.Errors.Count);
+                ClassicAssert.IsNotNull(network.Handle(new double[] { 1, 1 }));
+                ClassicAssert.AreEqual(2, log.Errors.Count);
             }
         }
 
@@ -370,7 +371,7 @@ namespace NN.Eva.NUnitTest
         private ServiceEvaRL CreateTrainingAgent(RLConfigModelTraining config)
         {
             var agent = new ServiceEvaRL();
-            Assert.IsTrue(agent.CreateAgent(config, AgentStructure,
+            ClassicAssert.IsTrue(agent.CreateAgent(config, AgentStructure,
                                             new TrainingConfigurationLite { EndIteration = 1, MemoryFolder = Path.Combine(_testFolder, "Agent") }));
             return agent;
         }
@@ -378,7 +379,7 @@ namespace NN.Eva.NUnitTest
         private ServiceEvaRL CreateAgentWithoutTraining()
         {
             var agent = new ServiceEvaRL();
-            Assert.IsTrue(agent.CreateAgent(new RLConfigModel { ActionsCount = 2 }, AgentStructure, Path.Combine(_testFolder, "Agent")));
+            ClassicAssert.IsTrue(agent.CreateAgent(new RLConfigModel { ActionsCount = 2 }, AgentStructure, Path.Combine(_testFolder, "Agent")));
             return agent;
         }
 
@@ -391,8 +392,8 @@ namespace NN.Eva.NUnitTest
             {
                 double[] qValues = agent.UseAgent(new RLWorkingModel { CurrentEnvironment = new[] { 0.5 } });
 
-                Assert.AreEqual(2, qValues.Length);
-                Assert.IsTrue(qValues.All(q => q > 0), "Sigmoid outputs: zeros were the silent error of before");
+                ClassicAssert.AreEqual(2, qValues.Length);
+                ClassicAssert.IsTrue(qValues.All(q => q > 0), "Sigmoid outputs: zeros were the silent error of before");
                 CollectionAssert.IsEmpty(log.Errors);
             }
         }
@@ -408,8 +409,8 @@ namespace NN.Eva.NUnitTest
                 // Before, SequenceEqual with null threw ArgumentNullException, and zeros were returned:
                 double[] qValues = agent.TrainingTick(new RLWorkingModel { CurrentEnvironment = new[] { 0.5 } });
 
-                Assert.IsTrue(qValues.All(q => q > 0));
-                Assert.AreEqual(1, config.MainTail.Count);
+                ClassicAssert.IsTrue(qValues.All(q => q > 0));
+                ClassicAssert.AreEqual(1, config.MainTail.Count);
                 CollectionAssert.IsEmpty(log.Errors);
             }
         }
@@ -430,12 +431,12 @@ namespace NN.Eva.NUnitTest
 
                 // Before, the swapped vector was the target of the re-training:
                 CollectionAssert.AreEqual(networkQValues, tail.QValues, "The history keeps the Q-values of the network");
-                Assert.AreEqual(result.Max(), result[tail.ActionIndex], "The caller takes the chosen action as the greatest one");
+                ClassicAssert.AreEqual(result.Max(), result[tail.ActionIndex], "The caller takes the chosen action as the greatest one");
                 CollectionAssert.AreEquivalent(networkQValues, result);
             }
 
             // GreedyChance = 1: every action is random, both of them are chosen in 20 ticks (the chance of the opposite is 2^-19):
-            Assert.AreEqual(2, config.MainTail.Select(t => t.ActionIndex).Distinct().Count());
+            ClassicAssert.AreEqual(2, config.MainTail.Select(t => t.ActionIndex).Distinct().Count());
         }
 
         [Test]
@@ -449,7 +450,7 @@ namespace NN.Eva.NUnitTest
             double[] result = agent.TrainingTick(model);
 
             CollectionAssert.AreEqual(networkQValues, result);
-            Assert.AreEqual(Array.IndexOf(networkQValues, networkQValues.Max()), config.MainTail.Single().ActionIndex);
+            ClassicAssert.AreEqual(Array.IndexOf(networkQValues, networkQValues.Max()), config.MainTail.Single().ActionIndex);
         }
 
         [Test]
@@ -472,12 +473,12 @@ namespace NN.Eva.NUnitTest
             using (var log = CapturingLogger.Capture())
             {
                 // Before, NullReferenceException was caught, and zeros were returned:
-                Assert.IsNull(agent.UseAgent(model));
-                Assert.AreEqual(1, log.ErrorsOfType(ErrorType.NonEqualsInputLengths).Count);
-                Assert.AreEqual(1, log.Errors.Count, "Logged once");
+                ClassicAssert.IsNull(agent.UseAgent(model));
+                ClassicAssert.AreEqual(1, log.ErrorsOfType(ErrorType.NonEqualsInputLengths).Count);
+                ClassicAssert.AreEqual(1, log.Errors.Count, "Logged once");
 
                 Assert.Throws<ArgumentException>(() => agent.TrainingTick(model));
-                Assert.AreEqual(2, log.Errors.Count);
+                ClassicAssert.AreEqual(2, log.Errors.Count);
                 CollectionAssert.IsEmpty(config.MainTail);
             }
         }
@@ -493,8 +494,8 @@ namespace NN.Eva.NUnitTest
                 Assert.Throws<InvalidOperationException>(() =>
                     agent.TrainingTick(new RLWorkingModel { CurrentEnvironment = new[] { 1.0 }, FailureEnvironment = new[] { 1.0 } }));
 
-                Assert.AreEqual(1, log.ErrorsOfType(ErrorType.NoTrainingConfiguration).Count);
-                Assert.AreEqual(1, log.Errors.Count);
+                ClassicAssert.AreEqual(1, log.ErrorsOfType(ErrorType.NoTrainingConfiguration).Count);
+                ClassicAssert.AreEqual(1, log.Errors.Count);
             }
         }
 
@@ -511,8 +512,8 @@ namespace NN.Eva.NUnitTest
             string backupFolder = Path.Combine(_testFolder, "Backup");
 
             // Before, CheckMemory threw NullReferenceException without TrainingConfigurationLite:
-            Assert.IsTrue(agent.BackupMemory(backupFolder));
-            Assert.AreEqual(1, Directory.GetDirectories(Path.Combine(backupFolder, ".memory_backups")).Length);
+            ClassicAssert.IsTrue(agent.BackupMemory(backupFolder));
+            ClassicAssert.AreEqual(1, Directory.GetDirectories(Path.Combine(backupFolder, ".memory_backups")).Length);
         }
 
         [Test]
@@ -520,17 +521,17 @@ namespace NN.Eva.NUnitTest
         {
             string memoryFolder = Path.Combine(_testFolder, "Agent");
             var location = new MemoryLocation(memoryFolder);
-            Assert.IsTrue(FileManager.PrepareMemory(location, AgentStructure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(location, AgentStructure));
             File.WriteAllText(location.NetworkMemoryFilePath, "damaged");
 
             var agent = new ServiceEvaRL();
 
             using (var log = CapturingLogger.Capture())
             {
-                Assert.IsFalse(agent.CreateAgent(new RLConfigModel { ActionsCount = 2 }, AgentStructure, memoryFolder));
-                Assert.AreEqual(1, log.ErrorsOfType(ErrorType.MemoryInitializeError).Count);
+                ClassicAssert.IsFalse(agent.CreateAgent(new RLConfigModel { ActionsCount = 2 }, AgentStructure, memoryFolder));
+                ClassicAssert.AreEqual(1, log.ErrorsOfType(ErrorType.MemoryInitializeError).Count);
 
-                Assert.IsNull(agent.UseAgent(new RLWorkingModel { CurrentEnvironment = new[] { 0.5 } }));
+                ClassicAssert.IsNull(agent.UseAgent(new RLWorkingModel { CurrentEnvironment = new[] { 0.5 } }));
             }
         }
 

@@ -289,7 +289,7 @@ namespace NN.Eva.Core
         /// </summary>
         internal bool CheckDatasets(TrainingConfiguration trainConfig, NetworkStructure networkStructure, List<double[]> inputSets, List<double[]> outputSets)
         {
-            Logger.Info("Start datasets cheсking...");
+            Logger.Info("Start datasets checking...");
 
             DatasetChecker datasetChecker = new DatasetChecker();
 
@@ -332,7 +332,7 @@ namespace NN.Eva.Core
         {
             bool isValid = true;
 
-            Logger.Info($"Start dataset \"{datasetFilename}\" cheсking...");
+            Logger.Info($"Start dataset \"{datasetFilename}\" checking...");
 
             string errorMessage = "";
 

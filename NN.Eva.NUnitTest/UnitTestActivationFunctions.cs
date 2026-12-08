@@ -4,6 +4,7 @@ using NN.Eva.Core;
 using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -43,10 +44,10 @@ namespace NN.Eva.NUnitTest
             {
                 double expected = NumericalDerivative(function.ActivationFunction, x);
 
-                Assert.AreEqual(expected, function.DerivativeFunction(x), Tolerance, $"DerivativeFunction({x})");
+                ClassicAssert.AreEqual(expected, function.DerivativeFunction(x), Tolerance, $"DerivativeFunction({x})");
 
                 // Derivative2Function takes the output y = f(x), RProp and BProp call it with the neuron's output:
-                Assert.AreEqual(expected, function.Derivative2Function(function.ActivationFunction(x)), Tolerance,
+                ClassicAssert.AreEqual(expected, function.Derivative2Function(function.ActivationFunction(x)), Tolerance,
                                 $"Derivative2Function(f({x}))");
             }
         }
@@ -55,17 +56,17 @@ namespace NN.Eva.NUnitTest
         public void LargeInputs_NoOverflow()
         {
             // Before: NaN for tanh at x > ~354, infinity for SoftPlus at x > ~709
-            Assert.AreEqual(1.0, new ActivationHyperbolicTangent().ActivationFunction(400));
-            Assert.AreEqual(-1.0, new ActivationHyperbolicTangent().ActivationFunction(-400));
-            Assert.AreEqual(1000.0, new ActivationSoftPlus().ActivationFunction(1000));
-            Assert.AreEqual(0.0, new ActivationSoftPlus().ActivationFunction(-1000), 1e-300);
-            Assert.AreEqual(Math.Log(2), new ActivationSoftPlus().ActivationFunction(0), 1e-15);
+            ClassicAssert.AreEqual(1.0, new ActivationHyperbolicTangent().ActivationFunction(400));
+            ClassicAssert.AreEqual(-1.0, new ActivationHyperbolicTangent().ActivationFunction(-400));
+            ClassicAssert.AreEqual(1000.0, new ActivationSoftPlus().ActivationFunction(1000));
+            ClassicAssert.AreEqual(0.0, new ActivationSoftPlus().ActivationFunction(-1000), 1e-300);
+            ClassicAssert.AreEqual(Math.Log(2), new ActivationSoftPlus().ActivationFunction(0), 1e-15);
 
 #pragma warning disable CS0618 // ActivationTangent will be removed in 2.0
             var tangent = new ActivationTangent();
-            Assert.AreEqual(1.0, tangent.ActivationFunction(400));
-            Assert.AreEqual(1 - Math.Tanh(0.5) * Math.Tanh(0.5), tangent.DerivativeFunction(0.5), 1e-15);
-            Assert.AreEqual(1 - 0.25, tangent.Derivative2Function(0.5), 1e-15);
+            ClassicAssert.AreEqual(1.0, tangent.ActivationFunction(400));
+            ClassicAssert.AreEqual(1 - Math.Tanh(0.5) * Math.Tanh(0.5), tangent.DerivativeFunction(0.5), 1e-15);
+            ClassicAssert.AreEqual(1 - 0.25, tangent.Derivative2Function(0.5), 1e-15);
 #pragma warning restore CS0618
         }
 
@@ -88,8 +89,8 @@ namespace NN.Eva.NUnitTest
             IActivationFunction function = ActivationFunctionFactory.Create(type, alpha);
             double z = weights[0] * input[0] + weights[1] * input[1] + offsetValue * offsetWeight;
 
-            Assert.AreEqual(function.ActivationFunction(z), output, 1e-15);
-            Assert.AreEqual((rightAnswer - output) * NumericalDerivative(function.ActivationFunction, z), neuron.Error, Tolerance);
+            ClassicAssert.AreEqual(function.ActivationFunction(z), output, 1e-15);
+            ClassicAssert.AreEqual((rightAnswer - output) * NumericalDerivative(function.ActivationFunction, z), neuron.Error, Tolerance);
         }
     }
 }

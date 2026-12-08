@@ -58,12 +58,16 @@ namespace NN.Eva.Test.SimulationExamples
         /// <summary>
         /// Training the agent from a clear memory, then playing with the trained agent without exploration
         /// </summary>
-        public void Run(int trainingGamesCount = 3000, int testGamesCount = 1000, int seed = 1)
+        /// <returns>The agent is created</returns>
+        public bool Run(int trainingGamesCount = 3000, int testGamesCount = 1000, int seed = 1)
         {
-            if (StartTraining(trainingGamesCount, seed))
+            if (!StartTraining(trainingGamesCount, seed))
             {
-                Start(testGamesCount, seed + 1);
+                return false;
             }
+
+            Start(testGamesCount, seed + 1);
+            return true;
         }
 
         /// <summary>

@@ -4,6 +4,7 @@ using System.IO;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -59,7 +60,7 @@ namespace NN.Eva.NUnitTest
 
             List<double[]> dataset = FileManager.LoadTrainingDataset(path);
 
-            Assert.AreEqual(2, dataset.Count);
+            ClassicAssert.AreEqual(2, dataset.Count);
             CollectionAssert.AreEqual(new[] { 0.5, 1.0, 2.0 }, dataset[0]);
             CollectionAssert.AreEqual(new[] { 3.0, 4.0, 5.0 }, dataset[1]);
         }
@@ -94,9 +95,9 @@ namespace NN.Eva.NUnitTest
             trainingConfig.DatasetColumnSeparator = ',';
             trainingConfig.DatasetHasHeader = true;
 
-            Assert.IsTrue(FileManager.TryLoadTrainingDatasets(trainingConfig, out var inputSets, out var outputSets));
+            ClassicAssert.IsTrue(FileManager.TryLoadTrainingDatasets(trainingConfig, out var inputSets, out var outputSets));
 
-            Assert.AreEqual(2, inputSets.Count);
+            ClassicAssert.AreEqual(2, inputSets.Count);
             CollectionAssert.AreEqual(new[] { 0.5, 1.0 }, inputSets[0]);
             CollectionAssert.AreEqual(new[] { 2.0, -1.5e-3 }, inputSets[1]);
             CollectionAssert.AreEqual(new[] { 1.0 }, outputSets[0]);
@@ -150,7 +151,7 @@ namespace NN.Eva.NUnitTest
 
             List<double[]> dataset = FileManager.LoadTrainingDataset(path, trainingConfig);
 
-            Assert.AreEqual(1, dataset.Count);
+            ClassicAssert.AreEqual(1, dataset.Count);
             CollectionAssert.AreEqual(new[] { 1.0, 2.0 }, dataset[0]);
         }
 
@@ -175,7 +176,7 @@ namespace NN.Eva.NUnitTest
         {
             var trainingConfig = new TrainingConfiguration { DatasetColumnSeparator = separator };
 
-            Assert.AreEqual(separator, trainingConfig.DatasetColumnSeparator);
+            ClassicAssert.AreEqual(separator, trainingConfig.DatasetColumnSeparator);
         }
 
         [Test]
@@ -188,10 +189,10 @@ namespace NN.Eva.NUnitTest
 
             List<TrainObject> testSet = FileManager.LoadTestDataset(path);
 
-            Assert.AreEqual(2, testSet.Count);
-            Assert.AreEqual("first", testSet[0]._content);
+            ClassicAssert.AreEqual(2, testSet.Count);
+            ClassicAssert.AreEqual("first", testSet[0]._content);
             CollectionAssert.AreEqual(new[] { 0.0, 1.0 }, testSet[0]._vectorValues);
-            Assert.AreEqual("second", testSet[1]._content);
+            ClassicAssert.AreEqual("second", testSet[1]._content);
             CollectionAssert.AreEqual(new[] { 1.0, 0.0 }, testSet[1]._vectorValues);
         }
 
@@ -209,7 +210,7 @@ namespace NN.Eva.NUnitTest
             trainingConfig.DatasetHasHeader = true;
 
             var serviceEvaNN = new ServiceEvaNN();
-            Assert.IsTrue(serviceEvaNN.CreateNetwork(memoryFolder, structure));
+            ClassicAssert.IsTrue(serviceEvaNN.CreateNetwork(memoryFolder, structure));
 
             string memoryPath = Path.Combine(memoryFolder, "memory.txt");
             var oldWriteTime = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -217,7 +218,7 @@ namespace NN.Eva.NUnitTest
 
             serviceEvaNN.Train(trainingConfig, false);
 
-            Assert.Greater(File.GetLastWriteTimeUtc(memoryPath), oldWriteTime, "Datasets are loaded and the trained memory is saved");
+            ClassicAssert.Greater(File.GetLastWriteTimeUtc(memoryPath), oldWriteTime, "Datasets are loaded and the trained memory is saved");
         }
     }
 }

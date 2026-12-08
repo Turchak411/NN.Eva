@@ -1,0 +1,87 @@
+# NN.Eva
+
+Библиотека полносвязной нейронной сети (feed-forward) для .NET: создание сети, обучение на датасетах из файлов, сохранение памяти сети в файл или MySQL. Пакет NN.Eva.RL добавляет агента обучения с подкреплением на основе той же сети.
+
+## Пакеты и платформы
+
+| Пакет | Что внутри |
+|---|---|
+| NN.Eva | Сеть (`ServiceEvaNN`), алгоритмы обучения BProp, RProp, ParallelRProp и генетический алгоритм, сохранение памяти в файл и БД |
+| NN.Eva.RL | Агент RL (`ServiceEvaRL`), см. [docs/RL.md](docs/RL.md) |
+
+Целевые платформы: `netstandard2.0` (.NET Framework, .NET Core, .NET 5+) и `net10.0`. Библиотека работает на Windows и Linux. Зависимости: MySql.Data (сохранение в БД) и Microsoft.Extensions.Logging.Abstractions (логирование).
+
+## Быстрый старт
+
+Датасеты — текстовые файлы: одна строка — один пример, числа через пробел в инвариантной культуре (`0.25 0.5`). Строки входного и выходного файлов идут в одном порядке.
+
+```csharp
+using NN.Eva;
+using NN.Eva.Models;
+
+var structure = new NetworkStructure
+{
+    InputVectorLength = 10,             // длина входного вектора
+    NeuronsByLayers = new[] { 16, 1 }   // нейроны скрытых слоёв и выходного слоя
+};
+
+var service = new ServiceEvaNN();
+
+// Папка памяти: сеть загружается из неё, если память уже есть, и сохраняется в неё после обучения.
+// false - причина в логе
+if (!service.CreateNetwork("Memory", structure))
+{
+    return;
+}
+
+var config = new TrainingConfiguration
+{
+    InputDatasetFilename = "TrainingSets/inputSets.txt",
+    OutputDatasetFilename = "TrainingSets/outputSets.txt",
+    TrainingAlgorithmType = TrainingAlgorithmType.RProp,
+    EndIteration = 300,
+    ValidationSetSize = 10              // процент строк для проверки, они не участвуют в обучении
+};
+
+// Блокирует поток; для отмены - config.CancellationToken, для прогресса - config.Progress
+service.Train(config, printLearnStatistic: true);
+
+double[] answer = service.Handle(new double[10]);   // null - ошибка, причина в логе
+```
+
+Полный пример — прогноз временного ряда: [SimulationForecast.cs](NN.Eva.Test/SimulationExamples/SimulationForecast.cs). Пример агента RL, который учится играть в упрощённый блэкджек: [SimulationBlackJack.cs](NN.Eva.Test/SimulationExamples/SimulationBlackJack.cs).
+
+## Логирование
+
+По умолчанию сообщения пишутся в консоль, а ошибки, предупреждения и результаты обучения — ещё и в папку `.logs` текущей папки. Чтобы получать их в логгере приложения, задайте его один раз при запуске:
+
+```csharp
+NN.Eva.Services.Logger.Target = loggerFactory.CreateLogger("NN.Eva");
+```
+
+## Сборка, тесты и примеры
+
+Нужен .NET SDK 10.
+
+```sh
+dotnet build NN.Eva.sln
+dotnet test NN.Eva.NUnitTest
+
+dotnet run --project NN.Eva.Test -- nn   # прогноз ряда (по умолчанию)
+dotnet run --project NN.Eva.Test -- rl   # агент RL
+```
+
+Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](.github/workflows/ci.yml).
+
+## Документация
+
+- [docs/MIGRATION.md](docs/MIGRATION.md) — что изменилось в 1.x и как подготовиться к 2.0;
+- [docs/RL.md](docs/RL.md) — как устроен агент RL и чему он может научиться;
+- [docs/database/schema.sql](docs/database/schema.sql) — схема БД для сохранения памяти;
+- [docs/CODE_REVIEW.md](docs/CODE_REVIEW.md) — ревью кода и статус исправлений;
+- [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) — план версии 2.0;
+- [CHANGELOG.md](CHANGELOG.md) — история изменений.
+
+## Лицензия
+
+[MIT](LICENSE)

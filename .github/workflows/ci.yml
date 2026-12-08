@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore NN.Eva.sln
+
+      - name: Build
+        run: dotnet build NN.Eva.sln --configuration Release --no-restore
+
+      - name: Test
+        run: >-
+          dotnet test NN.Eva.NUnitTest --configuration Release --no-build
+          --logger trx --results-directory TestResults
+          --collect "XPlat Code Coverage"
+
+      # The examples exit with a non-zero code if they fail:
+      - name: Run the example of the network
+        run: dotnet run --project NN.Eva.Test --configuration Release --no-build -- nn
+
+      - name: Run the example of the RL agent
+        run: dotnet run --project NN.Eva.Test --configuration Release --no-build -- rl
+
+      - name: Upload the test results and coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults
+          if-no-files-found: ignore

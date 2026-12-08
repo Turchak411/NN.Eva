@@ -7,6 +7,7 @@ using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -70,12 +71,12 @@ namespace NN.Eva.NUnitTest
             new NeuralNetwork(CreateMemory(2), Structure).SaveMemory(_path, Structure);
 
             CollectionAssert.AreEqual(new[] { "memory.txt", "memory.txt.bak" }, FilesInFolder());
-            Assert.AreEqual(first, File.ReadAllText(_path + ".bak"));
-            Assert.AreNotEqual(first, File.ReadAllText(_path));
+            ClassicAssert.AreEqual(first, File.ReadAllText(_path + ".bak"));
+            ClassicAssert.AreNotEqual(first, File.ReadAllText(_path));
 
             // The saved file is read back as the saved network:
             NetworkMemory saved = FileManager.ReadMemoryFile(_path);
-            Assert.AreEqual(CreateMemory(2).GetNeuron(1, 1).Weights, saved.GetNeuron(1, 1).Weights);
+            ClassicAssert.AreEqual(CreateMemory(2).GetNeuron(1, 1).Weights, saved.GetNeuron(1, 1).Weights);
         }
 
         [Test]
@@ -91,13 +92,13 @@ namespace NN.Eva.NUnitTest
                 throw new InvalidOperationException("Stop in the middle");
             }));
 
-            Assert.AreEqual(previous, File.ReadAllText(_path));
+            ClassicAssert.AreEqual(previous, File.ReadAllText(_path));
             CollectionAssert.AreEqual(new[] { "memory.txt" }, FilesInFolder(), "The temporary file is deleted");
 
             // An error of the network's own saving (a structure of another network) does not touch the file either:
             var otherStructure = new NetworkStructure { InputVectorLength = Structure.InputVectorLength, NeuronsByLayers = new[] { 1 } };
             Assert.Throws<ArgumentException>(() => new NeuralNetwork(CreateMemory(2), Structure).SaveMemory(_path, otherStructure));
-            Assert.AreEqual(previous, File.ReadAllText(_path));
+            ClassicAssert.AreEqual(previous, File.ReadAllText(_path));
         }
 
         [Test]
@@ -109,7 +110,7 @@ namespace NN.Eva.NUnitTest
             new NeuralNetwork(memory, Structure).SaveMemory(_path, Structure);
             new NeuralNetworkRProp(ActivationFunctionFactory.Create(Structure), Structure, memory).SaveMemory(rpropPath, Structure);
 
-            Assert.AreEqual(File.ReadAllText(_path), File.ReadAllText(rpropPath));
+            ClassicAssert.AreEqual(File.ReadAllText(_path), File.ReadAllText(rpropPath));
         }
 
         [Test]
@@ -145,21 +146,21 @@ namespace NN.Eva.NUnitTest
             }
 #pragma warning restore CS0618
 
-            Assert.AreEqual(File.ReadAllText(_path), File.ReadAllText(oldWayPath));
-            Assert.AreEqual(File.ReadAllText(_path), File.ReadAllText(oldWayRPropPath));
+            ClassicAssert.AreEqual(File.ReadAllText(_path), File.ReadAllText(oldWayPath));
+            ClassicAssert.AreEqual(File.ReadAllText(_path), File.ReadAllText(oldWayRPropPath));
         }
 
         [Test]
         public void NetworkMemoryCreatedFromClearMemory_WithoutTemporaryFile()
         {
             var location = new MemoryLocation(_folder);
-            Assert.IsTrue(FileManager.PrepareMemory(location, Structure));
+            ClassicAssert.IsTrue(FileManager.PrepareMemory(location, Structure));
             File.Delete(location.NetworkMemoryFilePath);
 
             string memoryPath = FileManager.CreateNetworkMemoryIfMissing(location, MemoryLocation.NetworkMemoryFileName);
 
-            Assert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(memoryPath));
-            Assert.IsFalse(File.Exists(memoryPath + ".tmp"));
+            ClassicAssert.AreEqual(File.ReadAllText(location.ClearMemoryFilePath), File.ReadAllText(memoryPath));
+            ClassicAssert.IsFalse(File.Exists(memoryPath + ".tmp"));
         }
     }
 }

@@ -8,6 +8,7 @@ using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.Services.WeightsGenerator;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -77,8 +78,8 @@ namespace NN.Eva.NUnitTest
 
                     NeuronMemory neuron = FileManager.ReadMemoryFile(path).GetNeuron(0, 0);
 
-                    Assert.AreEqual(0.5, neuron.OffsetValue);
-                    Assert.AreEqual(-0.25, neuron.OffsetWeight);
+                    ClassicAssert.AreEqual(0.5, neuron.OffsetValue);
+                    ClassicAssert.AreEqual(-0.25, neuron.OffsetWeight);
                     CollectionAssert.AreEqual(weights, neuron.Weights, $"Culture \"{cultureName}\"");
                 });
             }
@@ -98,7 +99,7 @@ namespace NN.Eva.NUnitTest
             {
                 NetworkMemory memoryEn = FileManager.ReadMemoryFile(path);
 
-                Assert.IsTrue(new MemoryChecker().IsValid(memoryEn, structure));
+                ClassicAssert.IsTrue(new MemoryChecker().IsValid(memoryEn, structure));
                 CollectionAssert.AreEqual(memoryRu.GetNeuron(1, 0).Weights, memoryEn.GetNeuron(1, 0).Weights);
             });
 
@@ -122,8 +123,8 @@ namespace NN.Eva.NUnitTest
                 {
                     NeuronMemory neuron = FileManager.ReadMemoryFile(path).GetNeuron(0, 0);
 
-                    Assert.AreEqual(0.5, neuron.OffsetValue);
-                    Assert.AreEqual(-1.0, neuron.OffsetWeight);
+                    ClassicAssert.AreEqual(0.5, neuron.OffsetValue);
+                    ClassicAssert.AreEqual(-1.0, neuron.OffsetWeight);
                     CollectionAssert.AreEqual(new[] { 0.25, -1.5e-7 }, neuron.Weights, $"Culture \"{cultureName}\"");
                 });
             }
@@ -201,9 +202,9 @@ namespace NN.Eva.NUnitTest
             var networkA = new ServiceEvaNN();
             var networkB = new ServiceEvaNN();
 
-            Assert.IsTrue(networkA.CreateNetwork(folderA, StructureA));
+            ClassicAssert.IsTrue(networkA.CreateNetwork(folderA, StructureA));
             // Before, the second network overwrote the global memory folder used by the first one:
-            Assert.IsTrue(networkB.CreateNetwork(folderB, StructureB));
+            ClassicAssert.IsTrue(networkB.CreateNetwork(folderB, StructureB));
 
             string memoryA = Path.Combine(folderA, "memory.txt");
             string memoryB = Path.Combine(folderB, "memory.txt");
@@ -213,13 +214,13 @@ namespace NN.Eva.NUnitTest
 
             networkA.Train(CreateTrainingConfigurationA(algorithm, folderA), false);
 
-            Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime, "The trained memory is saved to the first network's folder");
-            Assert.AreEqual(OldWriteTime, File.GetLastWriteTimeUtc(memoryB), "The second network's memory is not touched");
-            Assert.AreEqual(memoryBText, File.ReadAllText(memoryB));
-            Assert.IsTrue(new MemoryChecker().IsValid(memoryA, StructureA));
+            ClassicAssert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime, "The trained memory is saved to the first network's folder");
+            ClassicAssert.AreEqual(OldWriteTime, File.GetLastWriteTimeUtc(memoryB), "The second network's memory is not touched");
+            ClassicAssert.AreEqual(memoryBText, File.ReadAllText(memoryB));
+            ClassicAssert.IsTrue(new MemoryChecker().IsValid(memoryA, StructureA));
 
-            Assert.IsNotNull(networkA.Handle(new double[] { 1, 1 }));
-            Assert.IsNotNull(networkB.Handle(new double[] { 1, 1, 1 }));
+            ClassicAssert.IsNotNull(networkA.Handle(new double[] { 1, 1 }));
+            ClassicAssert.IsNotNull(networkB.Handle(new double[] { 1, 1, 1 }));
         }
 
         [Test]
@@ -229,7 +230,7 @@ namespace NN.Eva.NUnitTest
             string otherFolder = Path.Combine(_testFolder, "OtherMemory");
 
             var networkA = new ServiceEvaNN();
-            Assert.IsTrue(networkA.CreateNetwork(folderA, StructureA));
+            ClassicAssert.IsTrue(networkA.CreateNetwork(folderA, StructureA));
 
             string memoryA = Path.Combine(folderA, "memory.txt");
             File.SetLastWriteTimeUtc(memoryA, OldWriteTime);
@@ -240,13 +241,13 @@ namespace NN.Eva.NUnitTest
             {
                 networkA.Train(trainingConfig, false);
 
-                Assert.AreEqual(1, log.Warnings.Count(w => w.EventId.Id == 2000 + (int)WarningType.TrainingMemoryFolderIgnored),
+                ClassicAssert.AreEqual(1, log.Warnings.Count(w => w.EventId.Id == 2000 + (int)WarningType.TrainingMemoryFolderIgnored),
                                 "The warning about the ignored folder is logged");
             }
 
-            Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
-            Assert.IsFalse(Directory.Exists(otherFolder));
-            Assert.AreEqual(otherFolder, trainingConfig.MemoryFolder, "The configuration of the user is not changed");
+            ClassicAssert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
+            ClassicAssert.IsFalse(Directory.Exists(otherFolder));
+            ClassicAssert.AreEqual(otherFolder, trainingConfig.MemoryFolder, "The configuration of the user is not changed");
         }
 
         [TestCase(null)]
@@ -258,7 +259,7 @@ namespace NN.Eva.NUnitTest
             string folderA = Path.Combine(_testFolder, "MemoryA");
 
             var networkA = new ServiceEvaNN();
-            Assert.IsTrue(networkA.CreateNetwork(folderA, StructureA));
+            ClassicAssert.IsTrue(networkA.CreateNetwork(folderA, StructureA));
 
             string memoryA = Path.Combine(folderA, "memory.txt");
             File.SetLastWriteTimeUtc(memoryA, OldWriteTime);
@@ -273,8 +274,8 @@ namespace NN.Eva.NUnitTest
                 CollectionAssert.IsEmpty(log.Errors);
             }
 
-            Assert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
-            Assert.AreEqual("Memory", trainingConfig.MemoryFolder, "The default folder of the model, the configuration is not changed by Train");
+            ClassicAssert.Greater(File.GetLastWriteTimeUtc(memoryA), OldWriteTime);
+            ClassicAssert.AreEqual("Memory", trainingConfig.MemoryFolder, "The default folder of the model, the configuration is not changed by Train");
         }
 
         [Test]
@@ -282,12 +283,12 @@ namespace NN.Eva.NUnitTest
         {
             var memoryLocation = new MemoryLocation("Memory");
 
-            Assert.IsTrue(memoryLocation.IsSameFolder("Memory"));
-            Assert.IsTrue(memoryLocation.IsSameFolder("Memory" + Path.DirectorySeparatorChar));
-            Assert.IsTrue(memoryLocation.IsSameFolder(Path.Combine(".", "Memory")));
-            Assert.IsTrue(memoryLocation.IsSameFolder(Path.GetFullPath("Memory")));
-            Assert.IsFalse(memoryLocation.IsSameFolder("OtherMemory"));
-            Assert.IsFalse(memoryLocation.IsSameFolder(null));
+            ClassicAssert.IsTrue(memoryLocation.IsSameFolder("Memory"));
+            ClassicAssert.IsTrue(memoryLocation.IsSameFolder("Memory" + Path.DirectorySeparatorChar));
+            ClassicAssert.IsTrue(memoryLocation.IsSameFolder(Path.Combine(".", "Memory")));
+            ClassicAssert.IsTrue(memoryLocation.IsSameFolder(Path.GetFullPath("Memory")));
+            ClassicAssert.IsFalse(memoryLocation.IsSameFolder("OtherMemory"));
+            ClassicAssert.IsFalse(memoryLocation.IsSameFolder(null));
         }
 
         [Test]
@@ -295,9 +296,9 @@ namespace NN.Eva.NUnitTest
         {
             var memoryLocation = new MemoryLocation("Memory");
 
-            Assert.AreEqual(Path.Combine("Memory", ".clear", "memoryClear.txt"), memoryLocation.ClearMemoryFilePath);
-            Assert.AreEqual(Path.Combine("Memory", "memory.txt"), memoryLocation.NetworkMemoryFilePath);
-            Assert.IsFalse(memoryLocation.NetworkMemoryFilePath.Contains("//"));
+            ClassicAssert.AreEqual(Path.Combine("Memory", ".clear", "memoryClear.txt"), memoryLocation.ClearMemoryFilePath);
+            ClassicAssert.AreEqual(Path.Combine("Memory", "memory.txt"), memoryLocation.NetworkMemoryFilePath);
+            ClassicAssert.IsFalse(memoryLocation.NetworkMemoryFilePath.Contains("//"));
         }
 
         [Test]
@@ -305,9 +306,9 @@ namespace NN.Eva.NUnitTest
         {
             Guid userId = Guid.NewGuid();
 
-            Assert.AreEqual(userId, MemoryLocation.ParseUserId("Users/" + userId + "/Memory"));
-            Assert.AreEqual(userId, MemoryLocation.ParseUserId("Users\\" + userId + "\\Memory"));
-            Assert.AreEqual(Guid.Empty, MemoryLocation.ParseUserId("Memory"));
+            ClassicAssert.AreEqual(userId, MemoryLocation.ParseUserId("Users/" + userId + "/Memory"));
+            ClassicAssert.AreEqual(userId, MemoryLocation.ParseUserId("Users\\" + userId + "\\Memory"));
+            ClassicAssert.AreEqual(Guid.Empty, MemoryLocation.ParseUserId("Memory"));
         }
 
         #endregion

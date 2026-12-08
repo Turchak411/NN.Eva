@@ -4,20 +4,34 @@
     <TargetFramework>net10.0</TargetFramework>
 
     <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
 
-    <!-- The tests check the obsolete public API of 1.x too (it works as before until 2.0) -->
-    <NoWarn>$(NoWarn);CS0618</NoWarn>
+    <!--
+      CS0618: the tests check the obsolete public API of 1.x too (it works as before until 2.0).
+      NUnit2005, 2006, 2015, 2031, 2048, 2049: "consider the constraint model" for the classic asserts - a style, the tests
+      move to Assert.That gradually; the analyzers of mistakes (wrong arguments, attributes, actual and expected swapped) stay on
+    -->
+    <NoWarn>$(NoWarn);CS0618;NUnit2005;NUnit2006;NUnit2015;NUnit2031;NUnit2048;NUnit2049</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="UnitTestCore.cs~RF72c29a9b.TMP" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- Versions that run on net10.0; NUnit stays on 3.x, whose Assert API the tests use -->
-    <PackageReference Include="nunit" Version="3.14.0" />
-    <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <!--
+      NUnit 4: the classic asserts (Assert.AreEqual and others) are ClassicAssert, CollectionAssert and StringAssert -
+      in NUnit.Framework.Legacy; Assert.Throws and Assert.That are unchanged.
+      NUnit.Analyzers checks the use of the asserts and attributes at build time, coverlet.collector collects the coverage
+      in CI (dotnet test with collect "XPlat Code Coverage").
+    -->
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.15.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.1" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 
 namespace NN.Eva.NUnitTest
 {
@@ -32,10 +33,10 @@ namespace NN.Eva.NUnitTest
 
             using (var scope = new ProcessPriorityScope(before))
             {
-                Assert.IsFalse(scope.IsChanged);
+                ClassicAssert.IsFalse(scope.IsChanged);
             }
 
-            Assert.AreEqual(before, GetPriority());
+            ClassicAssert.AreEqual(before, GetPriority());
         }
 
         // Lowering is allowed everywhere, but raising it back needs rights on Linux and macOS:
@@ -47,11 +48,11 @@ namespace NN.Eva.NUnitTest
 
             using (var scope = new ProcessPriorityScope(other))
             {
-                Assert.IsTrue(scope.IsChanged);
-                Assert.AreEqual(other, GetPriority());
+                ClassicAssert.IsTrue(scope.IsChanged);
+                ClassicAssert.AreEqual(other, GetPriority());
             }
 
-            Assert.AreEqual(before, GetPriority(), "Before, the priority was never restored");
+            ClassicAssert.AreEqual(before, GetPriority(), "Before, the priority was never restored");
         }
 
         [Test, Platform("Win")]
@@ -65,7 +66,7 @@ namespace NN.Eva.NUnitTest
             new ServiceEvaNN().Train(CreateConfiguration(), false, other);
 #pragma warning restore CS0618
 
-            Assert.AreEqual(before, GetPriority());
+            ClassicAssert.AreEqual(before, GetPriority());
         }
 
         [Test]
@@ -77,7 +78,7 @@ namespace NN.Eva.NUnitTest
             new ServiceEvaNN().Train(CreateConfiguration());
             new ServiceEvaNN().Train(CreateConfiguration(), true, false, -1);
 
-            Assert.AreEqual(before, GetPriority());
+            ClassicAssert.AreEqual(before, GetPriority());
         }
     }
 }
