@@ -18,7 +18,7 @@ dotnet add package NN.Eva.RL   # агент RL; ставит NN.Eva той же 
 
 NN.Eva.RL пользуется внутренним API NN.Eva, поэтому зависит ровно от той же версии NN.Eva, а не от «этой или новее».
 
-Версии следуют [семантическому версионированию](https://semver.org/lang/ru/): исправления повышают третье число, новое API и пометки `[Obsolete]` — второе, удаление устаревшего API — первое (2.0). При упаковке публичное API NN.Eva сравнивается с последней опубликованной версией: удалённый или изменённый член ломает `dotnet pack`.
+Версии следуют [семантическому версионированию](https://semver.org/lang/ru/): исправления повышают третье число, новое API и пометки `[Obsolete]` — второе, удаление устаревшего API — первое (2.0). При упаковке публичное API NN.Eva сравнивается с базовой версией своей major-ветки — для 1.x это 1.1.0: удалённый или изменённый член ломает `dotnet pack`.
 
 ## Быстрый старт
 
@@ -87,11 +87,10 @@ dotnet run --project NN.Eva.Test -- rl   # агент RL
 Пакеты собирает `dotnet pack` (при сборке они больше не создаются):
 
 ```sh
-dotnet pack NN.Eva.sln -c Release -o artifacts                            # NN.Eva и NN.Eva.RL, с .snupkg
-dotnet pack NN.Eva.sln -c Release -o artifacts -p:VersionSuffix=preview.1  # предварительная версия
+dotnet pack NN.Eva.sln -c Release -o artifacts   # NN.Eva и NN.Eva.RL, с .snupkg
 ```
 
-Версия задаётся в [Directory.Build.props](https://github.com/Turchak411/NN.Eva/blob/master/Directory.Build.props), общей для обоих пакетов. В пакеты входят README, XML-документация для IntelliSense, символы и SourceLink — отладчик открывает исходники библиотеки с GitHub.
+Версия задаётся в [Directory.Build.props](https://github.com/Turchak411/NN.Eva/blob/master/Directory.Build.props), общей для обоих пакетов. Пакеты для nuget.org собирает CI по тегу `version-X.Y.Z`, а загружаются они вручную — порядок выпуска описан в [docs/RELEASING.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RELEASING.md). В пакеты входят README, XML-документация для IntelliSense, символы и SourceLink — отладчик открывает исходники библиотеки с GitHub.
 
 ## Документация
 
@@ -100,6 +99,7 @@ dotnet pack NN.Eva.sln -c Release -o artifacts -p:VersionSuffix=preview.1  # п�
 - [docs/database/schema.sql](https://github.com/Turchak411/NN.Eva/blob/master/docs/database/schema.sql) — схема БД для сохранения памяти;
 - [docs/CODE_REVIEW.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/CODE_REVIEW.md) — ревью кода и статус исправлений;
 - [docs/IMPROVEMENTS.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/IMPROVEMENTS.md) — план версии 2.0;
+- [docs/RELEASING.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RELEASING.md) — ветки, версии и порядок выпуска пакетов;
 - [CHANGELOG.md](https://github.com/Turchak411/NN.Eva/blob/master/CHANGELOG.md) — история изменений.
 
 ## Лицензия

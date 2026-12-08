@@ -7,9 +7,10 @@
       The version of the packages, of the assemblies and of the files (AssemblyVersion and FileVersion are derived from it).
       Semantic versioning: MAJOR.MINOR.PATCH - a patch fixes bugs, a minor version adds API and marks API [Obsolete],
       a major version (2.0) removes it. Before, the versions had four numbers and the breaking changes went out in 1.0.3.5.
-      A pre-release build: dotnet pack -p:VersionSuffix=preview.1
+      The branch release/1.x has the next patch version of 1.x: a build of the branch is not taken for the published 1.1.0.
+      2.0 is developed in the branch dev (docs/RELEASING.md)
     -->
-    <VersionPrefix>1.1.0</VersionPrefix>
+    <VersionPrefix>1.1.1</VersionPrefix>
 
     <Authors>Turchak Alexander</Authors>
     <Copyright>Copyright (c) Turchak Alexander</Copyright>
@@ -69,7 +70,7 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
 
-    <!-- The public API is compared with the last published version: a removed or changed member fails dotnet pack -->
+    <!-- The public API is compared with the last published version of 1.x (NN.Eva.csproj): a removed or changed member fails dotnet pack -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
