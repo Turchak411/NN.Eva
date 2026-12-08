@@ -1,5 +1,7 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NN.Eva.Models;
 using NN.Eva.Services;
 using NN.Eva.Core.GeneticAlgorithm;
@@ -8,6 +10,10 @@ using NN.Eva.Core.ResilientPropagation.ActivationFunctions;
 
 namespace NN.Eva.Core
 {
+    /// <summary>
+    /// Training machinery of ServiceEvaNN and ServiceEvaRL. Will be internal in 2.0
+    /// </summary>
+    [Obsolete("SingleNetworkTeacher will be internal in 2.0: use ServiceEvaNN.Train (or ServiceEvaRL for an agent). See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class SingleNetworkTeacher
     {
         /// <summary>
@@ -32,8 +38,10 @@ namespace NN.Eva.Core
         public bool LastTrainingSuccess { get; set; } = false;
 
         /// <summary>
-        /// SafeMode. If true - additional checking for nullest results
+        /// Ignored: the lengths of the input vectors are always checked, once before the training.
+        /// Before, false ("unsafe mode") turned off the check of every example in BProp and the genetic algorithm
         /// </summary>
+        [Obsolete("Ignored: the lengths of the input vectors are always checked, once before the training (it costs nothing). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public bool SafeTrainingMode { get; set;} = true;
 
         /// <summary>
@@ -90,13 +98,22 @@ namespace NN.Eva.Core
 
             Iteration = TrainingConfiguration.EndIteration;
 
-            if(SafeTrainingMode)
+            // One path of every algorithm (before, the "safe" and the "unsafe" ones):
+            switch (TrainingConfiguration.TrainingAlgorithmType)
             {
-                StartSavedTraining(TrainingConfiguration.TrainingAlgorithmType);
-            }
-            else
-            {
-                StartUnsafeTraining(TrainingConfiguration.TrainingAlgorithmType);
+                case TrainingAlgorithmType.RProp:
+                    TrainingRProp();
+                    break;
+                case TrainingAlgorithmType.ParallelRProp:
+                    ParallelTrainingRProp();
+                    break;
+                case TrainingAlgorithmType.GeneticAlg:
+                    TrainingGeneticAlg();
+                    break;
+                case TrainingAlgorithmType.BProp:
+                default:
+                    TrainingBProp();
+                    break;
             }
 
             // The algorithm has logged the error. The memory file is not overwritten by a network whose training was broken off:
@@ -151,63 +168,60 @@ namespace NN.Eva.Core
                 return false;
             }
 
+            // Once for all algorithms and examples. Before, BProp checked every example only in the "safe mode",
+            // the genetic algorithm - once in it, RProp and ParallelRProp did not check:
+            foreach (double[] inputSet in InputDatasets)
+            {
+                if (inputSet == null || inputSet.Length != Network.InputVectorLength)
+                {
+                    Logger.LogError(ErrorType.NonEqualsInputLengths,
+                        String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
+                                      Network.InputVectorLength, inputSet?.Length.ToString() ?? "null"));
+                    return false;
+                }
+            }
+
             return true;
         }
 
-        private void StartSavedTraining(TrainingAlgorithmType trainingAlgorithm)
+        /// <summary>
+        /// Training on several parts of iterations one after another (see TrainingSchedule.CreateParts):
+        /// RProp and the genetic algorithm continue their state in the next part. Before, NetworksTeacher and RLManager
+        /// had their own copies of this loop
+        /// </summary>
+        /// <param name="trainingName">Name of the training in the message of a failure</param>
+        /// <param name="afterPart">Called after every successful part (the test, taking the trained network); may be null</param>
+        /// <returns>All parts are trained; false - a part failed (the reason is logged), the next ones are not trained</returns>
+        /// <exception cref="OperationCanceledException">TrainingConfiguration.CancellationToken of a part is canceled</exception>
+        internal bool TrainParts(IList<TrainingConfiguration> parts, string trainingName, Action<TrainingConfiguration> afterPart)
         {
-            switch (trainingAlgorithm)
+            foreach (TrainingConfiguration part in parts)
             {
-                case TrainingAlgorithmType.RProp:
-                    TrainingRProp();
-                    break;
-                case TrainingAlgorithmType.ParallelRProp:
-                    ParallelTrainingRProp();
-                    break;
-                case TrainingAlgorithmType.GeneticAlg:
-                    TrainingGeneticAlg(false);
-                    break;
-                case TrainingAlgorithmType.BProp:
-                default:
-                    SavedTrainingBProp();
-                    break;
-            }
-        }
+                TrainingConfiguration = part;
 
-        private void StartUnsafeTraining(TrainingAlgorithmType trainingAlgorithm)
-        {
-            switch (trainingAlgorithm)
-            {
-                case TrainingAlgorithmType.RProp:
-                    TrainingRProp();
-                    break;
-                case TrainingAlgorithmType.ParallelRProp:
-                    ParallelTrainingRProp();
-                    break;
-                case TrainingAlgorithmType.GeneticAlg:
-                    TrainingGeneticAlg(true);
-                    break;
-                case TrainingAlgorithmType.BProp:
-                default:
-                    UnsafeTrainingBProp();
-                    break;
+                // Training runs in the calling thread: an exception goes to the caller
+                // instead of terminating the whole process (as it does in a separate Thread):
+                Train();
+
+                // The flag is the result of this part only (it is reset by every Train() call):
+                if (!LastTrainingSuccess)
+                {
+                    Console.WriteLine($"{trainingName} failed on iterations {part.StartIteration}-{part.EndIteration}! See the error log.");
+                    return false;
+                }
+
+                // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
+                Console.WriteLine("Iterations already finished: " + part.EndIteration);
+
+                afterPart?.Invoke(part);
             }
+
+            return true;
         }
 
         #region Back propagation algorithm training
 
-        private void SavedTrainingBProp()
-        {
-            TrainingBProp(true);
-        }
-
-        private void UnsafeTrainingBProp()
-        {
-            TrainingBProp(false);
-        }
-
-        /// <param name="checkInputLengths">Safe mode: the length of every input vector is checked</param>
-        private void TrainingBProp(bool checkInputLengths)
+        private void TrainingBProp()
         {
             // BProp changes the memory, a kept trainer of another algorithm would continue from the old one:
             _trainer = null;
@@ -215,9 +229,13 @@ namespace NN.Eva.Core
             int[] order = new int[InputDatasets.Length];
 
             var progressReporter = new TrainingProgressReporter(TrainingConfiguration);
+            CancellationToken cancellationToken = TrainingConfiguration.CancellationToken;
 
             for (int iteration = TrainingConfiguration.StartIteration; iteration < Iteration; iteration++)
             {
+                // Between the iterations: the network is not saved, the memory file keeps the previous part
+                cancellationToken.ThrowIfCancellationRequested();
+
                 // Calculating learn-speed rate:
                 double learningSpeed = GetLearningRate(TrainingConfiguration, iteration);
 
@@ -229,14 +247,7 @@ namespace NN.Eva.Core
                 {
                     double[] inputSet = InputDatasets[index];
 
-                    if (checkInputLengths && inputSet.Length != Network.InputVectorLength)
-                    {
-                        Logger.LogError(ErrorType.NonEqualsInputLengths,
-                            String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}", Network.InputVectorLength, inputSet.Length));
-                        return;
-                    }
-
-                    // Teaching (with its own forward pass; before, it used the answers stored by the preceding Handle):
+                    // The lengths are checked by CanTrain. Teaching (with its own forward pass; before, it used the answers stored by the preceding Handle):
                     try
                     {
                         error += Network.Teach(inputSet, OutputDatasets[index], learningSpeed);
@@ -340,6 +351,9 @@ namespace NN.Eva.Core
 
             for (int iteration = TrainingConfiguration.StartIteration; iteration < TrainingConfiguration.EndIteration; iteration++)
             {
+                // Between the iterations: the trained network is not taken and saved
+                TrainingConfiguration.CancellationToken.ThrowIfCancellationRequested();
+
                 var error = neuralNetworkRProp.Train(inputSets, outputSets);
                 progressReporter.Report(iteration, error);
             }
@@ -372,6 +386,9 @@ namespace NN.Eva.Core
 
             for (int iteration = TrainingConfiguration.StartIteration; iteration < TrainingConfiguration.EndIteration; iteration++)
             {
+                // Between the iterations: the trained network is not taken and saved
+                TrainingConfiguration.CancellationToken.ThrowIfCancellationRequested();
+
                 var error = neuralNetworkRProp.Train(inputSets, outputSets);
                 progressReporter.Report(iteration, error);
             }
@@ -398,7 +415,7 @@ namespace NN.Eva.Core
 
         #region Genetic algorithm
 
-        private void TrainingGeneticAlg(bool unsafeMode = false)
+        private void TrainingGeneticAlg()
         {
             string memoryFilePath = NetworkMemoryLocation.NetworkMemoryFilePath;
 
@@ -417,10 +434,10 @@ namespace NN.Eva.Core
             // False - the datasets or the settings are wrong (logged), the memory file is not changed:
             if (!geneticAlgTeacher.Train(TrainingConfiguration.StartIteration,
                                          TrainingConfiguration.EndIteration - TrainingConfiguration.StartIteration,
-                                         unsafeMode,
                                          memoryFilePath,
                                          new TrainingProgressReporter(TrainingConfiguration),
-                                         Network.ExportParameters()))
+                                         Network.ExportParameters(),
+                                         TrainingConfiguration.CancellationToken))
             {
                 return;
             }

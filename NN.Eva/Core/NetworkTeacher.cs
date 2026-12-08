@@ -1,9 +1,7 @@
 ﻿using NN.Eva.Models;
 using NN.Eva.Services;
 using System;
-using System.IO;
 using System.Collections.Generic;
-using NN.Eva.Core.Database;
 using NN.Eva.Models.Database;
 using System.Diagnostics;
 
@@ -16,12 +14,12 @@ namespace NN.Eva.Core
     public class NetworksTeacher
     {
         /// <summary>
-        /// Network used by Handle, the tests and the statistic. Training never changes this object:
-        /// it trains its own copy, and after every part of the training this field gets a new network loaded
-        /// from the saved memory, so Handle from another thread sees either the previous or the new network,
-        /// never partially changed weights. Volatile: the new network is visible to other threads at once
+        /// The network used by Handle, the tests and the statistic, and the operations with its memory (shared with RLManager).
+        /// Training never changes the network object: it trains its own copy, and after every part of the training
+        /// the keeper gets a copy of the trained network, so Handle from another thread sees either the previous
+        /// or the new network, never partially changed weights
         /// </summary>
-        private volatile NeuralNetwork _net;
+        private readonly NetworkMemoryKeeper _keeper;
 
         /// <summary>
         /// Trainings of one network run one after another
@@ -29,17 +27,6 @@ namespace NN.Eva.Core
         private readonly object _trainingSync = new object();
 
         private NetworkStructure _networkStructure;
-
-        /// <summary>
-        /// Local service
-        /// </summary>
-        private MemoryChecker _memoryChecker;
-
-        /// <summary>
-        /// Id of the network saved by the last database backup (the network object
-        /// and its Id are recreated after training, so the Id has to be remembered)
-        /// </summary>
-        private Guid? _lastDBBackupNetworkId;
 
         /// <summary>
         /// Global current iterations
@@ -54,7 +41,7 @@ namespace NN.Eva.Core
         /// <summary>
         /// Memory folder of this network: its memory is loaded from and saved there
         /// </summary>
-        internal MemoryLocation MemoryLocation { get; }
+        internal MemoryLocation MemoryLocation => _keeper.MemoryLocation;
 
         /// <summary>
         /// Teacher of the network from the memory folder of the last created network (FileManager.MemoryFolderPath)
@@ -69,25 +56,9 @@ namespace NN.Eva.Core
         internal NetworksTeacher(NetworkStructure networkStructure, MemoryLocation memoryLocation)
         {
             _networkStructure = networkStructure;
-            MemoryLocation = memoryLocation;
 
-            _memoryChecker = new MemoryChecker();
-
-            if (!_memoryChecker.IsValid(MemoryLocation.ClearMemoryFilePath, networkStructure))
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError);
-                return;
-            }
-
-            try
-            {
-                // Ицициализация сети по одинаковому шаблону:
-                _net = LoadNetwork();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError, ex);
-            }
+            _keeper = new NetworkMemoryKeeper(networkStructure, memoryLocation);
+            _keeper.LoadInitialNetwork();
         }
 
         #region Trained testing
@@ -100,14 +71,14 @@ namespace NN.Eva.Core
         {
             if (TestVectors == null) return;
 
-            // One network for all test vectors (a training in another thread can replace _net):
-            NeuralNetwork net = _net;
+            // One network for all test vectors (a training in another thread can replace it):
+            NeuralNetwork net = _keeper.Network;
 
             for (int k = 0; k < TestVectors.Count; k++)
             {
                 // Получение ответа:
                 string handlingErrorText = "";
-                var outputVector = net.Handle(TestVectors[k]._vectorValues, ref handlingErrorText);
+                var outputVector = net.Handle(TestVectors[k].VectorValues, ref handlingErrorText);
 
                 if (outputVector != null)
                 {
@@ -199,8 +170,8 @@ namespace NN.Eva.Core
             int testPassed = 0;
             int testFailed = 0;
 
-            // One network for all rows (a training in another thread can replace _net):
-            NeuralNetwork net = _net;
+            // One network for all rows (a training in another thread can replace it):
+            NeuralNetwork net = _keeper.Network;
 
             for (int i = 0; i < inputSets.Count; i++)
             {
@@ -292,32 +263,7 @@ namespace NN.Eva.Core
         /// <returns></returns>
         public bool CheckMemory(string memoryFolder = null)
         {
-            bool isValid = true;
-
-            Console.WriteLine("Start memory cheсking...");
-
-            string memoryFilePath = memoryFolder == null
-                ? MemoryLocation.NetworkMemoryFilePath
-                : Path.Combine(memoryFolder, MemoryLocation.NetworkMemoryFileName);
-
-            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure);
-
-            if (memoryProblem == null)
-            {
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("memory.txt is valid.");
-            }
-            else
-            {
-                isValid = false;
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("memory.txt - is invalid!");
-                Console.WriteLine(memoryProblem);
-            }
-
-            Console.ForegroundColor = ConsoleColor.Gray;
-
-            return isValid;
+            return _keeper.CheckMemory(memoryFolder, true);
         }
 
         #endregion
@@ -459,7 +405,7 @@ namespace NN.Eva.Core
         /// <param name="trainingConfig"></param>
         /// <param name="iterationsToPause"></param>
         /// <param name="printLearnStatistic"></param>
-        /// <param name="unsafeTrainingMode"></param>
+        /// <param name="unsafeTrainingMode">Ignored: the lengths of the input vectors are always checked, once before the training</param>
         [Obsolete("Since 1.0.3.5 the third parameter is printLearnStatistic (before it was unsafeTrainingMode): " +
                   "a call TrainNet(config, n, true) compiles, but means something else. Use named arguments or ServiceEvaNN.Train. " +
                   "NetworksTeacher will be internal in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
@@ -472,14 +418,16 @@ namespace NN.Eva.Core
                 return;
             }
 
-            TrainNet(trainingConfig, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
+            TrainNet(trainingConfig, iterationsToPause, printLearnStatistic, inputSets, outputSets);
         }
 
         /// <summary>
         /// Training network on already loaded datasets (all rows): the files are not read again,
         /// the rows are split into training and validation sets here, once
         /// </summary>
-        internal void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic, bool unsafeTrainingMode,
+        /// <exception cref="OperationCanceledException">TrainingConfiguration.CancellationToken is canceled: the network
+        /// and its memory stay after the last finished part</exception>
+        internal void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic,
                                List<double[]> inputSets, List<double[]> outputSets)
         {
             // Before, iterationsToPause <= 0 (except -1) or EndIteration == StartIteration hung the training
@@ -489,11 +437,11 @@ namespace NN.Eva.Core
             // Two trainings of one network at once would write the same memory file:
             lock (_trainingSync)
             {
-                TrainNetLocked(trainingConfig, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
+                TrainNetLocked(trainingConfig, iterationsToPause, printLearnStatistic, inputSets, outputSets);
             }
         }
 
-        private void TrainNetLocked(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic, bool unsafeTrainingMode,
+        private void TrainNetLocked(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic,
                                     List<double[]> inputSets, List<double[]> outputSets)
         {
             // Start process timer:
@@ -525,58 +473,43 @@ namespace NN.Eva.Core
             Console.WriteLine("Training start...");
             try
             {
-                List<TrainingConfiguration> trainingConfigs = InitializeTrainingSubConfigs(trainingConfig, iterationsToPause);
+                // All settings are copied to the parts (learning rate, shuffling...); the learning rate decreases
+                // from the start of the whole training:
+                List<TrainingConfiguration> trainingConfigs = TrainingSchedule.CreateParts(trainingConfig, iterationsToPause);
 
-                // Initialize teachers:
-                // BProp trains a copy: Handle from another thread keeps using _net, which training does not change
+                // BProp trains a copy: Handle from another thread keeps using the keeper's network, which training does not change
                 // (before, it read partially changed weights and changed the answers the training used):
                 SingleNetworkTeacher netSubTeacher = new SingleNetworkTeacher
                 {
-                    Network = _net?.Clone(),
+                    Network = _keeper.Network?.Clone(),
                     NetworkStructure = _networkStructure,
                     TrainingConfiguration = trainingConfig,
                     InputDatasets = inputDataSets_training.ToArray(),
                     OutputDatasets = outputDataSets_training.ToArray(),
-                    SafeTrainingMode = !unsafeTrainingMode,
                     MemoryLocation = MemoryLocation
                 };
 
-                // Training by parts of iterations:
-                for (int j = 0; j < trainingConfigs.Count; j++)
+                bool isTrained = netSubTeacher.TrainParts(trainingConfigs, "Training", part =>
                 {
-                    netSubTeacher.TrainingConfiguration = trainingConfigs[j];
-
-                    // Training runs in the calling thread: an exception goes to the catch-block below
-                    // instead of terminating the whole process (as it does in a separate Thread),
-                    // and no CPU core is spent on waiting for a thread:
-                    netSubTeacher.Train();
-
-                    // The flag is the result of this part only (it is reset by every Train() call):
-                    if (!netSubTeacher.LastTrainingSuccess)
-                    {
-                        stopWatch.Stop();
-                        Console.WriteLine($"Training failed on iterations {trainingConfigs[j].StartIteration}-{trainingConfigs[j].EndIteration}! See the error log.");
-                        return;
-                    }
-
                     // Taking the trained network, so the test below and Handle() use it. The next part goes on training
-                    // netSubTeacher.Network, so _net gets a separate network that nobody changes:
-                    _net = GetTrainedNetwork(netSubTeacher);
-
-                    // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
-                    Console.WriteLine("Iterations already finished: " + trainingConfigs[j].EndIteration);
+                    // netSubTeacher.Network, so the keeper gets a separate network that nobody changes:
+                    _keeper.Network = GetTrainedNetwork(netSubTeacher);
 
                     // Test after this iteration's part
                     CommonTest(true);
+                });
+
+                stopWatch.Stop();
+
+                if (!isTrained)
+                {
+                    return;
                 }
 
                 Console.WriteLine("Training success!");
 
-                // Stopping timer and print spend time in [HH:MM:SS]:
-                stopWatch.Stop();
-                TimeSpan ts = stopWatch.Elapsed;
-
-                string elapsedTime = Logger.FormatElapsedTime(ts);
+                // Print spend time in [HH:MM:SS]:
+                string elapsedTime = Logger.FormatElapsedTime(stopWatch.Elapsed);
                 Console.WriteLine("Time spend: " + elapsedTime);
 
                 if(printLearnStatistic)
@@ -592,9 +525,14 @@ namespace NN.Eva.Core
                     }
                 }
             }
+            catch (OperationCanceledException)
+            {
+                // Canceled by the user, not an error: the network and its memory stay after the last finished part
+                Console.WriteLine("Training canceled.");
+                throw;
+            }
             catch (Exception ex)
             {
-                stopWatch.Stop();
                 Logger.LogError(ErrorType.TrainError, ex);
             }
         }
@@ -606,31 +544,6 @@ namespace NN.Eva.Core
         private static NeuralNetwork GetTrainedNetwork(SingleNetworkTeacher netSubTeacher)
         {
             return netSubTeacher.Network.Clone();
-        }
-
-        /// <summary>
-        /// Loading the network from memory.txt of its memory folder
-        /// (the file is created from the clear memory if it does not exist yet)
-        /// </summary>
-        private NeuralNetwork LoadNetwork()
-        {
-            return new NeuralNetwork(FileManager.ReadNetworkMemory(MemoryLocation, MemoryLocation.NetworkMemoryFileName),
-                                     _networkStructure);
-        }
-
-        private List<TrainingConfiguration> InitializeTrainingSubConfigs(TrainingConfiguration trainingConfig, int iterationsToPause)
-        {
-            List<TrainingConfiguration> trainingConfigs = new List<TrainingConfiguration>();
-
-            foreach (var part in TrainingSchedule.Split(trainingConfig.StartIteration, trainingConfig.EndIteration, iterationsToPause))
-            {
-                // All settings are copied (learning rate, shuffling...); the learning rate decreases from the start of the whole training:
-                trainingConfigs.Add(trainingConfig.ForPart(part.Start, part.End));
-            }
-
-            Console.WriteLine("Train sub-configuration objects created!");
-
-            return trainingConfigs;
         }
 
         #endregion
@@ -660,59 +573,7 @@ namespace NN.Eva.Core
         /// <exception cref="MySql.Data.MySqlClient.MySqlException">Saving to the database failed: nothing is saved there, the local backup is kept</exception>
         internal void BackupMemory(string memoryFolder, string backupsDirectoryName, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
-            // Check for existing main backups-directory:
-            string backupsDirectoryPath = Path.Combine(memoryFolder, backupsDirectoryName);
-
-            if (!Directory.Exists(backupsDirectoryPath))
-            {
-                Directory.CreateDirectory(backupsDirectoryPath);
-            }
-
-            // Creating path of backuped memory:
-            string backupedMemoryFoldersPath = Path.Combine(backupsDirectoryPath, $"{DateTime.Now.Day}_{DateTime.Now.Month}_{DateTime.Now.Year}_{DateTime.Now.Ticks}_{Iteration}");
-
-            // Check for already-existing sub-directory (trainCount-named):
-            if (!Directory.Exists(backupedMemoryFoldersPath))
-            {
-                Directory.CreateDirectory(backupedMemoryFoldersPath);
-            }
-
-            // Saving memory:
-            _net.SaveMemory(Path.Combine(backupedMemoryFoldersPath, MemoryLocation.NetworkMemoryFileName), _networkStructure);
-
-            // Saving memory to database:
-            if (dbConfig != null)
-            {
-                Console.WriteLine("Backuping memory to database...");
-
-                SavingMemoryToDB(dbConfig, networkStructureInfo, userId);
-            }
-
-            Console.WriteLine("Memory backuped!");
-        }
-
-        private void SavingMemoryToDB(DatabaseConfig dbConfig, string networkStructure, Guid userId)
-        {
-            try
-            {
-                DBInserter dbInserter = new DBInserter(dbConfig);
-
-                // One transaction: the whole network is saved, or nothing (before, a failure left a part of it):
-                _net.SaveMemoryToDB(Iteration, networkStructure, userId, dbInserter);
-
-                // Remembered only when saved, so DBMemoryAbort deletes the last saved backup:
-                _lastDBBackupNetworkId = _net.Id;
-
-                Console.WriteLine("Networks memory backuped to database successfully!");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBInsertError, "Save memory to database error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now} Save memory to database error!\n {ex}");
-
-                // Before, the error was only logged, and BackupMemory of ServiceEvaNN returned true:
-                throw;
-            }
+            _keeper.BackupMemory(memoryFolder, backupsDirectoryName, dbConfig, userId, networkStructureInfo, Iteration);
         }
 
         /// <summary>
@@ -722,25 +583,7 @@ namespace NN.Eva.Core
         /// <exception cref="InvalidOperationException">No database backup was made</exception>
         public void DBMemoryAbort(DatabaseConfig dbConfig)
         {
-            if (_lastDBBackupNetworkId == null)
-            {
-                Logger.LogError(ErrorType.DBDeleteError, "There is no database backup of the network to abort!");
-                throw new InvalidOperationException("There is no database backup of the network to abort.");
-            }
-
-            try
-            {
-                new DBDeleter(dbConfig).DeleteNetwork(_lastDBBackupNetworkId.Value);
-                _lastDBBackupNetworkId = null;
-
-                Console.WriteLine("Another network's memory backup aborted successfully!");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBDeleteError, "DB Memory backup aborting error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now } DB Memory backup aborting error!\n {ex}");
-                throw;
-            }
+            _keeper.DBMemoryAbort(dbConfig);
         }
 
         /// <summary>
@@ -754,22 +597,7 @@ namespace NN.Eva.Core
         /// used it (they read the file), BProp and Handle kept the previous network and BProp overwrote the file</remarks>
         public void DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
-            try
-            {
-                new DBSelector(dbConfig).LoadMemoryToFile(networkID, destinationMemoryFilePath);
-
-                if (MemoryLocation.IsNetworkMemoryFile(destinationMemoryFilePath))
-                {
-                    // InvalidDataException if the loaded memory does not match the structure (the previous network is kept):
-                    _net = LoadNetwork();
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBMemoryLoadError, "DB Memory loading error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now } DB Memory loading error!\n {ex}");
-                throw;
-            }
+            _keeper.DBMemoryLoad(dbConfig, networkID, destinationMemoryFilePath);
         }
 
         #endregion
@@ -781,7 +609,7 @@ namespace NN.Eva.Core
             try
             {
                 string handlingErrorText = "";
-                double[] netResult =  _net.Handle(data, ref handlingErrorText);
+                double[] netResult = _keeper.Network.Handle(data, ref handlingErrorText);
 
                 if (netResult == null)
                 {

@@ -40,9 +40,7 @@ namespace NN.Eva.Test
 
             if (creatingSucceed)
             {
-                serviceEvaNN.Train(trainConfig,
-                                   true,
-                                   true);
+                serviceEvaNN.Train(trainConfig, printLearnStatistic: true);
                 serviceEvaNN.CheckDatasetsVectorsSimilarity(trainConfig);
             }
 

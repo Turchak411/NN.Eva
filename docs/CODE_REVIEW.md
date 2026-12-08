@@ -6,7 +6,7 @@
 
 ## Статус исправлений
 
-✅ — исправлено: 45 из 62. Номера совпадают с разделами ревью; в столбце «Топ-10» — номер строки в таблице [«Топ-10 к исправлению»](#топ-10-к-исправлению). Мелкие замечания по стилю собраны в разделе [15](#15-стиль-кода-и-мелкие-замечания) без нумерации.
+✅ — исправлено: 49 из 62. Номера совпадают с разделами ревью; в столбце «Топ-10» — номер строки в таблице [«Топ-10 к исправлению»](#топ-10-к-исправлению). Мелкие замечания по стилю собраны в разделе [15](#15-стиль-кода-и-мелкие-замечания) без нумерации.
 
 | № | Пункт | Важность | Топ-10 |
 |---|---|---|---|
@@ -55,10 +55,10 @@
 | ✅ [10.3](#103-изменение-приоритета-процесса) | Изменение приоритета процесса | Средняя |  |
 | ✅ [11.1](#111-три-независимые-реализации-одной-сети) | Три независимые реализации одной сети | Высокая |  |
 | ✅ [11.2](#112-глобальное-статическое-состояние-и-файловая-архитектура) | Глобальное статическое состояние и файловая архитектура | Высокая | 10 |
-| [11.3](#113-дублирование-кода) | Дублирование кода | Средняя |  |
-| [11.4](#114-слои-и-зависимости) | Слои и зависимости | Средняя |  |
-| [11.5](#115-публичная-поверхность-api) | Публичная поверхность API | Средняя |  |
-| [11.6](#116-мёртвый-код) | Мёртвый код | Низкая |  |
+| ✅ [11.3](#113-дублирование-кода) | Дублирование кода | Средняя |  |
+| ✅ [11.4](#114-слои-и-зависимости) | Слои и зависимости | Средняя |  |
+| ✅ [11.5](#115-публичная-поверхность-api) | Публичная поверхность API | Средняя |  |
+| ✅ [11.6](#116-мёртвый-код) | Мёртвый код | Низкая |  |
 | [12.1](#121-ошибки-проглатываются) | Ошибки проглатываются | Высокая |  |
 | [12.2](#122-логгер) | Логгер | Средняя |  |
 | [12.3](#123-библиотека-пишет-в-консоль-и-в-файлы) | Библиотека пишет в консоль и в файлы | Средняя |  |
@@ -968,6 +968,16 @@ transaction.Commit();
 - `RLManager` повторяет большую часть `NetworksTeacher`: конструкторы, разбиение на порции, `Wait`, `CheckMemory`, `BackupMemory`, все методы БД вместе с их ошибками. `ServiceEvaRL` повторяет `ServiceEvaNN`.
 - Продублированы: `FileManager.LoadMemory` (×2), `LoadWholeMemoryFile` (в `FileManager` и `MemoryChecker`), `GetNewDBConnection` (×3), пары `Handle`/`HandleUnsafe` (×2), `StartSavedTraining`/`StartUnsafeTraining`, `SavedTrainingBProp`/`UnsafeTrainingBProp`, `GenerateWeightsVector`/`GenerateEmptyWeightsVector`, пары конструкторов в `NeuralNetwork` и `Layer`.
 
+**Решение (в рамках 1.x):**
+
+- **Сеть и её память** — внутренний класс `NetworkMemoryKeeper`, общий для `NetworksTeacher` и `RLManager`. В нём текущая сеть, загрузка при создании, `CheckMemory`, локальный бэкап, сохранение в БД, `DBMemoryAbort` и `DBMemoryLoad` вместе с их ошибками. Раньше у каждого класса была своя копия. При объединении `ServiceEvaRL.DBMemoryLoad` получил поведение `ServiceEvaNN` (11.1): загрузка в собственный `memory.txt` агента перезагружает его сеть. Раньше агент держал прежнюю сеть и после следующего переобучения перезаписывал загруженный файл.
+- **Порции обучения.** `TrainingSchedule.CreateParts` строит конфигурации порций через `TrainingConfiguration.ForPart`, `SingleNetworkTeacher.TrainParts` обучает их по очереди. Им пользуются `NetworksTeacher` и `RLManager`; раньше `RLManager` собирал конфигурации порций вручную. `Wait` удалён ещё в 6.1.
+- **Фасады.** Каркас методов `ServiceEvaNN` и `ServiceEvaRL` с результатом `bool` вынесен во внутренний `FacadeCall.TryRun`: если сети нет, ошибка пишется в лог, если операция бросила исключение, возвращается `false`. Остальное в фасадах разное (сеть и агент), их объединение — задача 2.0.
+- **Пары методов.** Безопасный и небезопасный пути обучения слиты в один вместе с отменой небезопасного режима (11.5). У `NeuralNetworkGeneticAlg` один прямой проход `Compute`; `Handle` проверяет длину и вызывает его, устаревший `HandleUnsafe` тоже. У `NeuralNetwork` один `Compute` был и раньше. `GenerateEmptyWeightsVector` — это нули длины `NetworkParameters.GetWeightsCount`. `Generator.GenerateMemory` берёт веса из `GenerateWeightsVector` и пишет файл через `NetworkParameters.Save`; файл совпадает побайтно с прежним. `Layer(memory, ...)` вызывает `Layer(weights, biases, ...)`, конструкторы `NeuralNetwork` сведены к одному ещё в 11.1.
+- **Убраны раньше:** две копии `FileManager.LoadMemory` вызывают `LoadNeuronMemory`, `LoadWholeMemoryFile` остался только в `FileManager`, три `GetNewDBConnection` заменены на `DBSchema.OpenConnection` (8.4). Последняя обёртка над ним, `DBSelector.OpenConnection`, удалена.
+
+Тесты — в `UnitTestArchitecture`. Генератор пишет тот же файл, что прежний алгоритм с тем же зерном. Слой из памяти совпадает со слоем из параметров. `CreateParts` переносит настройки всего обучения в порции. `TrainParts` после неудачной порции не обучает следующие, а обучение по порциям совпадает с обучением целиком. `FacadeCall` возвращает `false` без сети и при исключении. `NetworkMemoryKeeper` загружает и проверяет память и делает бэкап текущей сети.
+
 ### 11.4. Слои и зависимости
 
 **Важность: средняя.**
@@ -975,6 +985,14 @@ transaction.Commit();
 - В `Models` есть логика, зависящая от `Core` и `Services`: `FitnessFunction` прогоняет сеть и пишет в `Logger`.
 - Базовая модель `NetworkStructure` зависит от RL-моделей. Её «RL-конструкторы» оставляют `NeuronsByLayers = null`, а второй из них избыточен: тип-наследник подходит и к первому ([NetworkStructure.cs:15-23](../NN.Eva/Models/NetworkStructure.cs#L15-L23)).
 - RL-модели лежат в основном пакете, хотя RL — отдельный проект; работа с БД находится в `Core`.
+
+**Решение (в рамках 1.x):**
+
+- **Ошибка особи генетического алгоритма считается в `Core`** — во внутреннем `FitnessEvaluator`. Длины входов ГА проверяет один раз перед обучением (11.5). `FitnessFunction` помечен `[Obsolete]` и стал тонкой обёрткой над `FitnessEvaluator`. В `Logger` он больше не пишет: неверная длина входа даёт `Value = +∞`. Сигнатура `CalculateValue` по-прежнему ссылается на `NeuralNetworkGeneticAlg` из `Core`, поэтому класс удаляется в 2.0, а не переносится.
+- **«RL-конструкторы» `NetworkStructure`** помечены `[Obsolete]`, второй вызывает первый. Замена — инициализатор объекта с `InputVectorLength = ActionsCount + inputDataVectorLength` и явными `NeuronsByLayers`; пример `SimulationBlackJack` переведён на него. Зависимость от `NN.Eva.Models.RL` уйдёт вместе с конструкторами в 2.0.
+- **RL-модели и классы БД в 1.x остаются на месте.** Перенос типа в другую сборку или пространство имён ломает и исходный код потребителя, и уже скомпилированный. В 2.0 БД уходит в отдельный пакет ([IMPROVEMENTS.md, раздел 10](IMPROVEMENTS.md)), RL-модели — в пакет RL. Пока классы БД скрыты из IntelliSense (11.5).
+
+Тесты — в `UnitTestArchitecture`: `FitnessFunction` даёт ту же ошибку, что генетический алгоритм, при любом `unsafeMode`; «RL-конструкторы» считают длину входа как раньше. Изменения описаны в [MIGRATION.md, разделы 2 и 21](MIGRATION.md#21-модели-и-проверка-структуры-сети).
 
 ### 11.5. Публичная поверхность API
 
@@ -987,11 +1005,28 @@ transaction.Commit();
 - «Безопасный» и «небезопасный» режимы обучения усложняют API без выгоды. Датасеты и так проверяются перед обучением, проверка длины на каждом примере ничтожна по стоимости, а предупреждение о «небезопасном режиме» пишется в лог ошибок.
 - Нет `CancellationToken`, сообщений о прогрессе и асинхронности: `Train` блокирует поток до конца обучения.
 
+**Решение (в рамках 1.x):**
+
+- **Видимость типов.** Сделать типы `internal` в 1.x нельзя: это сломает код потребителей. Поэтому типы, у которых есть замена, помечены `[Obsolete]` с указанием замены: к `NetworksTeacher` и `DatasetChecker` добавились `SingleNetworkTeacher`, `GeneticAlgorithmTeacher`, `FitnessFunction`, `RLManager`, `DatasetGenerator`, `CollectionExtension` и `ArrayExtension`. Сама библиотека методами расширения больше не пользуется. Механика без замены скрыта из IntelliSense атрибутом `[EditorBrowsable(EditorBrowsableState.Never)]` и станет `internal` в 2.0. Это нейроны, слои и сети BProp, RProp и ГА, функции активации, `DBInserter`, `DBDeleter`, `DBSelector` и `Generator` — всего 21 тип. Итог: из 54 публичных типов 10 устарели, 21 скрыт, 23 видимы. Видимы фасады, модели, перечисления, а также `NeuralNetwork`, `MemoryChecker`, `FileManager`, `Logger`, `DatabaseConfigurator` и `ServiceWeightsGenerator`: MIGRATION.md предлагает их методы как замену устаревшим. Тесты проверяют и устаревший API, поэтому в тестовом проекте CS0618 отключено.
+- **`TrainObject`** получил свойства `Content` и `VectorValues`, публичные поля помечены `[Obsolete]`.
+- **`NetworkStructure` проверяется всегда.** `PrepareMemory`, то есть `CreateNetwork` и `CreateAgent`, проверяет структуру через `NetworkStructure.FindProblem`, даже если чистая память уже есть. Проверяются длина входа, размеры слоёв, конечность `Alpha` и допустимость `ActivationFunction`. Раньше структура проверялась, только когда чистую память надо было сгенерировать.
+- **`CloneGeneration`** копирует и хромосомы. ГА копирует пул явно (`new List<List<double>>(_population)`): хромосомы родителей в нём не меняются, поэтому поверхностная копия там была верной.
+- **Небезопасного режима больше нет.** Длины входов проверяет `SingleNetworkTeacher` один раз перед обучением, для всех алгоритмов. Раньше RProp и ParallelRProp не проверяли их ни в каком режиме, а слишком длинный пример молча обрезался. Основная перегрузка теперь `Train(config, printLearnStatistic = false, iterationsToPause = -1)`. Перегрузка с `unsafeTrainingMode` устарела и игнорирует его; у неё обязательный `unsafeTrainingMode`, иначе вызов `Train(config)` был бы неоднозначным. Из-за этого перестаёт компилироваться только вызов с одним именованным `unsafeTrainingMode:`. Устарели также `SafeTrainingMode`, `HandleUnsafe`, `GeneticAlgorithmTeacher.StartTraining(n, unsafeMode, path)` и `WarningType.UsingUnsafeTrainingMode`; предупреждение больше не пишется.
+- **Отмена.** Добавлено свойство `TrainingConfiguration.CancellationToken`, `ForPart` переносит его в порции. BProp, RProp, ParallelRProp и ГА проверяют его перед каждой итерацией и при отмене бросают `OperationCanceledException` из `ServiceEvaNN.Train`. Незавершённая порция не сохраняется: `memory.txt` и сеть `Handle` остаются после последней завершённой порции. Тренер отменённой порции не продолжается, ГА сбрасывает популяцию. Прогресс уже передаётся через `TrainingConfiguration.Progress` (6.6). Асинхронного `TrainAsync` в 1.x нет: для вычислений на процессоре `Task.Run` даёт то же самое. Асинхронный API — часть ядра 2.0.
+
+Тесты — в `UnitTestArchitecture`. Неверная длина входа обнаруживается всеми четырьмя алгоритмами при `SafeTrainingMode = false`, файл памяти не меняется. Отмена до начала обучения не сохраняет порцию, и следующее обучение идёт с новым тренером. Отмена `ServiceEvaNN.Train` во второй порции оставляет файл и ответы `Handle` такими же, как после первой порции. Устаревшая перегрузка с `unsafeTrainingMode` обучает так же, как новая. Проверены свойства `TrainObject` и глубокая копия `CloneGeneration`. Неверная структура (`Alpha` равен `NaN` или `∞`, недопустимая функция активации, отрицательный слой, нет слоёв) отклоняется и при существующей чистой памяти. Изменения описаны в [MIGRATION.md, разделы 2, 19–21](MIGRATION.md#19-небезопасный-режим-обучения).
+
 ### 11.6. Мёртвый код
 
 **Важность: низкая.**
 
 `ActivationTangent`; `ActivationLayerRProp.SetActivationFunction`; `MultiThreadNeuralNetworkRProp.Reset`; `Generator.CalcTotalIterations` и счётчик `iteration`; `ServiceWeightsGenerator.GenerateDefaultMemory`; `ErrorType.HandleError` и `ErrorType.MemoryGenerateError`; приватные конструкторы `Layer()` и `Neuron()`; закомментированный код ([GeneticAlgorithmTeacher.cs:104](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L104)); перечисление `ActivationFunction` (см. 4.3); неиспользуемый результат `Neuron.CalcErrorForHiddenNeuron`.
+
+**Решение (в рамках 1.x):** публичный мёртвый код помечен `[Obsolete]` и удаляется в 2.0, закрытый — удалён.
+
+- `[Obsolete]`: `ActivationLayerRProp.SetActivationFunction`, `MultiThreadNeuralNetworkRProp.Reset`, `ServiceWeightsGenerator.GenerateDefaultMemory`, `ErrorType.HandleError`, а также `ErrorType.MemoryMissing`, который библиотека перестала писать после изменений подготовки папки памяти. `Reset` вместо своей копии вызывает `ResetUpdates` базового класса. `ActivationTangent` помечен ещё в 4.2.
+- Удалены: приватный конструктор `Neuron()` и закрытые методы генератора, ставшие лишними после 11.3 (`GenerateValueRow`, константы смещения чистой памяти). `Generator.CalcTotalIterations` со счётчиком и приватный `Layer()` были удалены раньше; у `Layer` остался закрытый конструктор `Layer(Neuron[])`, им пользуется `Clone`. Закомментированного кода в `GeneticAlgorithmTeacher` после переработки ГА (4.5) нет.
+- Используются и остаются: перечисление `ActivationFunction` (4.3) и `ErrorType.MemoryGenerateError`, с которым `PrepareMemory` отклоняет создание сети без структуры и без чистой памяти. Результат `Neuron.CalcErrorForHiddenNeuron` — часть публичного API, обучение вызывает внутреннюю перегрузку без массивов.
 
 ---
 

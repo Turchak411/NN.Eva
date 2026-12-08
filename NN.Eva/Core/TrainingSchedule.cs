@@ -71,5 +71,25 @@ namespace NN.Eva.Core
 
             return parts;
         }
+
+        /// <summary>
+        /// Configurations of the parts of the whole training: copies of it with all settings (see TrainingConfiguration.ForPart),
+        /// the learning rate decreases from the start of the whole training. Before, NetworksTeacher and RLManager
+        /// built the parts each in its own way
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The same as in Validate</exception>
+        public static List<TrainingConfiguration> CreateParts(TrainingConfiguration wholeTraining, int iterationsToPause)
+        {
+            var parts = new List<TrainingConfiguration>();
+
+            foreach (var part in Split(wholeTraining.StartIteration, wholeTraining.EndIteration, iterationsToPause))
+            {
+                parts.Add(wholeTraining.ForPart(part.Start, part.End));
+            }
+
+            Console.WriteLine("Train sub-configuration objects created!");
+
+            return parts;
+        }
     }
 }

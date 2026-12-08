@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 
 namespace NN.Eva.Models
 {
@@ -170,6 +171,15 @@ namespace NN.Eva.Models
         /// It is called from the training thread; System.Progress&lt;T&gt; passes the reports to the thread it was created in
         /// </summary>
         public IProgress<TrainingProgress> Progress { get; set; }
+
+        /// <summary>
+        /// Cancellation of the training. It is checked before every iteration (generation) of every algorithm:
+        /// the training stops with OperationCanceledException. The part being trained is not saved:
+        /// memory.txt and the network of Handle stay after the last finished part (iterationsToPause).
+        /// Default - none: the training can't be canceled (as before). To keep the calling thread free,
+        /// run ServiceEvaNN.Train in Task.Run
+        /// </summary>
+        public CancellationToken CancellationToken { get; set; }
 
         /// <summary>
         /// Settings of the genetic algorithm (TrainingAlgorithmType.GeneticAlg)

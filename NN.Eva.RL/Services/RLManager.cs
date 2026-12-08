@@ -1,20 +1,25 @@
-﻿using System;
-using System.IO;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using NN.Eva.Core;
-using NN.Eva.Core.Database;
 using NN.Eva.Models;
 using NN.Eva.Models.Database;
 using NN.Eva.Services;
 using NN.Eva.Models.RL;
-using NN.Eva.Extensions;
 
 namespace NN.Eva.RL.Services
 {
+    /// <summary>
+    /// Agent machinery of ServiceEvaRL. Will be internal in 2.0
+    /// </summary>
+    [Obsolete("RLManager will be internal in 2.0: use ServiceEvaRL (CreateAgent, UseAgent, TrainingTick, BackupMemory and others). See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class RLManager
     {
-        private NeuralNetwork _net;
+        /// <summary>
+        /// The agent's network and the operations with its memory (shared with NetworksTeacher;
+        /// before, this class had its own copies of all of them)
+        /// </summary>
+        private readonly NetworkMemoryKeeper _keeper;
 
         private NetworkStructure _networkStructure;
 
@@ -24,27 +29,14 @@ namespace NN.Eva.RL.Services
 
         #region Local services
 
-        private MemoryChecker _memoryChecker;
-
         private DatasetGenerator _datasetGenerator;
 
         #endregion
 
         /// <summary>
-        /// Id of the network saved by the last database backup (the network object
-        /// and its Id are recreated after training, so the Id has to be remembered)
-        /// </summary>
-        private Guid? _lastDBBackupNetworkId;
-
-        /// <summary>
         /// Global current iterations
         /// </summary>
         public int IterationsDone { get; private set; } = 0;
-
-        /// <summary>
-        /// Memory folder of this agent: its memory is loaded from and saved there
-        /// </summary>
-        private readonly MemoryLocation _memoryLocation;
 
         /// <summary>
         /// Agent from the memory folder of the last created network (FileManager.MemoryFolderPath)
@@ -68,44 +60,20 @@ namespace NN.Eva.RL.Services
             _networkStructure = networkStructure;
             _trainingConfiguration = trainingConfiguration;
             _configModel = configModel;
-            _memoryLocation = memoryLocation;
-
-            _memoryChecker = new MemoryChecker();
             _datasetGenerator = new DatasetGenerator();
 
-            InitializeNetwork();
+            _keeper = new NetworkMemoryKeeper(networkStructure, memoryLocation);
+            _keeper.LoadInitialNetwork();
         }
 
         internal RLManager(NetworkStructure networkStructure, RLConfigModel RLConfigModel, MemoryLocation memoryLocation)
         {
             _networkStructure = networkStructure;
             _configModel = new RLConfigModelTraining(RLConfigModel);
-            _memoryLocation = memoryLocation;
-
-            _memoryChecker = new MemoryChecker();
             _datasetGenerator = new DatasetGenerator();
 
-            InitializeNetwork();
-        }
-
-        private void InitializeNetwork()
-        {
-            if (!_memoryChecker.IsValid(_memoryLocation.ClearMemoryFilePath, _networkStructure))
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError);
-                return;
-            }
-
-            try
-            {
-                // Ицициализация сети по одинаковому шаблону:
-                _net = new NeuralNetwork(FileManager.ReadNetworkMemory(_memoryLocation, MemoryLocation.NetworkMemoryFileName),
-                                         _networkStructure);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.MemoryInitializeError, ex);
-            }
+            _keeper = new NetworkMemoryKeeper(networkStructure, memoryLocation);
+            _keeper.LoadInitialNetwork();
         }
 
         public double[] UseAgent(RLWorkingModel workingModel, bool withTraining = false)
@@ -141,12 +109,15 @@ namespace NN.Eva.RL.Services
             string handlingErrorText = "";
             double[] agentQValues = new double[_configModel.ActionsCount];
 
+            // One network for all actions (DBMemoryLoad can replace it):
+            NeuralNetwork network = _keeper.Network;
+
             for(int i = 0; i < agentQValues.Length; i++)
             {
                 double[] actionsVector = new double[_configModel.ActionsCount];
                 actionsVector[i] = 1;
 
-                agentQValues[i] = _net.Handle(workingModel.CurrentEnvironment.ConcatArray(actionsVector), ref handlingErrorText)[0];
+                agentQValues[i] = network.Handle(workingModel.CurrentEnvironment.Concat(actionsVector).ToArray(), ref handlingErrorText)[0];
             }
 
             if(handlingErrorText != "")
@@ -243,14 +214,14 @@ namespace NN.Eva.RL.Services
             _configModel.MainTail = UpdateTail(_configModel.MainTail, _configModel.NegativePrice);
 
             // Re-training agent:
-            RetrainAgent(TrainingSchedule.WithoutPauses, true);
+            RetrainAgent(TrainingSchedule.WithoutPauses);
 
             // Clear tails:
             _configModel.MainTail = new List<RLTail>();
             _configModel.FantomTail = new List<RLTail>();
 
             // Save memory:
-            _net.SaveMemory(_memoryLocation.NetworkMemoryFilePath, _networkStructure);
+            _keeper.Network.SaveMemory(_keeper.MemoryLocation.NetworkMemoryFilePath, _networkStructure);
 
             Console.WriteLine("Correcting success for Agent's memory!");
         }
@@ -275,7 +246,11 @@ namespace NN.Eva.RL.Services
             return tail;
         }
 
-        private void RetrainAgent(int iterationsToPause, bool unsafeTrainingMode = false)
+        /// <summary>
+        /// Re-training the agent's network by BProp on its history. Before, it ran in the "unsafe mode"
+        /// (without the check of the lengths of the input vectors); now the lengths are checked once before the training
+        /// </summary>
+        private void RetrainAgent(int iterationsToPause)
         {
             IterationsDone += _trainingConfiguration.EndIteration - _trainingConfiguration.StartIteration;
 
@@ -286,51 +261,38 @@ namespace NN.Eva.RL.Services
             Console.WriteLine("Re-training start...");
             try
             {
-                List<TrainingConfiguration> trainingConfigs = InitializeTrainingSubConfigs(iterationsToPause);
-
-                // Initialize teachers:
-                SingleNetworkTeacher netSubTeacher = new SingleNetworkTeacher
+                var wholeRetraining = new TrainingConfiguration
                 {
-                    Network = _net,
-                    NetworkStructure = _networkStructure,
-                    TrainingConfiguration = new TrainingConfiguration
-                    {
-                        TrainingAlgorithmType = TrainingAlgorithmType.BProp,
-                        StartIteration = _trainingConfiguration.StartIteration,
-                        EndIteration = _trainingConfiguration.EndIteration,
-                        MemoryFolder = _trainingConfiguration.MemoryFolder,
-                        ProgressReportInterval = 0
-                    },
-                    InputDatasets = inputDataSets.ToArray(),
-                    OutputDatasets = outputDataSets.ToArray(),
-                    SafeTrainingMode = !unsafeTrainingMode,
-                    MemoryLocation = _memoryLocation
+                    TrainingAlgorithmType = TrainingAlgorithmType.BProp,
+                    StartIteration = _trainingConfiguration.StartIteration,
+                    EndIteration = _trainingConfiguration.EndIteration,
+                    MemoryFolder = _trainingConfiguration.MemoryFolder,
+                    // The re-training after every failure of the agent does not print its progress (as before):
+                    ProgressReportInterval = 0
                 };
 
-                // Training by parts of iterations:
-                for (int j = 0; j < trainingConfigs.Count; j++)
+                // The same parts as of ServiceEvaNN.Train: the learning rate decreases from the start of the re-training, not of the part
+                List<TrainingConfiguration> trainingConfigs = TrainingSchedule.CreateParts(wholeRetraining, iterationsToPause);
+
+                // BProp trains the agent's network itself (as before):
+                SingleNetworkTeacher netSubTeacher = new SingleNetworkTeacher
                 {
-                    netSubTeacher.TrainingConfiguration = trainingConfigs[j];
+                    Network = _keeper.Network,
+                    NetworkStructure = _networkStructure,
+                    TrainingConfiguration = wholeRetraining,
+                    InputDatasets = inputDataSets.ToArray(),
+                    OutputDatasets = outputDataSets.ToArray(),
+                    MemoryLocation = _keeper.MemoryLocation
+                };
 
-                    // Training runs in the calling thread: an exception goes to the catch-block below
-                    // instead of terminating the whole process (as it does in a separate Thread),
-                    // and no CPU core is spent on waiting for a thread:
-                    netSubTeacher.Train();
-
-                    // The flag is the result of this part only (it is reset by every Train() call):
-                    if (!netSubTeacher.LastTrainingSuccess)
-                    {
-                        Console.WriteLine($"Re-training failed on iterations {trainingConfigs[j].StartIteration}-{trainingConfigs[j].EndIteration}! See the error log.");
-                        return;
-                    }
-
-                    // The end of the part, StartIteration included (before: iterationsToPause * (j + 1)):
-                    Console.WriteLine("Iterations already finished: " + trainingConfigs[j].EndIteration);
+                if (!netSubTeacher.TrainParts(trainingConfigs, "Re-training", null))
+                {
+                    return;
                 }
 
                 // Проведение завершающих операций после обучения модели:
                 // В общем случае - получение данных обученной сети от "подучителя":
-                _net = netSubTeacher.Network;
+                _keeper.Network = netSubTeacher.Network;
 
                 Console.WriteLine("Re-training success!");
             }
@@ -340,30 +302,6 @@ namespace NN.Eva.RL.Services
             }
         }
 
-        private List<TrainingConfiguration> InitializeTrainingSubConfigs(int iterationsToPause)
-        {
-            List<TrainingConfiguration> trainingConfigs = new List<TrainingConfiguration>();
-
-            foreach (var part in TrainingSchedule.Split(_trainingConfiguration.StartIteration, _trainingConfiguration.EndIteration, iterationsToPause))
-            {
-                trainingConfigs.Add(new TrainingConfiguration
-                {
-                    TrainingAlgorithmType = TrainingAlgorithmType.BProp,
-                    StartIteration = part.Start,
-                    EndIteration = part.End,
-                    MemoryFolder = _trainingConfiguration.MemoryFolder,
-                    // The learning rate decreases from the start of the re-training, not of the part:
-                    ScheduleStartIteration = _trainingConfiguration.StartIteration,
-                    // The re-training after every failure of the agent does not print its progress (as before):
-                    ProgressReportInterval = 0
-                });
-            }
-
-            Console.WriteLine("Train sub-configuration objects created!");
-
-            return trainingConfigs;
-        }
-
         #endregion
 
         #region Memory checking
@@ -371,7 +309,6 @@ namespace NN.Eva.RL.Services
         /// <summary>
         /// Checking network's memory validity
         /// </summary>
-        /// <param name="memoryFolder"></param>
         /// <returns></returns>
         public bool CheckMemory()
         {
@@ -384,36 +321,7 @@ namespace NN.Eva.RL.Services
         /// </summary>
         internal bool CheckMemory(bool printValidResult)
         {
-            bool isValid = true;
-
-            if (printValidResult)
-            {
-                Console.WriteLine("Start memory cheсking...");
-            }
-
-            string memoryFilePath = _memoryLocation.NetworkMemoryFilePath;
-
-            string memoryProblem = _memoryChecker.FindMemoryProblem(memoryFilePath, _networkStructure);
-
-            if (memoryProblem == null)
-            {
-                if (printValidResult)
-                {
-                    Console.ForegroundColor = ConsoleColor.Green;
-                    Console.WriteLine("memory.txt is valid.");
-                }
-            }
-            else
-            {
-                isValid = false;
-                Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("memory.txt - is invalid!");
-                Console.WriteLine(memoryProblem);
-            }
-
-            Console.ForegroundColor = ConsoleColor.Gray;
-
-            return isValid;
+            return _keeper.CheckMemory(null, printValidResult);
         }
 
         #endregion
@@ -443,59 +351,7 @@ namespace NN.Eva.RL.Services
         /// <exception cref="MySql.Data.MySqlClient.MySqlException">Saving to the database failed: nothing is saved there, the local backup is kept</exception>
         internal void BackupMemory(string memoryFolder, string backupsDirectoryName, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
-            // Check for existing main backups-directory:
-            string backupsDirectoryPath = Path.Combine(memoryFolder, backupsDirectoryName);
-
-            if (!Directory.Exists(backupsDirectoryPath))
-            {
-                Directory.CreateDirectory(backupsDirectoryPath);
-            }
-
-            // Creating path of backuped memory:
-            string backupedMemoryFoldersPath = Path.Combine(backupsDirectoryPath, $"{DateTime.Now.Day}_{DateTime.Now.Month}_{DateTime.Now.Year}_{DateTime.Now.Ticks}_{IterationsDone}");
-
-            // Check for already-existing sub-directory (trainCount-named):
-            if (!Directory.Exists(backupedMemoryFoldersPath))
-            {
-                Directory.CreateDirectory(backupedMemoryFoldersPath);
-            }
-
-            // Saving memory:
-            _net.SaveMemory(Path.Combine(backupedMemoryFoldersPath, MemoryLocation.NetworkMemoryFileName), _networkStructure);
-
-            // Saving memory to database:
-            if (dbConfig != null)
-            {
-                Console.WriteLine("Backuping memory to database...");
-
-                SavingMemoryToDB(dbConfig, networkStructureInfo, userId);
-            }
-
-            Console.WriteLine("Memory backuped!");
-        }
-
-        private void SavingMemoryToDB(DatabaseConfig dbConfig, string networkStructure, Guid userId)
-        {
-            try
-            {
-                DBInserter dbInserter = new DBInserter(dbConfig);
-
-                // One transaction: the whole network is saved, or nothing (before, a failure left a part of it):
-                _net.SaveMemoryToDB(IterationsDone, networkStructure, userId, dbInserter);
-
-                // Remembered only when saved, so DBMemoryAbort deletes the last saved backup:
-                _lastDBBackupNetworkId = _net.Id;
-
-                Console.WriteLine("Networks memory backuped to database successfully!");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBInsertError, "Save memory to database error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now} Save memory to database error!\n {ex}");
-
-                // Before, the error was only logged, and BackupMemory of ServiceEvaRL returned true:
-                throw;
-            }
+            _keeper.BackupMemory(memoryFolder, backupsDirectoryName, dbConfig, userId, networkStructureInfo, IterationsDone);
         }
 
         /// <summary>
@@ -505,25 +361,7 @@ namespace NN.Eva.RL.Services
         /// <exception cref="InvalidOperationException">No database backup was made</exception>
         public void DBMemoryAbort(DatabaseConfig dbConfig)
         {
-            if (_lastDBBackupNetworkId == null)
-            {
-                Logger.LogError(ErrorType.DBDeleteError, "There is no database backup of the network to abort!");
-                throw new InvalidOperationException("There is no database backup of the network to abort.");
-            }
-
-            try
-            {
-                new DBDeleter(dbConfig).DeleteNetwork(_lastDBBackupNetworkId.Value);
-                _lastDBBackupNetworkId = null;
-
-                Console.WriteLine("Another network's memory backup aborted successfully!");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBDeleteError, "DB Memory backup aborting error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now } DB Memory backup aborting error!\n {ex}");
-                throw;
-            }
+            _keeper.DBMemoryAbort(dbConfig);
         }
 
         /// <summary>
@@ -532,18 +370,11 @@ namespace NN.Eva.RL.Services
         /// <param name="dbConfig"></param>
         /// <param name="networkID"></param>
         /// <param name="destinationMemoryFilePath"></param>
+        /// <remarks>If the destination is the agent's own memory file, the agent's network is reloaded from it.
+        /// Before, the agent kept the previous network and overwrote the loaded memory after the next re-training</remarks>
         public void DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
-            try
-            {
-                new DBSelector(dbConfig).LoadMemoryToFile(networkID, destinationMemoryFilePath);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ErrorType.DBMemoryLoadError, "DB Memory loading error!\n" + ex);
-                Console.WriteLine($" {DateTime.Now } DB Memory loading error!\n {ex}");
-                throw;
-            }
+            _keeper.DBMemoryLoad(dbConfig, networkID, destinationMemoryFilePath);
         }
 
         #endregion

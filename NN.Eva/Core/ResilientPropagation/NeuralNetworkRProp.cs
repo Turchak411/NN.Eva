@@ -12,6 +12,8 @@ namespace NN.Eva.Core.ResilientPropagation
     /// Train and SaveMemory are not thread-safe: do not call them concurrently with each other or with Compute
     /// (Compute would see partially changed weights)
     /// </summary>
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class NeuralNetworkRProp
     {
         protected readonly LayerRProp[] Layers;
@@ -140,7 +142,10 @@ namespace NN.Eva.Core.ResilientPropagation
             ResetUpdates(LearningRate);
         }
 
-        private void ResetUpdates(double rate)
+        /// <summary>
+        /// Setting every step size of RProp to rate (MultiThreadNeuralNetworkRProp.Reset had its own copy of it)
+        /// </summary>
+        private protected void ResetUpdates(double rate)
         {
             foreach (var weight in WeightsUpdates)
             {

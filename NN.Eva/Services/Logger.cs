@@ -118,6 +118,8 @@ namespace NN.Eva.Services
         {
             string warningText;
 
+            // The obsolete types are still described for the code of previous versions that logs them:
+#pragma warning disable CS0618
             switch (warningType)
             {
                 case WarningType.UsingUnsafeTrainingMode:
@@ -133,6 +135,7 @@ namespace NN.Eva.Services
                     warningText = "";
                     break;
             }
+#pragma warning restore CS0618
 
             Console.ForegroundColor = ConsoleColor.DarkYellow;
             Console.WriteLine("[WARNING] " + warningText);
@@ -145,6 +148,7 @@ namespace NN.Eva.Services
         {
             string errorText;
 
+#pragma warning disable CS0618 // See GetWarningTextByType
             switch (errorType)
             {
                 case ErrorType.MemoryMissing:
@@ -194,6 +198,7 @@ namespace NN.Eva.Services
                     errorText = "Unknown error!";
                     break;
             }
+#pragma warning restore CS0618
 
             Console.ForegroundColor = ConsoleColor.Red;
             Console.WriteLine("[ERROR] " + errorText);

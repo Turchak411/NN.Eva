@@ -76,14 +76,15 @@ namespace NN.Eva
         /// <param name="printLearnStatistic"></param>
         /// <param name="processPriorityClass">Priority class of the process for the time of the training;
         /// the previous one is restored after it. A failure to change it is a warning</param>
-        /// <param name="unsafeTrainingMode"></param>
+        /// <param name="unsafeTrainingMode">Ignored: the lengths of the input vectors are always checked, once before the training</param>
         /// <param name="iterationsToPause">Iterations between pauses for testing and printing the progress (positive),
         /// -1 - without pauses. Pauses do not change the result of training</param>
         /// <exception cref="ArgumentNullException">trainingConfiguration is null</exception>
         /// <exception cref="ArgumentOutOfRangeException">StartIteration is negative, EndIteration is not greater than StartIteration
         /// or iterationsToPause is neither positive nor -1</exception>
+        /// <exception cref="OperationCanceledException">TrainingConfiguration.CancellationToken is canceled</exception>
         [Obsolete("The priority of the process is the responsibility of the application: set Process.PriorityClass yourself if you need it " +
-                  "and use Train(trainingConfiguration, printLearnStatistic, unsafeTrainingMode, iterationsToPause). " +
+                  "and use Train(trainingConfiguration, printLearnStatistic, iterationsToPause). " +
                   "Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void Train(TrainingConfiguration trainingConfiguration,
                           bool printLearnStatistic,
@@ -95,7 +96,7 @@ namespace NN.Eva
             // set by the application was reset), and a raise without rights on Linux threw Win32Exception:
             using (new ProcessPriorityScope(processPriorityClass))
             {
-                Train(trainingConfiguration, printLearnStatistic, unsafeTrainingMode, iterationsToPause);
+                Train(trainingConfiguration, printLearnStatistic, iterationsToPause);
             }
         }
 
@@ -104,15 +105,41 @@ namespace NN.Eva
         /// </summary>
         /// <param name="trainingConfiguration"></param>
         /// <param name="printLearnStatistic"></param>
-        /// <param name="unsafeTrainingMode"></param>
+        /// <param name="unsafeTrainingMode">Ignored: the lengths of the input vectors are always checked, once before the training.
+        /// Before, true turned off the check of every example in BProp and the genetic algorithm and logged a warning</param>
         /// <param name="iterationsToPause">Iterations between pauses for testing and printing the progress (positive),
         /// -1 - without pauses. Pauses do not change the result of training</param>
         /// <exception cref="ArgumentNullException">trainingConfiguration is null</exception>
         /// <exception cref="ArgumentOutOfRangeException">StartIteration is negative, EndIteration is not greater than StartIteration
         /// or iterationsToPause is neither positive nor -1</exception>
+        /// <exception cref="OperationCanceledException">TrainingConfiguration.CancellationToken is canceled</exception>
+        [Obsolete("unsafeTrainingMode is ignored: the lengths of the input vectors are always checked, once before the training (it costs nothing). " +
+                  "Use Train(trainingConfiguration, printLearnStatistic, iterationsToPause). " +
+                  "Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public void Train(TrainingConfiguration trainingConfiguration,
+                          bool printLearnStatistic,
+                          bool unsafeTrainingMode,
+                          int iterationsToPause = -1)
+        {
+            Train(trainingConfiguration, printLearnStatistic, iterationsToPause);
+        }
+
+        /// <summary>
+        /// Training FeedForward - NeuralNetwork. The priority of the process is not changed.
+        /// The training blocks the calling thread: to keep it free, call it in Task.Run;
+        /// to stop it, set TrainingConfiguration.CancellationToken; the progress - TrainingConfiguration.Progress
+        /// </summary>
+        /// <param name="trainingConfiguration"></param>
+        /// <param name="printLearnStatistic"></param>
+        /// <param name="iterationsToPause">Iterations between pauses for testing and printing the progress (positive),
+        /// -1 - without pauses. Pauses do not change the result of training</param>
+        /// <exception cref="ArgumentNullException">trainingConfiguration is null</exception>
+        /// <exception cref="ArgumentOutOfRangeException">StartIteration is negative, EndIteration is not greater than StartIteration
+        /// or iterationsToPause is neither positive nor -1</exception>
+        /// <exception cref="OperationCanceledException">TrainingConfiguration.CancellationToken is canceled: the network
+        /// and memory.txt stay after the last finished part (iterationsToPause)</exception>
         public void Train(TrainingConfiguration trainingConfiguration,
                           bool printLearnStatistic = false,
-                          bool unsafeTrainingMode = false,
                           int iterationsToPause = -1)
         {
             // Before, iterationsToPause <= 0 (except -1) or EndIteration == StartIteration hung the training
@@ -124,12 +151,6 @@ namespace NN.Eva
             {
                 Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Training failed!");
                 return;
-            }
-
-            // Print warning about using unsafe mode:
-            if (unsafeTrainingMode)
-            {
-                Logger.LogWarning(WarningType.UsingUnsafeTrainingMode);
             }
 
             // The network's memory folder is the one passed to CreateNetwork. Before, BProp saved memory
@@ -155,7 +176,7 @@ namespace NN.Eva
                     return;
                 }
 
-                _networkTeacher.TrainNet(trainingConfiguration, iterationsToPause, printLearnStatistic, unsafeTrainingMode, inputSets, outputSets);
+                _networkTeacher.TrainNet(trainingConfiguration, iterationsToPause, printLearnStatistic, inputSets, outputSets);
             }
         }
 
@@ -273,29 +294,17 @@ namespace NN.Eva
 
         private bool Backup(string memoryFolder, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
-            if (_networkTeacher == null)
+            return FacadeCall.TryRun(_networkTeacher, "Database memory backuping failed!", () =>
             {
-                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Database memory backuping failed!");
-                return false;
-            }
-
-            try
-            {
-                if (_networkTeacher.CheckMemory(memoryFolder))
-                {
-                    _networkTeacher.BackupMemory(memoryFolder, ".memory_backups", dbConfig, userId, networkStructureInfo);
-                }
-                else
+                if (!_networkTeacher.CheckMemory(memoryFolder))
                 {
                     return false;
                 }
 
+                _networkTeacher.BackupMemory(memoryFolder, ".memory_backups", dbConfig, userId, networkStructureInfo);
+
                 return true;
-            }
-            catch
-            {
-                return false;
-            }
+            });
         }
 
         /// <summary>
@@ -305,22 +314,11 @@ namespace NN.Eva
         /// <returns>State of operation success: false if there is no backup to delete or deleting failed</returns>
         public bool DBMemoryAbort(DatabaseConfig dbConfig)
         {
-            if (_networkTeacher == null)
-            {
-                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Database memory aborting failed!");
-                return false;
-            }
-
-            try
+            return FacadeCall.TryRun(_networkTeacher, "Database memory aborting failed!", () =>
             {
                 _networkTeacher.DBMemoryAbort(dbConfig);
-
                 return true;
-            }
-            catch
-            {
-                return false;
-            }
+            });
         }
 
         /// <summary>
@@ -332,22 +330,11 @@ namespace NN.Eva
         /// <returns>State of operation success: false if the network is not found, its data is inconsistent or loading failed</returns>
         public bool DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
-            if (_networkTeacher == null)
-            {
-                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Database memory loading failed!");
-                return false;
-            }
-
-            try
+            return FacadeCall.TryRun(_networkTeacher, "Database memory loading failed!", () =>
             {
                 _networkTeacher.DBMemoryLoad(dbConfig, networkID, destinationMemoryFilePath);
-
                 return true;
-            }
-            catch
-            {
-                return false;
-            }
+            });
         }
     }
 }

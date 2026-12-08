@@ -1,9 +1,14 @@
 ﻿using NN.Eva.Models.RL;
-using NN.Eva.Extensions;
+using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace NN.Eva.RL.Services
 {
+    /// <summary>
+    /// Datasets of the re-training of an agent from its history. Will be internal in 2.0
+    /// </summary>
+    [Obsolete("DatasetGenerator will be internal in 2.0: ServiceEvaRL.TrainingTick re-trains the agent on its history itself. See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class DatasetGenerator
     {
         /// <summary>
@@ -21,7 +26,7 @@ namespace NN.Eva.RL.Services
                 {
                     double[] actionsVectors = new double[tail[i].QValues.Length];
                     actionsVectors[k] = 1;
-                    inputSets.Add(tail[i].Environment.ConcatArray(actionsVectors));
+                    inputSets.Add(tail[i].Environment.Concat(actionsVectors).ToArray());
                 }
             }
 

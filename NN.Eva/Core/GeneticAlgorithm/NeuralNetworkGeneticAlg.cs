@@ -4,6 +4,8 @@ using NN.Eva.Models;
 
 namespace NN.Eva.Core.GeneticAlgorithm
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class NeuralNetworkGeneticAlg
     {
         public List<LayerGeneticAlg> LayerList { get; set; } = new List<LayerGeneticAlg>();
@@ -68,29 +70,36 @@ namespace NN.Eva.Core.GeneticAlgorithm
         public double[] Handle(double[] data, ref string errorText)
         {
             // Check for non equaling of input length of data and network's receptors:
-            if (data.Length != LayerList[0].GetWeights()[0].Length)
+            if (data.Length != InputVectorLength)
             {
-                errorText = String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}", LayerList[0].GetWeights()[0].Length, data.Length);
+                errorText = String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}", InputVectorLength, data.Length);
                 return null;
             }
 
-            double[] tempData = data;
-
-            for (int i = 0; i < LayerList.Count; i++)
-            {
-                tempData = LayerList[i].Handle(tempData);
-            }
-
-            // There is one double value at the last handle
-            return tempData;
+            return Compute(data);
         }
+
+        /// <summary>
+        /// Length of the input vector: the count of the weights of a neuron of the first layer
+        /// </summary>
+        internal int InputVectorLength => LayerList[0].GetWeights()[0].Length;
 
         /// <summary>
         /// Handling data without vector's length check
         /// </summary>
         /// <param name="data"></param>
         /// <returns></returns>
+        [Obsolete("The \"unsafe mode\" is removed: the length check costs nothing. Use Handle. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public double[] HandleUnsafe(double[] data)
+        {
+            return Compute(data);
+        }
+
+        /// <summary>
+        /// Forward pass without the length check (the caller has checked it).
+        /// Before, Handle and HandleUnsafe had their own copies of it
+        /// </summary>
+        internal double[] Compute(double[] data)
         {
             double[] tempData = data;
 

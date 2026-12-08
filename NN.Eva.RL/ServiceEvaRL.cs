@@ -16,7 +16,10 @@ namespace NN.Eva.RL
     /// </summary>
     public class ServiceEvaRL
     {
+        // RLManager is obsolete only as a public type (it will be internal in 2.0); the facade keeps using it:
+#pragma warning disable CS0618
         private RLManager _RLManager = null;
+#pragma warning restore CS0618
 
         private NetworkStructure _networkStructure = null;
 
@@ -41,7 +44,9 @@ namespace NN.Eva.RL
             {
                 try
                 {
+#pragma warning disable CS0618 // See the field
                     _RLManager = new RLManager(networkStructure, configModel, trainingConfiguration, new MemoryLocation(trainingConfiguration.MemoryFolder));
+#pragma warning restore CS0618
                 }
                 catch
                 {
@@ -73,7 +78,9 @@ namespace NN.Eva.RL
             {
                 try
                 {
+#pragma warning disable CS0618 // See the field
                     _RLManager = new RLManager(networkStructure, configModel, new MemoryLocation(memoryFolder));
+#pragma warning restore CS0618
                 }
                 catch
                 {
@@ -213,29 +220,17 @@ namespace NN.Eva.RL
 
         private bool Backup(string memoryFolder, DatabaseConfig dbConfig, Guid userId, string networkStructureInfo)
         {
-            if (_RLManager == null)
+            return FacadeCall.TryRun(_RLManager, "Database memory backuping failed!", () =>
             {
-                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Database memory backuping failed!");
-                return false;
-            }
-
-            try
-            {
-                if (_RLManager.CheckMemory())
-                {
-                    _RLManager.BackupMemory(memoryFolder, ".memory_backups", dbConfig, userId, networkStructureInfo);
-                }
-                else
+                if (!_RLManager.CheckMemory())
                 {
                     return false;
                 }
 
+                _RLManager.BackupMemory(memoryFolder, ".memory_backups", dbConfig, userId, networkStructureInfo);
+
                 return true;
-            }
-            catch
-            {
-                return false;
-            }
+            });
         }
 
         /// <summary>
@@ -245,22 +240,11 @@ namespace NN.Eva.RL
         /// <returns>State of operation success: false if there is no backup to delete or deleting failed</returns>
         public bool DBMemoryAbort(DatabaseConfig dbConfig)
         {
-            if (_RLManager == null)
-            {
-                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Database memory aborting failed!");
-                return false;
-            }
-
-            try
+            return FacadeCall.TryRun(_RLManager, "Database memory aborting failed!", () =>
             {
                 _RLManager.DBMemoryAbort(dbConfig);
-
                 return true;
-            }
-            catch
-            {
-                return false;
-            }
+            });
         }
 
         /// <summary>
@@ -268,26 +252,16 @@ namespace NN.Eva.RL
         /// </summary>
         /// <param name="dbConfig"></param>
         /// <param name="networkID"></param>
-        /// <param name="destinationMemoryFilePath">Memory-file to create or overwrite</param>
+        /// <param name="destinationMemoryFilePath">Memory-file to create or overwrite. If it is the agent's own memory file,
+        /// the agent's network is reloaded from it (before, the agent kept the previous network)</param>
         /// <returns>State of operation success: false if the network is not found, its data is inconsistent or loading failed</returns>
         public bool DBMemoryLoad(DatabaseConfig dbConfig, Guid networkID, string destinationMemoryFilePath)
         {
-            if (_RLManager == null)
-            {
-                Logger.LogError(ErrorType.OperationWithNonexistentNetwork, "Database memory loading failed!");
-                return false;
-            }
-
-            try
+            return FacadeCall.TryRun(_RLManager, "Database memory loading failed!", () =>
             {
                 _RLManager.DBMemoryLoad(dbConfig, networkID, destinationMemoryFilePath);
-
                 return true;
-            }
-            catch
-            {
-                return false;
-            }
+            });
         }
     }
 }

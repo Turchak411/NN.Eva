@@ -1,18 +1,18 @@
 ﻿using System;
 using System.Linq;
 using System.Collections.Generic;
-using NN.Eva.Extensions;
+using System.Threading;
 using NN.Eva.Models;
-using NN.Eva.Models.GeneticAlgorithm;
 using NN.Eva.Services;
 
 namespace NN.Eva.Core.GeneticAlgorithm
 {
     /// <summary>
     /// Training by the genetic algorithm (see GeneticAlgorithmSettings). The error of a chromosome is the error of its network
-    /// on the training set (FitnessFunction.Value), the lower the better. The best chromosome always survives,
-    /// and the best one found is saved to the memory file
+    /// on the training set (FitnessEvaluator.CalculateError), the lower the better. The best chromosome always survives,
+    /// and the best one found is saved to the memory file. Will be internal in 2.0
     /// </summary>
+    [Obsolete("GeneticAlgorithmTeacher will be internal in 2.0: use ServiceEvaNN.Train with TrainingAlgorithmType.GeneticAlg and TrainingConfiguration.GeneticAlgorithmSettings. See docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
     public class GeneticAlgorithmTeacher
     {
         public List<double[]> InputDatasets { get; set; }
@@ -78,17 +78,30 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// <summary>
         /// Training: the population is created from the memory file, the best network is saved to the same file.
         /// The next call with the same memory file and structure continues with the population of this call,
-        /// so training split into parts goes as one training. The progress is printed every 100 generations
+        /// so training split into parts goes as one training. The progress is printed every 100 generations.
+        /// The lengths of the input vectors are checked once before the training
         /// </summary>
         /// <param name="iterationCount">Number of generations</param>
-        /// <param name="unsafeMode">Without checking the lengths of the input vectors</param>
         /// <param name="memoryPath">Full path of the network's memory file</param>
-        public void StartTraining(int iterationCount, bool unsafeMode, string memoryPath)
+        public void StartTraining(int iterationCount, string memoryPath)
         {
             int startIteration = IsPopulationOf(memoryPath) ? _generationNumber : 0;
 
-            Train(startIteration, iterationCount, unsafeMode, memoryPath,
+            Train(startIteration, iterationCount, memoryPath,
                   new TrainingProgressReporter(TrainingAlgorithmType.GeneticAlg, 100, startIteration + iterationCount - 1, null));
+        }
+
+        /// <summary>
+        /// Training (see StartTraining(iterationCount, memoryPath))
+        /// </summary>
+        /// <param name="iterationCount">Number of generations</param>
+        /// <param name="unsafeMode">Ignored: the lengths of the input vectors are always checked, once before the training
+        /// (before, true turned the check off)</param>
+        /// <param name="memoryPath">Full path of the network's memory file</param>
+        [Obsolete("unsafeMode is ignored: the lengths of the input vectors are always checked, once before the training. Use StartTraining(iterationCount, memoryPath). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
+        public void StartTraining(int iterationCount, bool unsafeMode, string memoryPath)
+        {
+            StartTraining(iterationCount, memoryPath);
         }
 
         /// <summary>
@@ -104,12 +117,14 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// </summary>
         /// <param name="initialParameters">Network a new population starts from; null - the network in the memory file
         /// (as StartTraining does). Not used when the call continues the population of the previous one</param>
-        internal bool Train(int startIteration, int iterationCount, bool unsafeMode, string memoryPath, TrainingProgressReporter progressReporter,
-                            NetworkParameters initialParameters = null)
+        /// <param name="cancellationToken">Checked before every generation: OperationCanceledException, the memory file is not changed
+        /// and the next call starts a new population</param>
+        internal bool Train(int startIteration, int iterationCount, string memoryPath, TrainingProgressReporter progressReporter,
+                            NetworkParameters initialParameters = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             LastSavedParameters = null;
 
-            if (!CanTrain(unsafeMode))
+            if (!CanTrain())
             {
                 return false;
             }
@@ -132,7 +147,14 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
             for (int i = 0; i < iterationCount; i++)
             {
-                double generationBestFitness = DoGeneration(unsafeMode);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    // The population of a broken off training is not continued:
+                    _population = null;
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                double generationBestFitness = DoGeneration();
 
                 // Trace of the best errors (before, of the average ones, and the log called it "learning rate"):
                 _fitnessValuesTrace.Add(generationBestFitness);
@@ -142,7 +164,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
                     _fitnessValuesTrace.RemoveAt(0);
                 }
 
-                // FitnessFunction.Value is Σ(right answer − output)² / examples count; the progress shows a half of it, as RProp:
+                // The error is Σ(right answer − output)² / examples count; the progress shows a half of it, as RProp:
                 progressReporter.Report(startIteration + i, generationBestFitness / 2);
 
                 // Cataclysm:
@@ -180,9 +202,10 @@ namespace NN.Eva.Core.GeneticAlgorithm
         }
 
         /// <summary>
-        /// Checking the settings and (safe mode) the lengths of the input vectors once, not for every chromosome
+        /// Checking the settings and the lengths of the input vectors once, not for every chromosome
+        /// (before, the lengths were not checked in the "unsafe mode")
         /// </summary>
-        private bool CanTrain(bool unsafeMode)
+        private bool CanTrain()
         {
             string settingsError = Settings.GetInconsistency();
 
@@ -198,17 +221,14 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 return false;
             }
 
-            if (!unsafeMode)
+            foreach (double[] inputSet in InputDatasets)
             {
-                foreach (double[] inputSet in InputDatasets)
+                if (inputSet == null || inputSet.Length != NetworkStructure.InputVectorLength)
                 {
-                    if (inputSet.Length != NetworkStructure.InputVectorLength)
-                    {
-                        Logger.LogError(ErrorType.NonEqualsInputLengths,
-                            String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
-                                          NetworkStructure.InputVectorLength, inputSet.Length));
-                        return false;
-                    }
+                    Logger.LogError(ErrorType.NonEqualsInputLengths,
+                        String.Format("Expected by network input-vector length: {0}\nInputed data-vector length: {1}",
+                                      NetworkStructure.InputVectorLength, inputSet?.Length.ToString() ?? "null"));
+                    return false;
                 }
             }
 
@@ -219,15 +239,16 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// One generation: every chromosome gives a child, the best of the parents and the children and the "luckers" survive.
         /// Returns the error of the best chromosome of the generation
         /// </summary>
-        private double DoGeneration(bool unsafeMode)
+        private double DoGeneration()
         {
             int populationSize = Settings.PopulationSize;
 
             // Parents and children (before, children were made by crossover only, and 1% of the chromosomes mutated):
-            List<List<double>> pool = _population.CloneGeneration();
+            // The pool shares the chromosomes with the population (they are not changed, the children are new lists):
+            List<List<double>> pool = new List<List<double>>(_population);
             pool.AddRange(CreateChildren(_population));
 
-            double[] fitnessValues = CalculateFitnessFunctionValues(pool, unsafeMode);
+            double[] fitnessValues = CalculateFitnessFunctionValues(pool);
 
             // Indexes sorted by the error; the sorting is stable, so the order does not depend on the threads:
             int[] order = Enumerable.Range(0, pool.Count).OrderBy(i => fitnessValues[i]).ToArray();
@@ -235,7 +256,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
             if (fitnessValues[order[0]] < _bestFitness)
             {
                 _bestFitness = fitnessValues[order[0]];
-                _bestChromosome = pool[order[0]].CloneChromosome();
+                _bestChromosome = pool[order[0]].ToList();
             }
 
             _population = DoSelection(pool, order, populationSize);
@@ -253,7 +274,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
 
             for (int i = 0; i < Settings.PopulationSize - Settings.RandomChromosomesCount; i++)
             {
-                generation.Add(network.CloneChromosome());
+                generation.Add(network.ToList());
             }
 
             // Added random chromosomes:
@@ -269,7 +290,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
         /// Errors of the chromosomes (by the index of the chromosome). The networks are evaluated one by one:
         /// before, Parallel.For with a lock around the whole body did the same, only slower
         /// </summary>
-        private double[] CalculateFitnessFunctionValues(List<List<double>> generation, bool unsafeMode)
+        private double[] CalculateFitnessFunctionValues(List<List<double>> generation)
         {
             double[] fitnessValues = new double[generation.Count];
 
@@ -278,14 +299,8 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 // The networks compute the same function as BProp and RProp networks: the same biases, activation function and Alpha
                 NeuralNetworkGeneticAlg network = NeuralNetworkGeneticAlg.FromChromosome(generation[i], NetworkStructure);
 
-                FitnessFunction fitnessFunction = new FitnessFunction
-                {
-                    ChromosomeIndex = i
-                };
-
-                fitnessFunction.CalculateValue(network, InputDatasets, OutputDatasets, unsafeMode);
-
-                fitnessValues[i] = fitnessFunction.Value;
+                // The lengths of the input vectors are checked by CanTrain (before, FitnessFunction checked them for every chromosome):
+                fitnessValues[i] = FitnessEvaluator.CalculateError(network, InputDatasets, OutputDatasets);
             }
 
             return fitnessValues;
@@ -317,7 +332,7 @@ namespace NN.Eva.Core.GeneticAlgorithm
                 }
                 else
                 {
-                    child = generation[i].CloneChromosome();
+                    child = generation[i].ToList();
                 }
 
                 MutationOperator(child);

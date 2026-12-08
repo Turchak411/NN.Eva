@@ -4,6 +4,8 @@ using NN.Eva.Models;
 
 namespace NN.Eva.Core.GeneticAlgorithm
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class LayerGeneticAlg
     {
         public List<NeuronGeneticAlg> NeuronList { get; set; } = new List<NeuronGeneticAlg>();

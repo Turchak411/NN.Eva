@@ -8,6 +8,8 @@ using NN.Eva.Models;
 
 namespace NN.Eva.Core
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class Layer
     {
         public Guid Id { get; set; } = Guid.NewGuid();
@@ -57,18 +59,38 @@ namespace NN.Eva.Core
         /// (before, it was always the sigmoid)
         /// </summary>
         internal Layer(NetworkMemory memory, int neuronCount, int layerNumber, double alpha, ActivationFunction activationFunction)
+            : this(ReadWeights(memory, neuronCount, layerNumber), ReadBiases(memory, neuronCount, layerNumber), activationFunction, alpha) { }
+
+        /// <summary>
+        /// Weights [neuron][input] of the layer in the memory (the arrays of the memory: the constructor copies them).
+        /// Before, this constructor had its own copy of the loop of Layer(weights, biases, activationFunction, alpha)
+        /// </summary>
+        private static double[][] ReadWeights(NetworkMemory memory, int neuronCount, int layerNumber)
         {
-            _neuronList = new Neuron[neuronCount];
+            double[][] weights = new double[neuronCount][];
+
+            for (int i = 0; i < neuronCount; i++)
+            {
+                weights[i] = memory.GetNeuron(layerNumber, i).Weights;
+            }
+
+            return weights;
+        }
+
+        /// <summary>
+        /// Biases [neuron] of the layer in the memory: b = offsetValue · offsetWeight
+        /// </summary>
+        private static double[] ReadBiases(NetworkMemory memory, int neuronCount, int layerNumber)
+        {
+            double[] biases = new double[neuronCount];
 
             for (int i = 0; i < neuronCount; i++)
             {
                 NeuronMemory neuronMemory = memory.GetNeuron(layerNumber, i);
-
-                // The network gets its own copy of the weights: networks loaded from one memory object are independent
-                _neuronList[i] = new Neuron((double[])neuronMemory.Weights.Clone(), neuronMemory.OffsetValue, neuronMemory.OffsetWeight, activationFunction, alpha);
+                biases[i] = neuronMemory.OffsetValue * neuronMemory.OffsetWeight;
             }
 
-            _answers = new double[neuronCount];
+            return biases;
         }
 
         /// <summary>

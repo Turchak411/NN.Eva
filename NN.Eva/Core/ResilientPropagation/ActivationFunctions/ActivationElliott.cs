@@ -7,6 +7,8 @@ namespace NN.Eva.Core.ResilientPropagation.ActivationFunctions
     /// Its output is in the range [0, 1] and it is output.
     /// Elliott, D.L. "Improved activation function for artificial neural networks", 1993
     /// </summary>
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class ActivationElliott : IActivationFunction
     {
         public double Alpha { get; set; } = 1;

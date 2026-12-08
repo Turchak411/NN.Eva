@@ -8,6 +8,8 @@ namespace NN.Eva.Core.ResilientPropagation.ActivationFunctions
     /// Elliott, D.L. "A better activation function for artificial neural networks", 1993
     /// http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.46.7204&rep=rep1&type=pdf
     /// </summary>
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class ActivationElliottSymmetric : IActivationFunction
     {
         public double Alpha { get; set; } = 1;

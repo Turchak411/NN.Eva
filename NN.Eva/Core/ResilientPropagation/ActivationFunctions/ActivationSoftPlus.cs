@@ -7,6 +7,8 @@ namespace NN.Eva.Core.ResilientPropagation.ActivationFunctions
     /// Its output is in the range [0, +] and it is output.
     /// https://ru.wikipedia.org/wiki/Функция_активации
     /// </summary>
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class ActivationSoftPlus : IActivationFunction
     {
         /// <summary>

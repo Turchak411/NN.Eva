@@ -10,6 +10,8 @@ using NN.Eva.Services;
 
 namespace NN.Eva.Core.Database
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class DBInserter
     {
         /// <summary>

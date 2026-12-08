@@ -12,6 +12,8 @@ namespace NN.Eva.Core.ResilientPropagation
     /// so threads never write to shared state. Block gradients are summed in a fixed order,
     /// therefore the result is reproducible and does not depend on the number of threads.
     /// </summary>
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class MultiThreadNeuralNetworkRProp : NeuralNetworkRProp
     {
         /// <summary>
@@ -86,18 +88,15 @@ namespace NN.Eva.Core.ResilientPropagation
             return error / samplesCount;
         }
 
+        /// <summary>
+        /// Setting every step size of RProp to rate. The library does not call it: the step sizes are set
+        /// by the constructor and kept between the parts of the training
+        /// </summary>
+        [Obsolete("The library does not use it: the step sizes are set by the constructor and kept between the parts of the training. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void Reset(double rate)
         {
-            // One loop: a thread per layer cost more than filling a few layers (6.8)
-            for (int i = 0; i < WeightsUpdates.Length; i++)
-            {
-                for (int j = 0; j < WeightsUpdates[i].Length; j++)
-                for (int k = 0; k < WeightsUpdates[i][j].Length; k++)
-                    WeightsUpdates[i][j][k] = rate;
-
-                for (int j = 0; j < ThresholdsUpdates[i].Length; j++)
-                    ThresholdsUpdates[i][j] = rate;
-            }
+            // Before, a copy of NeuralNetworkRProp.ResetUpdates
+            ResetUpdates(rate);
         }
 
         /// <summary>

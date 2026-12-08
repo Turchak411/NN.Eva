@@ -10,6 +10,8 @@ using NN.Eva.Services;
 
 namespace NN.Eva.Core.Database
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class DBSelector
     {
         // Columns are selected and read by name, rows are ordered by "number" (see DBSchema).
@@ -38,7 +40,7 @@ namespace NN.Eva.Core.Database
         /// </summary>
         public List<Guid> GetLayerIDList(Guid networkID)
         {
-            using (MySqlConnection connection = OpenConnection(DatabaseConfiguration))
+            using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
             {
                 return SelectIDs(connection, null, LayersByNetworkQuery, networkID);
             }
@@ -49,7 +51,7 @@ namespace NN.Eva.Core.Database
         /// </summary>
         public List<Guid> GetNeuronsIDList(Guid layerID)
         {
-            using (MySqlConnection connection = OpenConnection(DatabaseConfiguration))
+            using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
             {
                 return SelectIDs(connection, null, NeuronsByLayerQuery, layerID);
             }
@@ -60,7 +62,7 @@ namespace NN.Eva.Core.Database
         /// </summary>
         public List<double> GetWeightsList(Guid neuronID)
         {
-            using (MySqlConnection connection = OpenConnection(DatabaseConfiguration))
+            using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
             {
                 return SelectWeights(connection, neuronID);
             }
@@ -78,7 +80,7 @@ namespace NN.Eva.Core.Database
         {
             var layers = new List<List<NeuronDBRecord>>();
 
-            using (MySqlConnection connection = OpenConnection(DatabaseConfiguration))
+            using (MySqlConnection connection = DBSchema.OpenConnection(DatabaseConfiguration))
             {
                 List<Guid> layerIDs = SelectIDs(connection, null, LayersByNetworkQuery, networkID);
 
@@ -152,11 +154,6 @@ namespace NN.Eva.Core.Database
         }
 
         #region Query helpers
-
-        private static MySqlConnection OpenConnection(DatabaseConfig databaseConfiguration)
-        {
-            return DBSchema.OpenConnection(databaseConfiguration);
-        }
 
         /// <summary>
         /// Selecting ids of rows filtered by a parent id and ordered by the "number" column

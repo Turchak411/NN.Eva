@@ -2,7 +2,7 @@
 
 Руководство для тех, кто использует пакет NN.Eva в своём коде. Версия 2.0 ещё в разработке (план — в [IMPROVEMENTS.md](IMPROVEMENTS.md)). Здесь описано то, что известно уже сейчас: что уйдёт из публичного API, чем это заменить и что можно сделать заранее, оставаясь на 1.x. Документ будет пополняться по мере работы над 2.0.
 
-Всё, что исчезнет в 2.0, в текущей версии 1.x помечено атрибутом `[Obsolete]`. Компилятор выдаёт предупреждение CS0618 со ссылкой на этот документ. Если в вашей сборке нет таких предупреждений, разделы 2 и 3 и подразделы «Устаревшие методы» разделов 6, 11, 12, 13, 14, 15 и 17 вас не касаются.
+Всё, что исчезнет в 2.0 и имеет замену, в текущей версии 1.x помечено атрибутом `[Obsolete]`. Компилятор выдаёт предупреждение CS0618 со ссылкой на этот документ. Если в вашей сборке нет таких предупреждений, разделы 2 и 3 и подразделы «Устаревшие методы» разделов 6, 11, 12, 13, 14, 15, 17, 19 и 21 вас не касаются. Классы механики, которые станут `internal` без замены, скрыты из IntelliSense (раздел 2, «Механика библиотеки»).
 
 ## 1. Ловушка `NetworksTeacher.TrainNet` (с версии 1.0.3.5)
 
@@ -16,18 +16,18 @@ public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause
 public void TrainNet(TrainingConfiguration trainingConfig, int iterationsToPause, bool printLearnStatistic = true, bool unsafeTrainingMode = false)
 ```
 
-Старый вызов `TrainNet(config, n, true)` компилируется без ошибок, но теперь он **включает вывод статистики, а не небезопасный режим**. Небезопасный режим при этом выключен.
+Старый вызов `TrainNet(config, n, true)` компилируется без ошибок, но теперь он **включает вывод статистики, а не небезопасный режим**. Небезопасного режима больше нет: длины входов проверяются всегда (раздел 19).
 
 Что сделать: найдите все вызовы `TrainNet` с тремя и более позиционными аргументами и перейдите на `ServiceEvaNN.Train` (раздел 2). Если пока нужен именно `TrainNet`, укажите аргументы по имени:
 
 ```csharp
-teacher.TrainNet(config, iterationsToPause: n, printLearnStatistic: false, unsafeTrainingMode: true);
+teacher.TrainNet(config, iterationsToPause: n, printLearnStatistic: false);
 ```
 
 Порядок параметров у `ServiceEvaNN.Train` другой, поэтому и там лучше передавать их по имени:
 
 ```csharp
-service.Train(config, printLearnStatistic: false, unsafeTrainingMode: true, iterationsToPause: n);
+service.Train(config, printLearnStatistic: false, iterationsToPause: n);
 ```
 
 ## 2. Классы, которые станут внутренними
@@ -58,6 +58,35 @@ service.Train(config, printLearnStatistic: false, unsafeTrainingMode: true, iter
 | `DoSimilarityGraphicReport(...)` | `service.CheckDatasetsVectorsSimilarity(...)`. Имя отчёта выбирается автоматически: `report_dataset_<ticks>` |
 
 В 1.0.3.5 методы `DatasetChecker` стали принимать `TrainingConfiguration` вместо путей к файлам. Если вы перешли на эти перегрузки, переходите сразу на `ServiceEvaNN`.
+
+### Тренеры, агент и вспомогательные классы
+
+Эти классы тоже помечены `[Obsolete]`: у каждого есть замена в фасадах или в стандартной библиотеке.
+
+| Класс | Замена |
+|---|---|
+| `SingleNetworkTeacher` | `service.Train(config, ...)`: алгоритм задаёт `TrainingConfiguration.TrainingAlgorithmType` |
+| `GeneticAlgorithmTeacher` | `service.Train(config, ...)` с `TrainingAlgorithmType.GeneticAlg` и `TrainingConfiguration.GeneticAlgorithmSettings` |
+| `FitnessFunction` | Замены нет: ошибку особи считает генетический алгоритм. Класс больше не пишет в лог: ошибка длины входа даёт `Value = +∞` |
+| `RLManager` | `ServiceEvaRL`: `CreateAgent`, `UseAgent`, `TrainingTick`, `BackupMemory`, `DBMemoryAbort`, `DBMemoryLoad` |
+| `DatasetGenerator` | Замены нет: `TrainingTick` сам переобучает агента на его истории |
+| `CollectionExtension` (`CloneGeneration`, `CloneChromosome`, `SwapItems`) | `new List<T>(list)`, LINQ. `CloneGeneration` теперь копирует и хромосомы, раньше копия была поверхностной |
+| `ArrayExtension.ConcatArray` | `first.Concat(second).ToArray()` |
+
+Методы расширения попадали в подсказки IntelliSense для любого `List<double>` и `double[]` в проекте потребителя.
+
+### Механика библиотеки
+
+Классы ниже станут `internal` в 2.0, но в 1.x не помечены `[Obsolete]`. Они скрыты из IntelliSense атрибутом `[EditorBrowsable(EditorBrowsableState.Never)]`, код с ними компилируется без предупреждений. Замены через фасады у них нет: это слои, нейроны и функции активации, из которых собраны сети.
+
+- BProp: `Neuron`, `Layer`.
+- RProp: `NeuronRProp`, `LayerRProp`, `ActivationLayerRProp`, `NeuralNetworkRProp`, `MultiThreadNeuralNetworkRProp`.
+- Генетический алгоритм: `NeuronGeneticAlg`, `LayerGeneticAlg`, `NeuralNetworkGeneticAlg`.
+- Функции активации: `IActivationFunction`, `ActivationSigmoid`, `ActivationHyperbolicTangent`, `ActivationElliott`, `ActivationElliottSymmetric`, `ActivationLinear`, `ActivationSoftPlus`. Функцию выбирает `NetworkStructure.ActivationFunction`.
+- База данных: `DBInserter`, `DBDeleter`, `DBSelector`. Сохраняйте и загружайте сеть через `BackupMemory`, `DBMemoryAbort` и `DBMemoryLoad` фасадов.
+- Генератор весов: `Generator`. Чистую память создаёт `CreateNetwork` или `ServiceWeightsGenerator.GenerateMemory(dataPath, inputVectorLength, netScheme)`.
+
+`NeuralNetwork`, `MemoryChecker`, `FileManager`, `Logger` и `ServiceWeightsGenerator` пока остаются видимыми: другие разделы этого документа предлагают их методы как замену устаревшим. Их судьба в 2.0 описана в [IMPROVEMENTS.md](IMPROVEMENTS.md).
 
 `ServiceEvaNN` и `ServiceEvaRL` останутся в 2.0 как тонкие адаптеры над новым ядром. Они будут помечены `[Obsolete]` и удалены в 3.0. Это даёт время перейти на новый API ядра (набросок — в [IMPROVEMENTS.md, 5.1](IMPROVEMENTS.md#51-целевой-api)).
 
@@ -199,7 +228,7 @@ var config = new TrainingConfiguration
 |---|---|---|
 | `ServiceEvaNN` | `Handle` из нескольких потоков, в том числе во время `Train`. Он видит сеть после последней завершённой порции итераций, а не частично изменённые веса. Два вызова `Train` выполняются по очереди | `CreateNetwork` с другими вызовами; `BackupMemory` и `DB*` с `Train` и друг с другом |
 | `ServiceEvaRL` | — | Любые вызовы одного экземпляра: `UseAgent` и `TrainingTick` меняют агента |
-| `NeuralNetwork` | `Handle`, `HandleUnsafe` | `TeachBProp`, `SaveMemory` с чем-либо |
+| `NeuralNetwork` | `Handle`, `HandleUnsafe` (устарел, раздел 19) | `TeachBProp`, `SaveMemory` с чем-либо |
 | `NeuralNetworkRProp`, `MultiThreadNeuralNetworkRProp` | `Compute` | `Train`, `SaveMemory` с чем-либо |
 
 Разные экземпляры с разными папками памяти независимы. Консоль и файлы логов общие для всех экземпляров.
@@ -231,7 +260,7 @@ var config = new TrainingConfiguration
 Другие изменения:
 
 - `FitnessFunction.Value` — ошибка сети, меньше — лучше. Если сеть не обработала данные, значение равно `+∞`, а не `0`. До вызова `CalculateValue` значение тоже `+∞`.
-- В безопасном режиме длины входов проверяются один раз. При ошибке обучение не выполняется, `LastTrainingSuccess = false`, файл памяти не меняется.
+- Длины входов проверяются один раз, до обучения, независимо от `unsafeMode` (раздел 19). При ошибке обучение не выполняется, `LastTrainingSuccess = false`, файл памяти не меняется.
 - Вместо строки «Average generation N learning rate» на каждое поколение выводится прогресс с ошибкой лучшей особи (раздел 10).
 
 ## 10. Прогресс обучения и вывод в консоль
@@ -311,7 +340,7 @@ var config = new TrainingConfiguration
 Что изменилось:
 
 - **Первый запуск — не ошибка.** Раньше отсутствие чистой памяти записывалось как ошибка `Memory is missing!`: в консоль выводилось `[ERROR]`, а в `.logs/errorLogs` появлялся файл лога. Теперь память генерируется без сообщений.
-- **Структура не читается из консоли.** Раньше, если структура сети не передана (`null`) и чистой памяти нет, генератор спрашивал длину входного вектора и слои в консоли. В сервисе без консоли он зависал или падал с исключением. Теперь создание сети возвращает `false` и пишет ошибку `Memory generate error!` с причиной. Так же обрабатывается структура, из которой память не сгенерировать: длина входного вектора не больше 0, нет слоёв, слой из 0 нейронов. Раньше это давало исключение или память, которую потом не принимала проверка.
+- **Структура не читается из консоли.** Раньше, если структура сети не передана (`null`) и чистой памяти нет, генератор спрашивал длину входного вектора и слои в консоли. В сервисе без консоли он зависал или падал с исключением. Теперь создание сети возвращает `false` и пишет ошибку `Memory generate error!` с причиной. Структура, из которой сеть не построить (длина входного вектора не больше 0, нет слоёв, слой из 0 нейронов), теперь отклоняется с ошибкой `MemoryInitializeError` и тогда, когда чистая память уже есть (раздел 21). Раньше это давало исключение или память, которую потом не принимала проверка.
 - **`memory.txt` создаётся при создании сети, а не при чтении.** Раньше файл копировался из чистой памяти при первой загрузке сети. Для `ServiceEvaNN` и `ServiceEvaRL` разницы нет: сеть загружается сразу после подготовки папки.
 - **`FileManager.LoadMemory(layer, neuron, memoryPath, ...)` и конструкторы с именем файла памяти** (`new NeuralNetwork(layers, "memory.txt", alpha)` и т. п.) не создают файл. Если файла нет, они читают чистую память. Раньше они копировали в него чистую память. Файл появится при первом сохранении.
 - **`ServiceWeightsGenerator.GenerateDefaultMemory`** больше не печатает приглашение `Input input-vector length:`: оно ничего не читало.
@@ -402,7 +431,7 @@ var config = new TrainingConfiguration
 | Было | Стало |
 |---|---|
 | `Train(config)`, `Train(config, true)`, `Train(config, iterationsToPause: 10)` | Без изменений, приоритет не меняется |
-| `Train(config, print, ProcessPriorityClass.X, ...)` | `Train(config, print, unsafeTrainingMode, iterationsToPause)` |
+| `Train(config, print, ProcessPriorityClass.X, ...)` | `Train(config, print, iterationsToPause)` |
 | `Train(config, processPriorityClass: ProcessPriorityClass.X)` | Не компилируется: передайте `printLearnStatistic` или уберите аргумент |
 | `TrainingTick(model)` | Без изменений, приоритет не меняется |
 | `TrainingTick(model, ProcessPriorityClass.X)` | `TrainingTick(model)` |
@@ -411,7 +440,7 @@ var config = new TrainingConfiguration
 
 | Было | Почему | Замена |
 |---|---|---|
-| `ServiceEvaNN.Train(trainingConfiguration, printLearnStatistic, processPriorityClass, unsafeTrainingMode, iterationsToPause)` | Приоритет процесса — забота приложения | `Train(trainingConfiguration, printLearnStatistic, unsafeTrainingMode, iterationsToPause)` |
+| `ServiceEvaNN.Train(trainingConfiguration, printLearnStatistic, processPriorityClass, unsafeTrainingMode, iterationsToPause)` | Приоритет процесса — забота приложения | `Train(trainingConfiguration, printLearnStatistic, iterationsToPause)` |
 | `ServiceEvaRL.TrainingTick(workingModel, processPriorityClass)` | То же | `TrainingTick(workingModel)` |
 
 Устаревшие перегрузки удаляются в 2.0. До этого они меняют приоритет только на время вызова, а затем восстанавливают прежний. Если приоритет уже такой, они его не трогают. Если сменить приоритет не удалось, пишется предупреждение `ProcessPriorityNotChanged`, а обучение продолжается.
@@ -423,11 +452,97 @@ BProp, RProp, ParallelRProp и генетический алгоритм теп�
 Что изменилось:
 
 - **Изменения `memory.txt` после создания сети не подхватываются** — ни ручная правка, ни запись методами `FileManager`. Раньше обучение RProp или генетическим алгоритмом начиналось с содержимого файла, а BProp — с сети в памяти. Теперь все алгоритмы начинают с сети в памяти. Чтобы загрузить изменённый файл, создайте сеть заново (`CreateNetwork`).
-- **`DBMemoryLoad` в собственный `memory.txt` сети загружает её сразу.** `Handle` и следующее обучение работают с загруженной памятью. Раньше её подхватывали только RProp и генетический алгоритм, а BProp обучал прежнюю сеть и перезаписывал файл. Если память из БД не подходит к структуре сети, `DBMemoryLoad` возвращает `false`, а сеть остаётся прежней. Файл при этом уже перезаписан, поэтому следующая проверка памяти перед обучением не пройдёт. Загрузка в любой другой файл работает как раньше.
+- **`DBMemoryLoad` в собственный `memory.txt` сети загружает её сразу.** `Handle` и следующее обучение работают с загруженной памятью. Раньше её подхватывали только RProp и генетический алгоритм, а BProp обучал прежнюю сеть и перезаписывал файл. Если память из БД не подходит к структуре сети, `DBMemoryLoad` возвращает `false`, а сеть остаётся прежней. Файл при этом уже перезаписан, поэтому следующая проверка памяти перед обучением не пройдёт. Загрузка в любой другой файл работает как раньше. `ServiceEvaRL.DBMemoryLoad` теперь делает то же: раньше агент сохранял прежнюю сеть и после следующего переобучения перезаписывал загруженный файл.
 - **`SingleNetworkTeacher.Network` после обучения — обученная сеть.** Раньше RProp и генетический алгоритм оставляли `Network` прежним.
 - **`NeuralNetwork.SaveMemory` и `NeuralNetworkRProp.SaveMemory` проверяют структуру.** Если переданная структура не совпадает с сетью, они бросают `ArgumentException` и не трогают файл. Раньше они записывали первую строку файла по структуре, а нейроны — по сети, и такой файл не проходил проверку. Со структурой `null` метод сохраняет сеть, раньше он бросал `NullReferenceException`.
 
-## 19. Что сделать сейчас
+## 19. Небезопасный режим обучения
+
+«Небезопасного режима» больше нет. Длины входных векторов проверяются всегда, один раз перед обучением, для всех алгоритмов. Если длина не совпадает со структурой сети, обучение не выполняется: в лог пишется `NonEqualsInputLengths`, `memory.txt` не меняется. Проверка — одно сравнение на пример, она дешевле одной итерации обучения.
+
+Раньше BProp и генетический алгоритм в небезопасном режиме, а RProp и ParallelRProp в любом режиме длины не проверяли. Слишком длинный пример молча обрезался до входа сети, слишком короткий прерывал обучение с ошибкой `TrainError`. Кроме того, при каждом обучении в небезопасном режиме в лог ошибок писалось предупреждение `UsingUnsafeTrainingMode`.
+
+| Было | Стало |
+|---|---|
+| `Train(config)`, `Train(config, true)`, `Train(config, iterationsToPause: 10)` | Без изменений |
+| `Train(config, print, unsafe)`, `Train(config, print, unsafe, n)` | Работают, но устарели: `unsafe` игнорируется. Замена — `Train(config, print, n)` |
+| `Train(config, unsafeTrainingMode: true)` — только именованный аргумент без `printLearnStatistic` | **Не компилируется:** уберите аргумент или передайте `printLearnStatistic` |
+| `SingleNetworkTeacher.SafeTrainingMode = false` | Игнорируется |
+| Предупреждение `UsingUnsafeTrainingMode` в логе | Больше не пишется |
+
+Последняя строка таблицы «Было» — единственный случай, когда код 1.x перестаёт компилироваться. Без этого у `Train` были бы две перегрузки, подходящие к вызову `Train(config)`.
+
+### Устаревшие методы
+
+| Было | Почему | Замена |
+|---|---|---|
+| `ServiceEvaNN.Train(trainingConfiguration, printLearnStatistic, unsafeTrainingMode, iterationsToPause)` | `unsafeTrainingMode` игнорируется | `Train(trainingConfiguration, printLearnStatistic, iterationsToPause)` |
+| `SingleNetworkTeacher.SafeTrainingMode` | Игнорируется | Уберите |
+| `GeneticAlgorithmTeacher.StartTraining(iterationCount, unsafeMode, memoryPath)` | `unsafeMode` игнорируется | `StartTraining(iterationCount, memoryPath)` |
+| `NeuralNetwork.HandleUnsafe`, `NeuralNetworkGeneticAlg.HandleUnsafe` | Проверка длины ничего не стоит | `Handle(data, ref errorText)` |
+| `WarningType.UsingUnsafeTrainingMode` | Больше не пишется | Уберите из обработки логов |
+
+У `NetworksTeacher.TrainNet` и `FitnessFunction.CalculateValue` параметр небезопасного режима тоже игнорируется. Оба класса устарели целиком (раздел 2).
+
+## 20. Отмена обучения
+
+У `TrainingConfiguration` появилось свойство `CancellationToken`. Обучение проверяет его перед каждой итерацией или поколением любого алгоритма и при отмене бросает `OperationCanceledException` из `ServiceEvaNN.Train`. Порция итераций, которая обучалась в момент отмены, не сохраняется: `memory.txt` и сеть, с которой работает `Handle`, остаются такими, какими были после последней завершённой порции (`iterationsToPause`). Без `CancellationToken` обучение идёт как раньше.
+
+```csharp
+var cancellation = new CancellationTokenSource();
+config.CancellationToken = cancellation.Token;
+config.Progress = new Progress<TrainingProgress>(p => label.Text = p.ToString());
+
+// Train блокирует поток: запустите его в фоне, чтобы не блокировать интерфейс
+Task training = Task.Run(() => service.Train(config, iterationsToPause: 1000));
+
+// По кнопке «Стоп»:
+cancellation.Cancel();
+```
+
+Асинхронного метода `TrainAsync` в 1.x нет: обучение — вычисления на процессоре, `Task.Run` даёт то же самое. Асинхронный API появится в ядре 2.0 ([IMPROVEMENTS.md, 5.1](IMPROVEMENTS.md#51-целевой-api)). Сообщения о прогрессе — `TrainingConfiguration.Progress` (раздел 10).
+
+## 21. Модели и проверка структуры сети
+
+**Структура сети проверяется всегда.** `CreateNetwork` и `CreateAgent` возвращают `false` и пишут в лог `MemoryInitializeError` с причиной, если:
+
+- `InputVectorLength` не положительный;
+- `NeuronsByLayers` равен `null`, пуст или содержит неположительный размер слоя;
+- `Alpha` равен `NaN` или бесконечности;
+- `ActivationFunction` не входит в перечисление.
+
+Раньше структура проверялась, только когда чистой памяти ещё не было. Если чистая память уже лежала в папке, сравнивались только размеры, а `Alpha` и `ActivationFunction` не проверялись совсем. Структура `null` по-прежнему допустима, если чистая память есть: размеры берутся из её метаданных.
+
+**`TrainObject`** получил свойства `Content` и `VectorValues`. Публичные поля `_content` и `_vectorValues` изменяемой структуры устарели.
+
+**«RL-конструкторы» `NetworkStructure`** устарели. Они делали базовую модель зависимой от RL-моделей и оставляли `NeuronsByLayers = null`:
+
+```csharp
+// Было
+var structure = new NetworkStructure(rlConfigModel, inputDataVectorLength) { NeuronsByLayers = new[] { 8, 1 } };
+
+// Стало
+var structure = new NetworkStructure
+{
+    InputVectorLength = rlConfigModel.ActionsCount + inputDataVectorLength,
+    NeuronsByLayers = new[] { 8, 1 }
+};
+```
+
+RL-модели (`RLConfigModel` и другие) останутся в основном пакете до 2.0. Переносить их в `NN.Eva.RL` в 1.x нельзя: тип, перенесённый в другую сборку, ломает уже скомпилированный код потребителя. По той же причине классы работы с БД остаются в `NN.Eva.Core.Database` и уйдут в отдельный пакет в 2.0 ([IMPROVEMENTS.md, раздел 10](IMPROVEMENTS.md)).
+
+### Устаревшие методы
+
+| Было | Почему | Замена |
+|---|---|---|
+| `TrainObject._content`, `TrainObject._vectorValues` | Публичные поля изменяемой структуры | `Content`, `VectorValues` |
+| `new NetworkStructure(rlConfigModel, inputDataVectorLength)` (обе перегрузки) | Базовая модель зависит от RL, слои не заданы | Инициализатор объекта, см. выше |
+| `ServiceWeightsGenerator.GenerateDefaultMemory(dataPath)` | Структура 3–2–2 не подходит ни к какой конкретной сети, библиотека его не вызывает | `GenerateMemory(dataPath, inputVectorLength, netScheme)` |
+| `ActivationLayerRProp.SetActivationFunction` | Библиотека не вызывает | `NetworkStructure.ActivationFunction` при создании сети |
+| `MultiThreadNeuralNetworkRProp.Reset(rate)` | Библиотека не вызывает: шаги RProp задаёт конструктор, и они сохраняются между порциями | Уберите |
+| `ErrorType.HandleError`, `ErrorType.MemoryMissing` | Библиотека их не пишет | Уберите из обработки логов |
+
+## 22. Что сделать сейчас
 
 1. Соберите проект и просмотрите предупреждения CS0618 о NN.Eva.
 2. Найдите вызовы `TrainNet` с позиционными аргументами (раздел 1).
@@ -448,3 +563,6 @@ BProp, RProp, ParallelRProp и генетический алгоритм теп�
 17. Если ваш код пользуется System.Drawing.Common или System.Management, а в проект их добавил только NN.Eva, добавьте их сами. Если вы разбираете лог обучения, учтите новые строки о системе (раздел 16).
 18. Если вы передаёте `ProcessPriorityClass` в `Train` или `TrainingTick`, задайте приоритет в приложении и уберите этот аргумент (раздел 17).
 19. Если вы меняете `memory.txt` после создания сети или загружаете память из БД в файл сети, проверьте, какую сеть вы ожидаете после этого (раздел 18).
+20. Уберите `unsafeTrainingMode`, `SafeTrainingMode` и `HandleUnsafe`. Проверьте, что длины входов датасетов совпадают со структурой сети: такой датасет больше не обучается молча (раздел 19).
+21. Если обучение нужно останавливать, передайте `TrainingConfiguration.CancellationToken` и запускайте `Train` в `Task.Run` (раздел 20).
+22. Проверьте `Alpha` и `ActivationFunction` в структуре сети, замените «RL-конструкторы» `NetworkStructure` инициализатором и поля `TrainObject` — свойствами. Если вы пользуетесь `SingleNetworkTeacher`, `GeneticAlgorithmTeacher`, `RLManager` или методами расширения NN.Eva, перейдите на фасады и LINQ (разделы 2 и 21).

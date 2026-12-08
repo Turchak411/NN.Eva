@@ -20,8 +20,10 @@ namespace NN.Eva.Test.SimulationExamples
             // Agent = Deep Neural Network
             int inputDataVectorLength = 1;
 
-            NetworkStructure netStructure = new NetworkStructure(configModel, inputDataVectorLength)
+            NetworkStructure netStructure = new NetworkStructure
             {
+                // The agent gets the environment and the action (one-hot):
+                InputVectorLength = configModel.ActionsCount + inputDataVectorLength,
                 NeuronsByLayers = new[] { 1, 1 } // 1 neurons number at the output required
             };
 
@@ -135,8 +137,9 @@ namespace NN.Eva.Test.SimulationExamples
             // Agent = Deep Neural Network
             int inputDataVectorLength = 1;
 
-            NetworkStructure netStructure = new NetworkStructure(configModel, inputDataVectorLength)
+            NetworkStructure netStructure = new NetworkStructure
             {
+                InputVectorLength = configModel.ActionsCount + inputDataVectorLength,
                 NeuronsByLayers = new[] { 1, 1 }
             };
 

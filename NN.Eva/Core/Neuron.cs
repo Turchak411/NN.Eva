@@ -7,6 +7,8 @@ using NN.Eva.Services;
 
 namespace NN.Eva.Core
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class Neuron
     {
         public Guid Id { get; set; } = Guid.NewGuid();
@@ -44,8 +46,6 @@ namespace NN.Eva.Core
         public double LastAnswer => _lastAnswer;
 
         #endregion
-
-        private Neuron() { }
 
         public Neuron(double[] weightsValues, double offsetValue, double offsetWeight, ActivationFunction activationFunctionType, double alpha = 1)
         {

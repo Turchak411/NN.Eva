@@ -81,7 +81,7 @@ namespace NN.Eva.NUnitTest
         {
             CreateMemory(seed);
 
-            Assert.IsTrue(CreateTeacher(seed, xor).Train(0, generations, false, _memoryPath, Reporter()));
+            Assert.IsTrue(CreateTeacher(seed, xor).Train(0, generations, _memoryPath, Reporter()));
 
             // Before: about 0.185 for every input, the error of the population did not decrease
             List<double[]> outputs = Outputs(xor);
@@ -96,21 +96,21 @@ namespace NN.Eva.NUnitTest
         public void SameSeed_SameResult_IndependentOfParts()
         {
             CreateMemory(7);
-            Assert.IsTrue(CreateTeacher(7).Train(0, 60, false, _memoryPath, Reporter()));
+            Assert.IsTrue(CreateTeacher(7).Train(0, 60, _memoryPath, Reporter()));
             string whole = File.ReadAllText(_memoryPath);
 
             CreateMemory(7);
-            Assert.IsTrue(CreateTeacher(7).Train(0, 60, false, _memoryPath, Reporter()));
+            Assert.IsTrue(CreateTeacher(7).Train(0, 60, _memoryPath, Reporter()));
             Assert.AreEqual(whole, File.ReadAllText(_memoryPath), "The same seed gives the same result");
 
             CreateMemory(7);
             GeneticAlgorithmTeacher teacher = CreateTeacher(7);
-            Assert.IsTrue(teacher.Train(0, 25, false, _memoryPath, Reporter()));
-            Assert.IsTrue(teacher.Train(25, 35, false, _memoryPath, Reporter()));
+            Assert.IsTrue(teacher.Train(0, 25, _memoryPath, Reporter()));
+            Assert.IsTrue(teacher.Train(25, 35, _memoryPath, Reporter()));
             Assert.AreEqual(whole, File.ReadAllText(_memoryPath), "Training by parts continues the population and the random numbers");
 
             CreateMemory(7);
-            Assert.IsTrue(CreateTeacher(8).Train(0, 60, false, _memoryPath, Reporter()));
+            Assert.IsTrue(CreateTeacher(8).Train(0, 60, _memoryPath, Reporter()));
             Assert.AreNotEqual(whole, File.ReadAllText(_memoryPath), "Control: another seed gives another result");
         }
 
@@ -120,7 +120,7 @@ namespace NN.Eva.NUnitTest
             CreateMemory(4);
             var progress = new ProgressList();
 
-            Assert.IsTrue(CreateTeacher(4).Train(0, 150, false, _memoryPath, Reporter(progress, 1)));
+            Assert.IsTrue(CreateTeacher(4).Train(0, 150, _memoryPath, Reporter(progress, 1)));
 
             Assert.AreEqual(150, progress.Items.Count);
             Assert.AreEqual(Enumerable.Range(0, 150), progress.Items.Select(p => p.Iteration));
@@ -146,7 +146,7 @@ namespace NN.Eva.NUnitTest
             teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 1, RandomChromosomesCount = 0, LuckersCount = 0, Seed = 5 };
 
             // Before, the search for a partner of the crossover never ended:
-            Assert.IsTrue(teacher.Train(0, 20, false, _memoryPath, Reporter()));
+            Assert.IsTrue(teacher.Train(0, 20, _memoryPath, Reporter()));
         }
 
         [Test]
@@ -157,10 +157,10 @@ namespace NN.Eva.NUnitTest
 
             GeneticAlgorithmTeacher teacher = CreateTeacher(6);
             teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 3, LuckersCount = 3 };
-            Assert.IsFalse(teacher.Train(0, 5, false, _memoryPath, Reporter()));
+            Assert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
 
             teacher.Settings = new GeneticAlgorithmSettings { PopulationSize = 3, RandomChromosomesCount = 4 };
-            Assert.IsFalse(teacher.Train(0, 5, false, _memoryPath, Reporter()));
+            Assert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
 
             Assert.AreEqual(memory, File.ReadAllText(_memoryPath), "The memory file is not changed");
         }
@@ -174,7 +174,7 @@ namespace NN.Eva.NUnitTest
             GeneticAlgorithmTeacher teacher = CreateTeacher(6);
             teacher.InputDatasets = Inputs.Select(input => new double[] { input[0] }).ToList();
 
-            Assert.IsFalse(teacher.Train(0, 5, false, _memoryPath, Reporter()));
+            Assert.IsFalse(teacher.Train(0, 5, _memoryPath, Reporter()));
             Assert.AreEqual(memory, File.ReadAllText(_memoryPath));
         }
 

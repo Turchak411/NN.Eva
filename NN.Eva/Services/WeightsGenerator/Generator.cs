@@ -1,10 +1,12 @@
 ﻿using System;
-using System.IO;
 using System.Collections.Generic;
+using NN.Eva.Core;
 using NN.Eva.Models;
 
 namespace NN.Eva.Services.WeightsGenerator
 {
+    // Hidden from IntelliSense: the machinery of the library, it will be internal in 2.0 (see docs/MIGRATION.md)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public class Generator
     {
         /// <summary>
@@ -31,32 +33,12 @@ namespace NN.Eva.Services.WeightsGenerator
             return weightsInVectors;
         }
 
+        /// <summary>
+        /// Zero weights of all neurons. Before, it had its own copy of the loops over the layers
+        /// </summary>
         public List<double> GenerateEmptyWeightsVector(NetworkStructure networkStructure)
         {
-            List<double> weightsInVectors = new List<double>();
-
-            // Generate input weights:
-            for (int i = 0; i < networkStructure.NeuronsByLayers[0]; i++)
-            {
-                for (int k = 0; k < networkStructure.InputVectorLength; k++)
-                {
-                    weightsInVectors.Add(0);
-                }
-            }
-
-            // Generate other network neuron's weights:
-            for (int i = 1; i < networkStructure.NeuronsByLayers.Length; i++)
-            {
-                for (int k = 0; k < networkStructure.NeuronsByLayers[i]; k++)
-                {
-                    for (int j = 0; j < networkStructure.NeuronsByLayers[i - 1]; j++)
-                    {
-                        weightsInVectors.Add(0);
-                    }
-                }
-            }
-
-            return weightsInVectors;
+            return new List<double>(new double[NetworkParameters.GetWeightsCount(networkStructure.InputVectorLength, networkStructure.NeuronsByLayers)]);
         }
 
         /// <summary>
@@ -66,37 +48,25 @@ namespace NN.Eva.Services.WeightsGenerator
         /// </summary>
         public void GenerateMemory(int inputVectorLength, int[] netScheme, string filePath)
         {
-            Random rnd = RandomFactory.Create();
-
-            // Atomically: a stopped generation does not leave a cut clear memory (see FileManager.WriteMemoryFile)
-            FileManager.WriteMemoryFile(filePath, fileWriter =>
-            {
-                // Writing metadata of network:
-                FileManager.WriteNetworkMetadata(fileWriter, inputVectorLength, netScheme);
-
-                // Writing memory:
-                for (int i = 0; i < netScheme.Length; i++)
-                {
-                    int inputsCount = i == 0 ? inputVectorLength : netScheme[i - 1];
-                    double limit = GetXavierLimit(inputsCount, netScheme[i]);
-
-                    for (int k = 0; k < netScheme[i]; k++)
-                    {
-                        // Bias b = offsetValue · offsetWeight = 0:
-                        FileManager.WriteNeuronMetadata(fileWriter, i, k, InitialBiasOffsetValue, InitialBiasOffsetWeight);
-
-                        GenerateValueRow(fileWriter, inputsCount, limit, rnd);
-                    }
-                }
-            });
+            GenerateMemory(inputVectorLength, netScheme, filePath, RandomFactory.Create());
         }
 
         /// <summary>
-        /// Bias of a neuron in the clear memory: offsetValue · offsetWeight = 0
+        /// Clear memory with the weights from the generator (a seeded one gives the same file)
         /// </summary>
-        internal const double InitialBiasOffsetValue = 1.0;
+        internal void GenerateMemory(int inputVectorLength, int[] netScheme, string filePath, Random rnd)
+        {
+            var networkStructure = new NetworkStructure { InputVectorLength = inputVectorLength, NeuronsByLayers = netScheme };
 
-        internal const double InitialBiasOffsetWeight = 0.0;
+            // The weights in the order of the memory file, then zero biases (see NetworkParameters.ToVector).
+            // Before, this method had its own copy of the loops of GenerateWeightsVector and of the writer of the memory file:
+            List<double> parameters = GenerateWeightsVector(networkStructure, rnd);
+            parameters.AddRange(new double[NetworkParameters.GetVectorLength(inputVectorLength, netScheme) - parameters.Count]);
+
+            // Atomically: a stopped generation does not leave a cut clear memory (see FileManager.WriteMemoryFile).
+            // A bias b = 0 is written as offsetValue 1, offsetWeight 0 (as before)
+            NetworkParameters.FromVector(parameters, networkStructure).Save(filePath);
+        }
 
         /// <summary>
         /// Weights of a layer are uniform in [-limit, limit], limit = √(6 / (inputs + neurons)) -
@@ -106,16 +76,6 @@ namespace NN.Eva.Services.WeightsGenerator
         internal static double GetXavierLimit(int inputsCount, int neuronsCount)
         {
             return Math.Sqrt(6.0 / (inputsCount + neuronsCount));
-        }
-
-        private void GenerateValueRow(TextWriter fileWriter, int valuesRowLength, double limit, Random rnd)
-        {
-            for (int i = 0; i < valuesRowLength; i++)
-            {
-                FileManager.WriteMemoryValue(fileWriter, GenerateValue(rnd, limit));
-            }
-
-            fileWriter.WriteLine();
         }
 
         private double GenerateValue(Random rnd, double limit)

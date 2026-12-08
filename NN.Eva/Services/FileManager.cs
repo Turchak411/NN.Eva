@@ -89,16 +89,24 @@ namespace NN.Eva.Services
         /// <returns>The memory folder is ready (an error is logged otherwise)</returns>
         internal static bool PrepareMemory(MemoryLocation memoryLocation, NetworkStructure netStructure)
         {
+            // A wrong structure is an error also when the clear memory exists. Before, it was checked only
+            // when the clear memory was generated, and a non-finite Alpha or an undefined ActivationFunction was not checked:
+            string structureProblem = netStructure?.FindProblem();
+
+            if (structureProblem != null)
+            {
+                Logger.LogError(ErrorType.MemoryInitializeError, "Wrong network structure: " + structureProblem);
+                return false;
+            }
+
             Directory.CreateDirectory(memoryLocation.ClearMemoryFolderPath);
 
             if (!File.Exists(memoryLocation.ClearMemoryFilePath))
             {
-                string structureProblem = FindStructureProblem(netStructure);
-
-                if (structureProblem != null)
+                if (netStructure == null)
                 {
                     Logger.LogError(ErrorType.MemoryGenerateError,
-                                    $"Clear memory \"{memoryLocation.ClearMemoryFilePath}\" does not exist and can't be generated: {structureProblem}");
+                                    $"Clear memory \"{memoryLocation.ClearMemoryFilePath}\" does not exist and can't be generated: the network structure is not set.");
                     return false;
                 }
 
@@ -114,37 +122,6 @@ namespace NN.Eva.Services
             CreateNetworkMemoryIfMissing(memoryLocation, MemoryLocation.NetworkMemoryFileName);
 
             return true;
-        }
-
-        /// <summary>
-        /// Why the clear memory can't be generated for the structure, or null
-        /// </summary>
-        private static string FindStructureProblem(NetworkStructure netStructure)
-        {
-            if (netStructure == null)
-            {
-                return "the network structure is not set.";
-            }
-
-            if (netStructure.InputVectorLength <= 0)
-            {
-                return $"the input vector length is {netStructure.InputVectorLength}, a positive one is expected.";
-            }
-
-            if (netStructure.NeuronsByLayers == null || netStructure.NeuronsByLayers.Length == 0)
-            {
-                return "the network structure has no layers.";
-            }
-
-            for (int i = 0; i < netStructure.NeuronsByLayers.Length; i++)
-            {
-                if (netStructure.NeuronsByLayers[i] <= 0)
-                {
-                    return $"layer {i} has {netStructure.NeuronsByLayers[i]} neurons, a positive count is expected.";
-                }
-            }
-
-            return null;
         }
 
         /// <summary>

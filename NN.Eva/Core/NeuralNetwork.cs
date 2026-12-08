@@ -157,6 +157,7 @@ namespace NN.Eva.Core
         /// </summary>
         /// <param name="data"></param>
         /// <returns></returns>
+        [Obsolete("The \"unsafe mode\" is removed: the length check costs nothing. Use Handle. Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public double[] HandleUnsafe(double[] data)
         {
             return Compute(data);

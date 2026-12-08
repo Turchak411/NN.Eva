@@ -55,6 +55,7 @@ namespace NN.Eva.Services.WeightsGenerator
         /// Generating the clear memory of the network with 3 inputs and layers of 2 and 2 neurons
         /// (before, it printed a prompt for the input vector length, but did not read it)
         /// </summary>
+        [Obsolete("The library does not use it, and the structure 3 - 2 - 2 suits no network in particular. Use GenerateMemory(dataPath, inputVectorLength, netScheme). Will be removed in 2.0, see docs/MIGRATION.md in https://github.com/Turchak411/NN.Eva")]
         public void GenerateDefaultMemory(string dataPath)
         {
             Generator generator = new Generator();
