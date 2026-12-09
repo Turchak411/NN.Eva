@@ -1,6 +1,6 @@
 # Выпуск версии
 
-Инструкция для того, кто выпускает пакеты NN.Eva и NN.Eva.RL. CI собирает пакеты по тегу, а на nuget.org их загружают вручную: ключ API хранится не в репозитории, а у выпускающего.
+Инструкция для того, кто выпускает пакеты NN.Eva, NN.Eva.Legacy (с 2.0) и NN.Eva.RL. CI собирает пакеты по тегу, а на nuget.org их загружают вручную: ключ API хранится не в репозитории, а у выпускающего.
 
 ## Ветки и версии
 
@@ -12,8 +12,8 @@
 
 - Версии — по [SemVer](https://semver.org/lang/ru/): исправление повышает третье число, новое API — второе, удаление API — первое.
 - Тег выпуска — `version-X.Y.Z`, например `version-1.1.1` или `version-2.0.0-preview.1`. Тег должен совпадать с версией в Directory.Build.props: иначе CI завершится ошибкой.
-- Проверка API (`EnablePackageValidation`) при каждой упаковке сравнивает API для `netstandard2.0` и `net10.0` между собой, а если задана базовая версия (`PackageValidationBaselineVersion` в [NN.Eva.csproj](../NN.Eva/NN.Eva.csproj)), — и с ней. Удалённый или изменённый член ломает `dotnet pack`.
-- NN.Eva.RL зависит ровно от той же версии NN.Eva, поэтому оба пакета выпускаются вместе и с одной версией.
+- Проверка API (`EnablePackageValidation`) при каждой упаковке сравнивает API для `netstandard2.0` и `net10.0` между собой, а если задана базовая версия (`PackageValidationBaselineVersion` в csproj пакета), — и с ней. Удалённый или изменённый член ломает `dotnet pack`.
+- Пакеты зависят друг от друга ровно с той же версией. На `dev` NN.Eva.Legacy зависит от NN.Eva, а NN.Eva.RL — от NN.Eva.Legacy; на `release/1.x` пакета NN.Eva.Legacy нет, и NN.Eva.RL зависит от NN.Eva. Поэтому все пакеты ветки выпускаются вместе и с одной версией.
 
 ## Порядок выпуска
 
@@ -42,6 +42,7 @@ git push origin version-1.1.1
 GitHub → Actions → запуск CI для тега → раздел Artifacts → `packages`. В архиве:
 
 - `NN.Eva.X.Y.Z.nupkg` и `NN.Eva.X.Y.Z.snupkg`;
+- `NN.Eva.Legacy.X.Y.Z.nupkg` и `NN.Eva.Legacy.X.Y.Z.snupkg` — с 2.0;
 - `NN.Eva.RL.X.Y.Z.nupkg` и `NN.Eva.RL.X.Y.Z.snupkg`.
 
 Публикуйте пакеты из артефакта, а не из локальной сборки: он собран на чистой машине из коммита с тегом, без незакоммиченных правок, а SourceLink и пути в символах воспроизводимы. GitHub хранит артефакты 90 дней.
@@ -57,11 +58,11 @@ dotnet add package NN.Eva.RL --version X.Y.Z --source C:\nneva-packages
 dotnet build
 ```
 
-NN.Eva.RL подтянет NN.Eva той же версии из той же папки. Удалите папку пакетов из кэша NuGet после проверки (`%USERPROFILE%\.nuget\packages\nn.eva` и `nn.eva.rl`, папки с этой версией), чтобы позже проект не взял локальную копию вместо опубликованной.
+NN.Eva.RL подтянет остальные пакеты той же версии из той же папки. Удалите папку пакетов из кэша NuGet после проверки (`%USERPROFILE%\.nuget\packages\nn.eva`, `nn.eva.legacy` и `nn.eva.rl`, папки с этой версией), чтобы позже проект не взял локальную копию вместо опубликованной.
 
 ### 5. Загрузка на nuget.org
 
-Сначала NN.Eva, затем NN.Eva.RL: ему нужна ровно та же версия NN.Eva.
+Сначала NN.Eva, затем NN.Eva.Legacy (с 2.0), затем NN.Eva.RL: каждому нужна ровно та же версия предыдущего.
 
 **Через сайт:** nuget.org → Upload → `.nupkg`, затем на той же странице соответствующий `.snupkg`.
 
@@ -69,6 +70,7 @@ NN.Eva.RL подтянет NN.Eva той же версии из той же па
 
 ```
 dotnet nuget push NN.Eva.X.Y.Z.nupkg --api-key КЛЮЧ --source https://api.nuget.org/v3/index.json
+dotnet nuget push NN.Eva.Legacy.X.Y.Z.nupkg --api-key КЛЮЧ --source https://api.nuget.org/v3/index.json
 dotnet nuget push NN.Eva.RL.X.Y.Z.nupkg --api-key КЛЮЧ --source https://api.nuget.org/v3/index.json
 ```
 
@@ -79,7 +81,7 @@ dotnet nuget push NN.Eva.RL.X.Y.Z.nupkg --api-key КЛЮЧ --source https://api.
 1. Релиз на GitHub для тега: заголовок — версия, текст — раздел CHANGELOG.md.
 2. Выпуск 1.x: `release/1.x` сливается в `master`, а в `release/1.x` версия поднимается до следующей (1.1.1 → 1.1.2). Раздел этой версии «не выпущена» появляется в CHANGELOG.md с первым исправлением.
 3. Предварительная версия 2.0: на `dev` N в `VersionSuffix` увеличивается.
-4. Выпуск 2.0.0: `VersionSuffix` удаляется, `dev` сливается в `master`, а на `dev` задаётся базовая версия проверки API 2.0.0 (`PackageValidationBaselineVersion` в NN.Eva.csproj; для NN.Eva.RL — когда у него будет опубликованная версия, с которой сравнивать).
+4. Выпуск 2.0.0: `VersionSuffix` удаляется, `dev` сливается в `master`, а на `dev` задаётся базовая версия проверки API 2.0.0 (`PackageValidationBaselineVersion` в NN.Eva.csproj и NN.Eva.Legacy.csproj; для NN.Eva.RL — когда у него будет опубликованная версия, с которой сравнивать).
 
 ## Ключ API
 

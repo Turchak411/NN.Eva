@@ -4,6 +4,8 @@
 
 Предложения по дальнейшему развитию вынесены в отдельный документ: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 
+Код библиотеки, о котором идёт речь в ревью, перенесён из проекта `NN.Eva` в `NN.Eva.Legacy` ([GENERATIVE_PLAN.md, 0.5](GENERATIVE_PLAN.md#05-пакет-nnevalegacy)). Ссылки на код ведут в новое место, а номера строк — по состоянию на момент ревью или исправления.
+
 ## Статус исправлений
 
 ✅ — исправлено: 62 из 62. Номера совпадают с разделами ревью; в столбце «Топ-10» — номер строки в таблице [«Топ-10 к исправлению»](#топ-10-к-исправлению). Мелкие замечания по стилю собраны в разделе [15](#15-стиль-кода-и-мелкие-замечания) без нумерации.
@@ -157,17 +159,17 @@ NN.Eva — компактная библиотека многослойного 
 
 ### 3.1. После ParallelRProp используется необученная сеть
 
-**Важность: высокая.** [NetworkTeacher.cs:389-402](../NN.Eva/Core/NetworkTeacher.cs#L389-L402), [NetworkTeacher.cs:385](../NN.Eva/Core/NetworkTeacher.cs#L385)
+**Важность: высокая.** [NetworkTeacher.cs:389-402](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L389-L402), [NetworkTeacher.cs:385](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L385)
 
 RProp, ParallelRProp и ГА обучают *отдельные* объекты сети и пишут результат в файл, а поле `_net` остаётся прежним. После обучения `_net` перечитывается из файла только для `GeneticAlg` и `RProp`. `ParallelRProp` попадает в ветку `default` и получает `netSubTeacher.Network` — необученную BProp-сеть. В результате `Handle()` после `Train()` с ParallelRProp отвечает необученной сетью.
 
-В тестах ошибка не видна: при `printLearnStatistic = true` метод `PrintLearningStatistic` перечитывает сеть с диска ([NetworkTeacher.cs:116](../NN.Eva/Core/NetworkTeacher.cs#L116)). По той же причине промежуточный `CommonTest(true)` после каждой порции итераций для RProp, ParallelRProp и ГА тестирует сеть, которая ещё не обновлялась.
+В тестах ошибка не видна: при `printLearnStatistic = true` метод `PrintLearningStatistic` перечитывает сеть с диска ([NetworkTeacher.cs:116](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L116)). По той же причине промежуточный `CommonTest(true)` после каждой порции итераций для RProp, ParallelRProp и ГА тестирует сеть, которая ещё не обновлялась.
 
 **Что сделать:** тренер должен возвращать обученную модель (или обновлять общую модель в памяти), а не полагаться на файл. Минимальная правка — добавить `case TrainingAlgorithmType.ParallelRProp:` к ветке перезагрузки.
 
 ### 3.2. Регрессия статистики обучения (коммит `2853d71`)
 
-**Важность: высокая.** [NetworkTeacher.cs:127-159](../NN.Eva/Core/NetworkTeacher.cs#L127-L159), [NetworkTeacher.cs:162-181](../NN.Eva/Core/NetworkTeacher.cs#L162-L181), [Logger.cs:27](../NN.Eva/Services/Logger.cs#L27)
+**Важность: высокая.** [NetworkTeacher.cs:127-159](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L127-L159), [NetworkTeacher.cs:162-181](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L162-L181), [Logger.cs:27](../NN.Eva.Legacy/Services/Logger.cs#L27)
 
 1. Статистика теперь считается только по валидационной выборке, а по умолчанию `ValidationSetSize = 0`. Выборка пуста, и `0 * 100 / 0` даёт `NaN`. В прогоне тестов выводится `Percent learned: не число`.
 2. `IsVectorsRoughlyEquals` раньше сравнивала с абсолютным допуском ±0,3, теперь — отношением `a / b` с порогом 2%:
@@ -198,7 +200,7 @@ private static bool IsVectorsRoughlyEquals(double[] expected, double[] actual, d
 
 ### 3.3. `MemoryFolder` по умолчанию `null` — обучение всегда «падает»
 
-**Важность: средняя.** [TrainingConfigurationLite.cs:19](../NN.Eva/Models/TrainingConfigurationLite.cs#L19), [ServiceEvaNN.cs:86](../NN.Eva/ServiceEvaNN.cs#L86), [NetworkTeacher.cs:198-201](../NN.Eva/Core/NetworkTeacher.cs#L198-L201)
+**Важность: средняя.** [TrainingConfigurationLite.cs:19](../NN.Eva.Legacy/Models/TrainingConfigurationLite.cs#L19), [ServiceEvaNN.cs:86](../NN.Eva.Legacy/ServiceEvaNN.cs#L86), [NetworkTeacher.cs:198-201](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L198-L201)
 
 Подстановка `"Memory"` срабатывает только для пустой строки. При `null` путь превращается в `"//memory.txt"` (на Windows — некорректный UNC-путь). Проверка памяти возвращает `false`, и пользователь видит `memory.txt - is invalid!` без объяснения причины. Кроме того, метод изменяет переданный пользователем объект конфигурации.
 
@@ -208,7 +210,7 @@ private static bool IsVectorsRoughlyEquals(double[] expected, double[] actual, d
 
 ### 3.4. `LastTrainingSuccess` не сбрасывается
 
-**Важность: средняя.** [SingleNetworkTeacher.cs:23](../NN.Eva/Core/SingleNetworkTeacher.cs#L23), [SingleNetworkTeacher.cs:35-69](../NN.Eva/Core/SingleNetworkTeacher.cs#L35-L69), [NetworkTeacher.cs:370-373](../NN.Eva/Core/NetworkTeacher.cs#L370-L373)
+**Важность: средняя.** [SingleNetworkTeacher.cs:23](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L23), [SingleNetworkTeacher.cs:35-69](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L35-L69), [NetworkTeacher.cs:370-373](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L370-L373)
 
 Один и тот же `SingleNetworkTeacher` обслуживает все порции итераций. Флаг становится `true` после первой успешной порции и больше не сбрасывается, поэтому сбой в следующих порциях не обнаруживается. Ранние `return` в начале `Train()` (нет сети, данных или итераций) происходят молча.
 
@@ -218,7 +220,7 @@ private static bool IsVectorsRoughlyEquals(double[] expected, double[] actual, d
 
 ### 3.5. `iterationsToPause ≤ 0` приводит к бесконечному циклу
 
-**Важность: средняя.** [NetworkTeacher.cs:436-480](../NN.Eva/Core/NetworkTeacher.cs#L436-L480), [ServiceEvaNN.cs:75-78](../NN.Eva/ServiceEvaNN.cs#L75-L78), копия в [RLManager.cs:334-374](../NN.Eva.RL/Services/RLManager.cs#L334-L374)
+**Важность: средняя.** [NetworkTeacher.cs:436-480](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L436-L480), [ServiceEvaNN.cs:75-78](../NN.Eva.Legacy/ServiceEvaNN.cs#L75-L78), копия в [RLManager.cs:334-374](../NN.Eva.RL/Services/RLManager.cs#L334-L374)
 
 При `iterationsToPause = 0` (или отрицательном значении, кроме `-1`) позиция не продвигается, условие цикла всегда истинно, и список конфигураций растёт до `OutOfMemoryException`. `StartIteration` и `EndIteration` тоже не проверяются.
 
@@ -228,7 +230,7 @@ private static bool IsVectorsRoughlyEquals(double[] expected, double[] actual, d
 
 ### 3.6. Деление обучения на порции сбрасывает состояние RProp и ГА
 
-**Важность: средняя.** [SingleNetworkTeacher.cs:193](../NN.Eva/Core/SingleNetworkTeacher.cs#L193), [SingleNetworkTeacher.cs:215](../NN.Eva/Core/SingleNetworkTeacher.cs#L215), [SingleNetworkTeacher.cs:247-256](../NN.Eva/Core/SingleNetworkTeacher.cs#L247-L256)
+**Важность: средняя.** [SingleNetworkTeacher.cs:193](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L193), [SingleNetworkTeacher.cs:215](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L215), [SingleNetworkTeacher.cs:247-256](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L247-L256)
 
 Для каждой порции создаётся новый `NeuralNetworkRProp`, поэтому шаги Δ (начальное значение 0,0125) и предыдущие градиенты сбрасываются. ГА начинает каждую порцию с новой популяции. Итог обучения зависит от `iterationsToPause`, хотя параметр задумывался только для промежуточного вывода.
 
@@ -238,21 +240,21 @@ private static bool IsVectorsRoughlyEquals(double[] expected, double[] actual, d
 
 ### 3.7. Проверка числа строк сама может упасть
 
-**Важность: средняя.** [DatasetChecker.cs:74-94](../NN.Eva/Services/DatasetChecker.cs#L74-L94), [FileManager.cs:413-442](../NN.Eva/Services/FileManager.cs#L413-L442)
+**Важность: средняя.** [DatasetChecker.cs:74-94](../NN.Eva.Legacy/Services/DatasetChecker.cs#L74-L94), [FileManager.cs:413-442](../NN.Eva.Legacy/Services/FileManager.cs#L413-L442)
 
 `CheckTrainingSetsCounts` сначала вызывает `LoadTrainingDatasetData`. Тот *до сравнения* размеров (при `ValidationSetSize > 0`) выбирает случайные индексы по входному датасету и берёт по ним строки из выходного. Если выходных строк меньше, вместо сообщения о несовпадении получаем `ArgumentOutOfRangeException`.
 
-В тексте ошибки дважды написано «Output dataset has» ([DatasetChecker.cs:86-87](../NN.Eva/Services/DatasetChecker.cs#L86-L87)), а словом «rows» названа длина вектора, т. е. столбцы ([DatasetChecker.cs:33-34](../NN.Eva/Services/DatasetChecker.cs#L33-L34)).
+В тексте ошибки дважды написано «Output dataset has» ([DatasetChecker.cs:86-87](../NN.Eva.Legacy/Services/DatasetChecker.cs#L86-L87)), а словом «rows» названа длина вектора, т. е. столбцы ([DatasetChecker.cs:33-34](../NN.Eva.Legacy/Services/DatasetChecker.cs#L33-L34)).
 
 **Решение:** падение и повтор «Output dataset has» исправлены ещё в 6.3: датасеты загружаются целиком, число строк сравнивается до разбиения на выборки, а `SplitTrainingSets` при разном числе строк бросает `InvalidDataException` с понятным текстом. Сообщения о длине вектора теперь называют номер строки данных и число значений (столбцов) и говорят, с чем сравнивали: «Data row 2 ... has 3 values (columns), but the network's input vector length is 2». Для выходного датасета сравнение идёт с числом нейронов выходного слоя.
 
 ### 3.8. Отчёт о похожести векторов
 
-**Важность: средняя.** [DatasetChecker.cs:96-199](../NN.Eva/Services/DatasetChecker.cs#L96-L199)
+**Важность: средняя.** [DatasetChecker.cs:96-199](../NN.Eva.Legacy/Services/DatasetChecker.cs#L96-L199)
 
-- Сумма начинается с `5.0`, а не с `0` ([DatasetChecker.cs:108](../NN.Eva/Services/DatasetChecker.cs#L108)), что смещает среднее.
+- Сумма начинается с `5.0`, а не с `0` ([DatasetChecker.cs:108](../NN.Eva.Legacy/Services/DatasetChecker.cs#L108)), что смещает среднее.
 - Косинусная *похожесть* названа «distance». Строки с наименьшей средней похожестью (выбросы) помечаются как «Dangerously sets» — смысл отчёта неочевиден.
-- Если максимальная средняя похожесть отрицательна или равна нулю, `percent` выходит за [0, 1] и `Color.FromArgb` бросает исключение ([DatasetChecker.cs:172-179](../NN.Eva/Services/DatasetChecker.cs#L172-L179)). При одной строке — деление на ноль ([DatasetChecker.cs:118](../NN.Eva/Services/DatasetChecker.cs#L118)).
+- Если максимальная средняя похожесть отрицательна или равна нулю, `percent` выходит за [0, 1] и `Color.FromArgb` бросает исключение ([DatasetChecker.cs:172-179](../NN.Eva.Legacy/Services/DatasetChecker.cs#L172-L179)). При одной строке — деление на ноль ([DatasetChecker.cs:118](../NN.Eva.Legacy/Services/DatasetChecker.cs#L118)).
 - Загруженные `outputSets` не используются.
 
 **Решение:** сумма начинается с `0`, каждая пара строк считается один раз. Отчёт для датасета меньше чем из двух строк или со строками разной длины не создаётся: бросается `InvalidDataException`, а `CheckDatasetsVectorsSimilarity` выводит причину в консоль. Раньше там было только «Error in report creating!». Цвет и порог считаются от положения средней похожести между наименьшей и наибольшей в датасете, поэтому значение всегда в [0, 1]. Если все строки одинаково похожи, выбросов нет. Текстовая часть объясняет, что измерено: косинусная похожесть, диапазон и среднее. В «наименее похожие строки (возможные выбросы)» попадают строки из нижней половины диапазона. Строки нумеруются с 1, числа записываются без зависимости от культуры. `Bitmap` освобождается. `outputSets` для отчёта больше не загружаются (исправлено ранее).
@@ -261,12 +263,12 @@ private static bool IsVectorsRoughlyEquals(double[] expected, double[] actual, d
 
 **Важность: низкая.**
 
-- `ServiceEvaNN.Handle` при отсутствии сети логирует `TrainError` «Training failed!» ([ServiceEvaNN.cs:111](../NN.Eva/ServiceEvaNN.cs#L111)); то же в `ServiceEvaRL.UseAgent` ([ServiceEvaRL.cs:89](../NN.Eva.RL/ServiceEvaRL.cs#L89)).
-- Время обучения выводится через `ts.Hours` без дней — после 24 часов счётчик начинается заново ([NetworkTeacher.cs:410](../NN.Eva/Core/NetworkTeacher.cs#L410)).
-- `CommonTest` выводит только первый выход сети ([NetworkTeacher.cs:76](../NN.Eva/Core/NetworkTeacher.cs#L76)).
-- Счётчик `iterationsToPause * (j + 1)` не учитывает `StartIteration` ([NetworkTeacher.cs:377](../NN.Eva/Core/NetworkTeacher.cs#L377)).
-- Лог обучения называется по `EndIteration` и перезаписывается при повторных запусках ([Logger.cs:23](../NN.Eva/Services/Logger.cs#L23)).
-- В сообщении `filePath + "is missing!"` пропущен пробел ([FileManager.cs:345](../NN.Eva/Services/FileManager.cs#L345)).
+- `ServiceEvaNN.Handle` при отсутствии сети логирует `TrainError` «Training failed!» ([ServiceEvaNN.cs:111](../NN.Eva.Legacy/ServiceEvaNN.cs#L111)); то же в `ServiceEvaRL.UseAgent` ([ServiceEvaRL.cs:89](../NN.Eva.RL/ServiceEvaRL.cs#L89)).
+- Время обучения выводится через `ts.Hours` без дней — после 24 часов счётчик начинается заново ([NetworkTeacher.cs:410](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L410)).
+- `CommonTest` выводит только первый выход сети ([NetworkTeacher.cs:76](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L76)).
+- Счётчик `iterationsToPause * (j + 1)` не учитывает `StartIteration` ([NetworkTeacher.cs:377](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L377)).
+- Лог обучения называется по `EndIteration` и перезаписывается при повторных запусках ([Logger.cs:23](../NN.Eva.Legacy/Services/Logger.cs#L23)).
+- В сообщении `filePath + "is missing!"` пропущен пробел ([FileManager.cs:345](../NN.Eva.Legacy/Services/FileManager.cs#L345)).
 
 **Решение:**
 
@@ -283,7 +285,7 @@ private static bool IsVectorsRoughlyEquals(double[] expected, double[] actual, d
 
 ### 4.1. RProp: ошибка обновления порогов
 
-**Важность: высокая.** [NeuralNetworkRProp.cs:273-277](../NN.Eva/Core/ResilientPropagation/NeuralNetworkRProp.cs#L273-L277); для сравнения ветка весов — [NeuralNetworkRProp.cs:247-253](../NN.Eva/Core/ResilientPropagation/NeuralNetworkRProp.cs#L247-L253)
+**Важность: высокая.** [NeuralNetworkRProp.cs:273-277](../NN.Eva.Legacy/Core/ResilientPropagation/NeuralNetworkRProp.cs#L273-L277); для сравнения ветка весов — [NeuralNetworkRProp.cs:247-253](../NN.Eva.Legacy/Core/ResilientPropagation/NeuralNetworkRProp.cs#L247-L253)
 
 При смене знака градиента у весов обнуляется *предыдущая* производная (`neuronPreviousWeightDerivatives[index] = 0`), а у порогов — *текущая* (`layerThresholdDerivatives[index] = 0`), которая и так обнулится в начале следующей эпохи. Предыдущая производная порога сохраняет старый знак, поэтому произведение `prev * cur` отрицательно каждый раз, когда градиент имеет «новый» знак: шаг уменьшается, а порог не сдвигается. После первой смены знака порог может двигаться только в направлении, которое было до неё.
 
@@ -299,7 +301,7 @@ else if (change < 0)
 
 ### 4.2. Ошибки в производных функций активации
 
-**Важность: средняя (пока не проявляется через основной API).** [ActivationFunctions/](../NN.Eva/Core/ResilientPropagation/ActivationFunctions/)
+**Важность: средняя (пока не проявляется через основной API).** [ActivationFunctions/](../NN.Eva.Legacy/Core/ResilientPropagation/ActivationFunctions/)
 
 `DerivativeFunction(x)` должна выражать производную через вход `x`, а `Derivative2Function(y)` — через выход `y = f(x)`. Сейчас формулы перепутаны:
 
@@ -319,7 +321,7 @@ else if (change < 0)
 
 ### 4.3. BProp: функции активации и производные «зашиты» под сигмоиду
 
-**Важность: средняя.** [Neuron.cs:74-118](../NN.Eva/Core/Neuron.cs#L74-L118), [Layer.cs:27](../NN.Eva/Core/Layer.cs#L27), [Layer.cs:45](../NN.Eva/Core/Layer.cs#L45)
+**Важность: средняя.** [Neuron.cs:74-118](../NN.Eva.Legacy/Core/Neuron.cs#L74-L118), [Layer.cs:27](../NN.Eva.Legacy/Core/Layer.cs#L27), [Layer.cs:45](../NN.Eva.Legacy/Core/Layer.cs#L45)
 
 - Значения перечисления `ActivationFunction { Sigmoid, Th, SoftPlus }` выбрать нельзя: `Layer` всегда передаёт `Sigmoid`.
 - Если бы выбрать было можно, обучение шло бы неверно: производные в `CalcErrorForOutNeuron` и `CalcErrorForHiddenNeuron` всегда сигмоидные.
@@ -330,7 +332,7 @@ else if (change < 0)
 
 ### 4.4. Смещение (bias) трактуется по-разному в трёх реализациях
 
-**Важность: средняя.** [Neuron.cs:71](../NN.Eva/Core/Neuron.cs#L71), [Neuron.cs:135](../NN.Eva/Core/Neuron.cs#L135), [LayerRProp.cs:58-60](../NN.Eva/Core/ResilientPropagation/Layers/LayerRProp.cs#L58-L60), [NeuronRProp.cs:95-96](../NN.Eva/Core/ResilientPropagation/NeuronRProp.cs#L95-L96), [LayerGeneticAlg.cs:21-22](../NN.Eva/Core/GeneticAlgorithm/LayerGeneticAlg.cs#L21-L22), [FileManager.cs:261-262](../NN.Eva/Services/FileManager.cs#L261-L262)
+**Важность: средняя.** [Neuron.cs:71](../NN.Eva.Legacy/Core/Neuron.cs#L71), [Neuron.cs:135](../NN.Eva.Legacy/Core/Neuron.cs#L135), [LayerRProp.cs:58-60](../NN.Eva.Legacy/Core/ResilientPropagation/Layers/LayerRProp.cs#L58-L60), [NeuronRProp.cs:95-96](../NN.Eva.Legacy/Core/ResilientPropagation/NeuronRProp.cs#L95-L96), [LayerGeneticAlg.cs:21-22](../NN.Eva.Legacy/Core/GeneticAlgorithm/LayerGeneticAlg.cs#L21-L22), [FileManager.cs:261-262](../NN.Eva.Legacy/Services/FileManager.cs#L261-L262)
 
 | Реализация | Смещение | Обучается |
 |---|---|---|
@@ -342,7 +344,7 @@ else if (change < 0)
 
 - после смены алгоритма (BProp → RProp) сеть при загрузке вычисляет уже другую функцию — смещение удваивается;
 - обучение ГА после BProp или RProp стирает обученные смещения;
-- в BProp градиент по `offsetWeight` не умножается на `offsetValue` ([Neuron.cs:135](../NN.Eva/Core/Neuron.cs#L135)), поэтому смещение обучается с другой скоростью, чем веса.
+- в BProp градиент по `offsetWeight` не умножается на `offsetValue` ([Neuron.cs:135](../NN.Eva.Legacy/Core/Neuron.cs#L135)), поэтому смещение обучается с другой скоростью, чем веса.
 
 **Что сделать:** единая модель, в которой смещение — обычный параметр `b`: `z = w·x + b`.
 
@@ -356,19 +358,19 @@ else if (change < 0)
 
 ### 4.5. Генетический алгоритм не обучается
 
-**Важность: средняя (тест падает).** [GeneticAlgorithmTeacher.cs](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs), [FitnessFunction.cs](../NN.Eva/Models/GeneticAlgorithm/FitnessFunction.cs)
+**Важность: средняя (тест падает).** [GeneticAlgorithmTeacher.cs](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs), [FitnessFunction.cs](../NN.Eva.Legacy/Models/GeneticAlgorithm/FitnessFunction.cs)
 
 `TestGeneticAlg` падает: на функции AND после 200 поколений сеть для входа (1, 1) выдаёт 0,185 вместо 1. Средняя MSE популяции всё время держится около 0,18–0,19. Причины:
 
-1. **Ошибка вычисления даёт лучший фитнес.** Если `Handle` вернул `null`, `CalculateValue` выходит, не присвоив `Value`, — хромосома получает ошибку 0 и становится лучшей ([FitnessFunction.cs:37-41](../NN.Eva/Models/GeneticAlgorithm/FitnessFunction.cs#L37-L41)).
-2. **Мутация разрушительна.** С вероятностью 1% на хромосому к *каждому* гену прибавляется равномерный шум ±10 ([GeneticAlgorithmTeacher.cs:267-292](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L267-L292)), хотя веса порядка ±0,5. Обычно мутируют отдельные гены с вероятностью p и небольшим гауссовым шумом.
-3. **Лучшее решение может потеряться.** «Катаклизм» перемешивает популяцию и заменяет 60% случайных особей, в том числе лучшую. В конце сохраняется `actualGeneration[0]`, которая после катаклизма — случайная особь ([GeneticAlgorithmTeacher.cs:89-107](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L89-L107), [GeneticAlgorithmTeacher.cs:312-332](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L312-L332)). Лучшая особь за всё время не отслеживается.
-4. **Перемешивание не по Фишеру–Йетсу:** элемент 0 всегда меняется местами со случайным, поэтому перестановки неравновероятны ([GeneticAlgorithmTeacher.cs:338-347](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L338-L347)).
-5. **«Счастливчики»** выбираются начиная с индекса 6, который уже входит в топ-7, и с повторами ([GeneticAlgorithmTeacher.cs:66-71](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L66-L71)).
-6. **Генератор случайных чисел:** `new Random(DateTime.Now.Millisecond)` создаётся в каждом методе. Возможных зёрен всего 1000, а методы, вызванные в одну миллисекунду, получают одинаковые последовательности ([GeneticAlgorithmTeacher.cs:33](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L33), [120](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L120), [206](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L206), [271](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L271), [323](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L323), [340](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L340)).
-7. Смещения не входят в хромосому, а `NeuronGeneticAlg` считает сигмоиду без `Alpha` ([NeuronGeneticAlg.cs:46](../NN.Eva/Core/GeneticAlgorithm/NeuronGeneticAlg.cs#L46)). При `Alpha ≠ 1` ГА оптимизирует не ту сеть, которая потом используется.
-8. `Parallel.For` с `lock` на всё тело выполняется фактически последовательно ([GeneticAlgorithmTeacher.cs:122-128](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L122-L128)). При популяции из одной особи выбор партнёра зацикливается ([GeneticAlgorithmTeacher.cs:213-217](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L213-L217)).
-9. Гиперпараметры (10/5/3, 0,64, 0,01, 0,6) зашиты в код. В логе «learning rate» на самом деле средняя MSE ([GeneticAlgorithmTeacher.cs:85](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L85)), а в XML-комментарии `Value` названа «accuracy».
+1. **Ошибка вычисления даёт лучший фитнес.** Если `Handle` вернул `null`, `CalculateValue` выходит, не присвоив `Value`, — хромосома получает ошибку 0 и становится лучшей ([FitnessFunction.cs:37-41](../NN.Eva.Legacy/Models/GeneticAlgorithm/FitnessFunction.cs#L37-L41)).
+2. **Мутация разрушительна.** С вероятностью 1% на хромосому к *каждому* гену прибавляется равномерный шум ±10 ([GeneticAlgorithmTeacher.cs:267-292](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L267-L292)), хотя веса порядка ±0,5. Обычно мутируют отдельные гены с вероятностью p и небольшим гауссовым шумом.
+3. **Лучшее решение может потеряться.** «Катаклизм» перемешивает популяцию и заменяет 60% случайных особей, в том числе лучшую. В конце сохраняется `actualGeneration[0]`, которая после катаклизма — случайная особь ([GeneticAlgorithmTeacher.cs:89-107](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L89-L107), [GeneticAlgorithmTeacher.cs:312-332](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L312-L332)). Лучшая особь за всё время не отслеживается.
+4. **Перемешивание не по Фишеру–Йетсу:** элемент 0 всегда меняется местами со случайным, поэтому перестановки неравновероятны ([GeneticAlgorithmTeacher.cs:338-347](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L338-L347)).
+5. **«Счастливчики»** выбираются начиная с индекса 6, который уже входит в топ-7, и с повторами ([GeneticAlgorithmTeacher.cs:66-71](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L66-L71)).
+6. **Генератор случайных чисел:** `new Random(DateTime.Now.Millisecond)` создаётся в каждом методе. Возможных зёрен всего 1000, а методы, вызванные в одну миллисекунду, получают одинаковые последовательности ([GeneticAlgorithmTeacher.cs:33](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L33), [120](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L120), [206](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L206), [271](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L271), [323](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L323), [340](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L340)).
+7. Смещения не входят в хромосому, а `NeuronGeneticAlg` считает сигмоиду без `Alpha` ([NeuronGeneticAlg.cs:46](../NN.Eva.Legacy/Core/GeneticAlgorithm/NeuronGeneticAlg.cs#L46)). При `Alpha ≠ 1` ГА оптимизирует не ту сеть, которая потом используется.
+8. `Parallel.For` с `lock` на всё тело выполняется фактически последовательно ([GeneticAlgorithmTeacher.cs:122-128](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L122-L128)). При популяции из одной особи выбор партнёра зацикливается ([GeneticAlgorithmTeacher.cs:213-217](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L213-L217)).
+9. Гиперпараметры (10/5/3, 0,64, 0,01, 0,6) зашиты в код. В логе «learning rate» на самом деле средняя MSE ([GeneticAlgorithmTeacher.cs:85](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L85)), а в XML-комментарии `Value` названа «accuracy».
 
 **Решение:** внутренняя часть `GeneticAlgorithmTeacher` переписана, публичные члены сохранены. Поколение теперь устроено так: каждая особь даёт потомка — кроссовер со случайным партнёром (вероятность 0,64) или копию — и потомок мутирует. Из родителей и потомков выживают N − 3 лучших и 3 «счастливчика». По причинам из списка:
 
@@ -388,7 +390,7 @@ else if (change < 0)
 
 ### 4.6. BProp: что мешает обучению
 
-**Важность: средняя.** [SingleNetworkTeacher.cs:115-148](../NN.Eva/Core/SingleNetworkTeacher.cs#L115-L148), [Generator.cs:134-137](../NN.Eva/Services/WeightsGenerator/Generator.cs#L134-L137)
+**Важность: средняя.** [SingleNetworkTeacher.cs:115-148](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L115-L148), [Generator.cs:134-137](../NN.Eva.Legacy/Services/WeightsGenerator/Generator.cs#L134-L137)
 
 - Скорость обучения не настраивается и привязана к абсолютному номеру итерации: `0.01 · 0.1^(iteration/150000)`. В примере [Program.cs:32-33](../NN.Eva.Test/Program.cs#L32-L33) обучение начинается с 400 000-й итерации, т. е. со скоростью ≈ 2·10⁻⁵.
 - Порядок примеров не перемешивается между эпохами.
@@ -411,7 +413,7 @@ else if (change < 0)
 
 ### 5.1. Гонка данных в ParallelRProp
 
-**Важность: высокая.** [MultiThreadNeuralNetworkRProp.cs:63-79](../NN.Eva/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L63-L79), [LayerRProp.cs:33-49](../NN.Eva/Core/ResilientPropagation/Layers/LayerRProp.cs#L33-L49)
+**Важность: высокая.** [MultiThreadNeuralNetworkRProp.cs:63-79](../NN.Eva.Legacy/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L63-L79), [LayerRProp.cs:33-49](../NN.Eva.Legacy/Core/ResilientPropagation/Layers/LayerRProp.cs#L33-L49)
 
 Прямой проход выполняется на общих объектах слоёв: `LayerRProp.Compute` под блокировкой слоя записывает результат в общее поле `_output`. Затем поток под `_lockNetwork` копирует в свои thread-local буферы **ссылки** `Layers[j].Output`. Между вычислением слоя и копированием другой поток успевает пересчитать этот слой для своего примера, и в буфер попадают чужие активации. Ошибка и градиент считаются по выходам другого примера. Чем раньше слой, тем шире окно гонки.
 
@@ -428,9 +430,9 @@ else if (change < 0)
 
 Дополнительно:
 
-- `lock` в `LayerRProp.Compute` сериализует вычисление каждого слоя между потоками, а при накоплении градиента на каждый пример берутся блокировки каждого нейрона ([MultiThreadNeuralNetworkRProp.cs:179](../NN.Eva/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L179), [MultiThreadNeuralNetworkRProp.cs:203](../NN.Eva/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L203)).
+- `lock` в `LayerRProp.Compute` сериализует вычисление каждого слоя между потоками, а при накоплении градиента на каждый пример берутся блокировки каждого нейрона ([MultiThreadNeuralNetworkRProp.cs:179](../NN.Eva.Legacy/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L179), [MultiThreadNeuralNetworkRProp.cs:203](../NN.Eva.Legacy/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L203)).
 - `ThreadLocal<T>` не освобождаются: класс не реализует `IDisposable`.
-- Однопоточная версия делит ошибку эпохи на 2, многопоточная — нет ([NeuralNetworkRProp.cs:193](../NN.Eva/Core/ResilientPropagation/NeuralNetworkRProp.cs#L193), [MultiThreadNeuralNetworkRProp.cs:60](../NN.Eva/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L60)), поэтому значения в логах несравнимы.
+- Однопоточная версия делит ошибку эпохи на 2, многопоточная — нет ([NeuralNetworkRProp.cs:193](../NN.Eva.Legacy/Core/ResilientPropagation/NeuralNetworkRProp.cs#L193), [MultiThreadNeuralNetworkRProp.cs:60](../NN.Eva.Legacy/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L60)), поэтому значения в логах несравнимы.
 
 **Что сделать:** прямой проход без общего состояния, градиенты накапливать в буферах потока и сводить один раз в конце. Набросок:
 
@@ -452,11 +454,11 @@ Parallel.For(0, input.Length,
 
 ### 5.2. Исключение в потоке обучения завершает процесс
 
-**Важность: высокая.** [NetworkTeacher.cs:346-422](../NN.Eva/Core/NetworkTeacher.cs#L346-L422), [NetworkTeacher.cs:366-368](../NN.Eva/Core/NetworkTeacher.cs#L366-L368), [RLManager.cs:292-294](../NN.Eva.RL/Services/RLManager.cs#L292-L294)
+**Важность: высокая.** [NetworkTeacher.cs:346-422](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L346-L422), [NetworkTeacher.cs:366-368](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L366-L368), [RLManager.cs:292-294](../NN.Eva.RL/Services/RLManager.cs#L292-L294)
 
 Обучение запускается через `new Thread(netSubTeacher.Train)`. `try/catch` в `TrainNet` охватывает только создание потока, но не его тело. Необработанное исключение во вручную созданном потоке .NET завершает весь процесс. В `TrainingRProp`, `ParallelTrainingRProp` и `TrainingGeneticAlg` обработки исключений нет.
 
-Пример: ГА при отсутствующем или нечитаемом `memory.txt`. `LoadWholeMemoryFile` бросает `FileNotFoundException` или возвращает пустой список, после чего `GetRange` бросает `ArgumentException` ([FileManager.cs:306-334](../NN.Eva/Services/FileManager.cs#L306-L334), [LayerGeneticAlg.cs:24](../NN.Eva/Core/GeneticAlgorithm/LayerGeneticAlg.cs#L24)). Для библиотеки, встроенной в чужое приложение, такое падение недопустимо.
+Пример: ГА при отсутствующем или нечитаемом `memory.txt`. `LoadWholeMemoryFile` бросает `FileNotFoundException` или возвращает пустой список, после чего `GetRange` бросает `ArgumentException` ([FileManager.cs:306-334](../NN.Eva.Legacy/Services/FileManager.cs#L306-L334), [LayerGeneticAlg.cs:24](../NN.Eva.Legacy/Core/GeneticAlgorithm/LayerGeneticAlg.cs#L24)). Для библиотеки, встроенной в чужое приложение, такое падение недопустимо.
 
 **Что сделать:** отдельный поток здесь не нужен (см. 6.1). Вызывать обучение синхронно или через `await Task.Run(...)`, если нужна асинхронность, — тогда исключение дойдёт до вызывающего кода.
 
@@ -485,7 +487,7 @@ Parallel.For(0, input.Length,
 
 ### 6.1. Активное ожидание потока: ядро CPU занято всё обучение
 
-**Важность: высокая.** [NetworkTeacher.cs:425-434](../NN.Eva/Core/NetworkTeacher.cs#L425-L434), [RLManager.cs:323-332](../NN.Eva.RL/Services/RLManager.cs#L323-L332)
+**Важность: высокая.** [NetworkTeacher.cs:425-434](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L425-L434), [RLManager.cs:323-332](../NN.Eva.RL/Services/RLManager.cs#L323-L332)
 
 ```csharp
 private void Wait(Thread thread)
@@ -512,7 +514,7 @@ netSubTeacher.Train();
 
 ### 6.2. Загрузка памяти сети: квадратичная сложность
 
-**Важность: высокая.** [FileManager.cs:104-176](../NN.Eva/Services/FileManager.cs#L104-L176), [Layer.cs:24-30](../NN.Eva/Core/Layer.cs#L24-L30), [LayerRProp.cs:56-61](../NN.Eva/Core/ResilientPropagation/Layers/LayerRProp.cs#L56-L61), [MemoryChecker.cs:139-167](../NN.Eva/Services/MemoryChecker.cs#L139-L167)
+**Важность: высокая.** [FileManager.cs:104-176](../NN.Eva.Legacy/Services/FileManager.cs#L104-L176), [Layer.cs:24-30](../NN.Eva.Legacy/Core/Layer.cs#L24-L30), [LayerRProp.cs:56-61](../NN.Eva.Legacy/Core/ResilientPropagation/Layers/LayerRProp.cs#L56-L61), [MemoryChecker.cs:139-167](../NN.Eva.Legacy/Services/MemoryChecker.cs#L139-L167)
 
 Для каждого нейрона файл памяти открывается заново и читается с начала до нужной строки, причём каждая строка целиком разбивается `Split`. Кроме того, `new CultureInfo("ru-RU")` создаётся на каждый нейрон, а в `LoadWholeMemoryFile` — на **каждое число**.
 
@@ -530,7 +532,7 @@ netSubTeacher.Train();
 
 ### 6.3. Датасеты: четырёхкратная загрузка и разбиение за O(n·k)
 
-**Важность: высокая.** [DatasetChecker.cs:16](../NN.Eva/Services/DatasetChecker.cs#L16), [DatasetChecker.cs:46](../NN.Eva/Services/DatasetChecker.cs#L46), [DatasetChecker.cs:76](../NN.Eva/Services/DatasetChecker.cs#L76), [NetworkTeacher.cs:335](../NN.Eva/Core/NetworkTeacher.cs#L335), [FileManager.cs:413-442](../NN.Eva/Services/FileManager.cs#L413-L442)
+**Важность: высокая.** [DatasetChecker.cs:16](../NN.Eva.Legacy/Services/DatasetChecker.cs#L16), [DatasetChecker.cs:46](../NN.Eva.Legacy/Services/DatasetChecker.cs#L46), [DatasetChecker.cs:76](../NN.Eva.Legacy/Services/DatasetChecker.cs#L76), [NetworkTeacher.cs:335](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L335), [FileManager.cs:413-442](../NN.Eva.Legacy/Services/FileManager.cs#L413-L442)
 
 Каждая из трёх проверок (`CheckTrainingSetsCounts`, `CheckInputDataset`, `CheckOutputDataset`) заново читает оба файла *и делит* их на выборки — только чтобы тут же склеить обратно. Затем `TrainNet` читает и делит данные в четвёртый раз, с другим случайным разбиением. Разбиение удаляет строки по одной через `List.RemoveAt` со сдвигом хвоста списка, т. е. за O(n·k).
 
@@ -561,7 +563,7 @@ var training = order.Skip(validationCount);
 
 ### 6.4. BProp: аллокации на каждый пример
 
-**Важность: средняя.** [NeuralNetwork.cs:60](../NN.Eva/Core/NeuralNetwork.cs#L60), [NeuralNetwork.cs:103-109](../NN.Eva/Core/NeuralNetwork.cs#L103-L109), [NeuralNetwork.cs:120-124](../NN.Eva/Core/NeuralNetwork.cs#L120-L124), [Layer.cs:55-155](../NN.Eva/Core/Layer.cs#L55-L155)
+**Важность: средняя.** [NeuralNetwork.cs:60](../NN.Eva.Legacy/Core/NeuralNetwork.cs#L60), [NeuralNetwork.cs:103-109](../NN.Eva.Legacy/Core/NeuralNetwork.cs#L103-L109), [NeuralNetwork.cs:120-124](../NN.Eva.Legacy/Core/NeuralNetwork.cs#L120-L124), [Layer.cs:55-155](../NN.Eva.Legacy/Core/Layer.cs#L55-L155)
 
 `GetWeights()`, `GetNeuronErrors()`, `GetLastAnswers()` и `Layer.Handle()` создают новые массивы для каждого слоя на каждом примере. `Handle` при каждом вызове строит массив через `GetWeights()` только ради проверки длины входа. Замер: **1576 байт мусора на пример** для сети 20-32-16-1 (≈1,5 ГБ на эпоху из миллиона примеров); 100 000 примеров обрабатываются за 556 мс.
 
@@ -581,7 +583,7 @@ var training = order.Skip(validationCount);
 
 ### 6.5. LINQ и приведения типов во внутренних циклах RProp
 
-**Важность: средняя.** [NeuralNetworkRProp.cs:135-136](../NN.Eva/Core/ResilientPropagation/NeuralNetworkRProp.cs#L135-L136), [NeuralNetworkRProp.cs:187](../NN.Eva/Core/ResilientPropagation/NeuralNetworkRProp.cs#L187), [NeuralNetworkRProp.cs:163-166](../NN.Eva/Core/ResilientPropagation/NeuralNetworkRProp.cs#L163-L166)
+**Важность: средняя.** [NeuralNetworkRProp.cs:135-136](../NN.Eva.Legacy/Core/ResilientPropagation/NeuralNetworkRProp.cs#L135-L136), [NeuralNetworkRProp.cs:187](../NN.Eva.Legacy/Core/ResilientPropagation/NeuralNetworkRProp.cs#L187), [NeuralNetworkRProp.cs:163-166](../NN.Eva.Legacy/Core/ResilientPropagation/NeuralNetworkRProp.cs#L163-L166)
 
 - `Select(...).Sum()` внутри цикла по нейронам создаёт делегат и перечислитель на каждый нейрон каждого примера.
 - `Compute` реализован через `Aggregate`.
@@ -599,7 +601,7 @@ var training = order.Skip(validationCount);
 
 ### 6.6. Вывод в консоль в горячих циклах
 
-**Важность: средняя.** [SingleNetworkTeacher.cs:202](../NN.Eva/Core/SingleNetworkTeacher.cs#L202) (RProp — каждую эпоху), [GeneticAlgorithmTeacher.cs:85](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L85) (каждое поколение), [RLManager.cs:204](../NN.Eva.RL/Services/RLManager.cs#L204), [ServiceEvaRL.cs:143-144](../NN.Eva.RL/ServiceEvaRL.cs#L143-L144) (каждый RL-тик)
+**Важность: средняя.** [SingleNetworkTeacher.cs:202](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L202) (RProp — каждую эпоху), [GeneticAlgorithmTeacher.cs:85](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L85) (каждое поколение), [RLManager.cs:204](../NN.Eva.RL/Services/RLManager.cs#L204), [ServiceEvaRL.cs:143-144](../NN.Eva.RL/ServiceEvaRL.cs#L143-L144) (каждый RL-тик)
 
 `Console.WriteLine` синхронизирован и медленный: при коротких эпохах вывод становится узким местом, а в серверном приложении засоряет stdout.
 
@@ -615,7 +617,7 @@ var training = order.Skip(validationCount);
 
 ### 6.7. Сохранение памяти: файл открывается на каждый нейрон
 
-**Важность: средняя.** [FileManager.cs:217-232](../NN.Eva/Services/FileManager.cs#L217-L232), [Layer.cs:161-170](../NN.Eva/Core/Layer.cs#L161-L170), [NeuralNetwork.cs:131-144](../NN.Eva/Core/NeuralNetwork.cs#L131-L144)
+**Важность: средняя.** [FileManager.cs:217-232](../NN.Eva.Legacy/Services/FileManager.cs#L217-L232), [Layer.cs:161-170](../NN.Eva.Legacy/Core/Layer.cs#L161-L170), [NeuralNetwork.cs:131-144](../NN.Eva.Legacy/Core/NeuralNetwork.cs#L131-L144)
 
 На каждый нейрон открывается новый `StreamWriter` в режиме дозаписи, на каждый вес — `ToString().Replace('.', ',')` и конкатенация строк. Сохранение к тому же не атомарно (см. 7.2).
 
@@ -629,13 +631,13 @@ var training = order.Skip(validationCount);
 
 **Важность: низкая.**
 
-- Лишние копии уже готовых массивов: `InputDatasets.ToArray()` и `.ToList()` ([SingleNetworkTeacher.cs:217-218](../NN.Eva/Core/SingleNetworkTeacher.cs#L217-L218), [SingleNetworkTeacher.cs:250-251](../NN.Eva/Core/SingleNetworkTeacher.cs#L250-L251)).
-- Разбор `userId`: `memoryFolder.Split('/')` повторяется внутри цикла, `Guid.Parse` в `try/catch` служит управляющей конструкцией ([NetworkTeacher.cs:515-526](../NN.Eva/Core/NetworkTeacher.cs#L515-L526)). Нужен `Guid.TryParse`.
-- `MemoryChecker.IsValid` генерирует список нулей размером со всю сеть только ради `Count` ([MemoryChecker.cs:120-126](../NN.Eva/Services/MemoryChecker.cs#L120-L126)), хотя число весов считается арифметически.
-- `double` в роли счётчиков цикла ([SingleNetworkTeacher.cs:198](../NN.Eva/Core/SingleNetworkTeacher.cs#L198), [SingleNetworkTeacher.cs:220-221](../NN.Eva/Core/SingleNetworkTeacher.cs#L220-L221)).
-- Коммиты «Changed for operators to foreach to more optimize» не дают выигрыша: для массивов JIT генерирует одинаковый код. `foreach` по одному массиву с ручным индексом в другой хуже читается, а в `Neuron.ChangeWeightsBProp` массив изменяется прямо во время его перечисления ([Neuron.cs:128-132](../NN.Eva/Core/Neuron.cs#L128-L132)).
-- Отчёт о похожести работает за O(n²·d): нормы векторов пересчитываются для каждой пары, симметрия не используется ([DatasetChecker.cs:106-142](../NN.Eva/Services/DatasetChecker.cs#L106-L142)). Картинка рисуется попиксельно через `Bitmap.SetPixel`, PNG копируется через лишний `MemoryStream`, `Bitmap` не освобождается ([DatasetChecker.cs:164-196](../NN.Eva/Services/DatasetChecker.cs#L164-L196)).
-- `MultiThreadNeuralNetworkRProp.ResetGradient` распараллеливает обнуление трёх-четырёх слоёв — накладные расходы `Parallel.For` больше выигрыша ([MultiThreadNeuralNetworkRProp.cs:99-107](../NN.Eva/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L99-L107)).
+- Лишние копии уже готовых массивов: `InputDatasets.ToArray()` и `.ToList()` ([SingleNetworkTeacher.cs:217-218](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L217-L218), [SingleNetworkTeacher.cs:250-251](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L250-L251)).
+- Разбор `userId`: `memoryFolder.Split('/')` повторяется внутри цикла, `Guid.Parse` в `try/catch` служит управляющей конструкцией ([NetworkTeacher.cs:515-526](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L515-L526)). Нужен `Guid.TryParse`.
+- `MemoryChecker.IsValid` генерирует список нулей размером со всю сеть только ради `Count` ([MemoryChecker.cs:120-126](../NN.Eva.Legacy/Services/MemoryChecker.cs#L120-L126)), хотя число весов считается арифметически.
+- `double` в роли счётчиков цикла ([SingleNetworkTeacher.cs:198](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L198), [SingleNetworkTeacher.cs:220-221](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L220-L221)).
+- Коммиты «Changed for operators to foreach to more optimize» не дают выигрыша: для массивов JIT генерирует одинаковый код. `foreach` по одному массиву с ручным индексом в другой хуже читается, а в `Neuron.ChangeWeightsBProp` массив изменяется прямо во время его перечисления ([Neuron.cs:128-132](../NN.Eva.Legacy/Core/Neuron.cs#L128-L132)).
+- Отчёт о похожести работает за O(n²·d): нормы векторов пересчитываются для каждой пары, симметрия не используется ([DatasetChecker.cs:106-142](../NN.Eva.Legacy/Services/DatasetChecker.cs#L106-L142)). Картинка рисуется попиксельно через `Bitmap.SetPixel`, PNG копируется через лишний `MemoryStream`, `Bitmap` не освобождается ([DatasetChecker.cs:164-196](../NN.Eva.Legacy/Services/DatasetChecker.cs#L164-L196)).
+- `MultiThreadNeuralNetworkRProp.ResetGradient` распараллеливает обнуление трёх-четырёх слоёв — накладные расходы `Parallel.For` больше выигрыша ([MultiThreadNeuralNetworkRProp.cs:99-107](../NN.Eva.Legacy/Core/ResilientPropagation/MultiThreadNeuralNetworkRProp.cs#L99-L107)).
 
 **Решение:**
 
@@ -651,7 +653,7 @@ var training = order.Skip(validationCount);
 
 ### 7.1. Числа в формате культуры `ru-RU`
 
-**Важность: высокая.** [FileManager.cs:116-117](../NN.Eva/Services/FileManager.cs#L116-L117), [FileManager.cs:172](../NN.Eva/Services/FileManager.cs#L172), [FileManager.cs:222-227](../NN.Eva/Services/FileManager.cs#L222-L227), [FileManager.cs:323](../NN.Eva/Services/FileManager.cs#L323), [FileManager.cs:363](../NN.Eva/Services/FileManager.cs#L363), [FileManager.cs:403](../NN.Eva/Services/FileManager.cs#L403), [Generator.cs:94-95](../NN.Eva/Services/WeightsGenerator/Generator.cs#L94-L95), [Generator.cs:128](../NN.Eva/Services/WeightsGenerator/Generator.cs#L128), [MemoryChecker.cs:156](../NN.Eva/Services/MemoryChecker.cs#L156)
+**Важность: высокая.** [FileManager.cs:116-117](../NN.Eva.Legacy/Services/FileManager.cs#L116-L117), [FileManager.cs:172](../NN.Eva.Legacy/Services/FileManager.cs#L172), [FileManager.cs:222-227](../NN.Eva.Legacy/Services/FileManager.cs#L222-L227), [FileManager.cs:323](../NN.Eva.Legacy/Services/FileManager.cs#L323), [FileManager.cs:363](../NN.Eva.Legacy/Services/FileManager.cs#L363), [FileManager.cs:403](../NN.Eva.Legacy/Services/FileManager.cs#L403), [Generator.cs:94-95](../NN.Eva.Legacy/Services/WeightsGenerator/Generator.cs#L94-L95), [Generator.cs:128](../NN.Eva.Legacy/Services/WeightsGenerator/Generator.cs#L128), [MemoryChecker.cs:156](../NN.Eva.Legacy/Services/MemoryChecker.cs#L156)
 
 Числа записываются через `double.ToString()` в *текущей* культуре с заменой `Replace('.', ',')`, а читаются с культурой `ru-RU`. Проблемы:
 
@@ -659,7 +661,7 @@ var training = order.Skip(validationCount);
 - На .NET Framework (потребитель `netstandard2.0`) `double.ToString()` выдаёт 15 значащих цифр, поэтому при сохранении и загрузке теряется точность.
 - Пользователи обычно готовят датасеты с десятичной точкой, а не с запятой.
 - `NaN` и `∞` в `ru-RU` записываются как `не число` и `∞`; такой формат не переносим.
-- `LoadTestDataset` читает файл в `Encoding.Default` — ANSI на .NET Framework, UTF-8 на .NET Core ([FileManager.cs:350](../NN.Eva/Services/FileManager.cs#L350)).
+- `LoadTestDataset` читает файл в `Encoding.Default` — ANSI на .NET Framework, UTF-8 на .NET Core ([FileManager.cs:350](../NN.Eva.Legacy/Services/FileManager.cs#L350)).
 
 **Что сделать:**
 
@@ -676,7 +678,7 @@ double value = double.Parse(token, NumberStyles.Float, Inv);
 
 ### 7.2. Сохранение памяти не атомарно
 
-**Важность: средняя.** [FileManager.cs:183-232](../NN.Eva/Services/FileManager.cs#L183-L232)
+**Важность: средняя.** [FileManager.cs:183-232](../NN.Eva.Legacy/Services/FileManager.cs#L183-L232)
 
 Файл удаляется, записывается заголовок, затем нейроны дописываются по одному. Исключение или остановка процесса посередине оставляют обрезанный `memory.txt`, и результат долгого обучения теряется. `try { File.Delete(path); } catch { }` не нужен: `new StreamWriter(path)` и так перезапишет файл.
 
@@ -690,10 +692,10 @@ double value = double.Parse(token, NumberStyles.Float, Inv);
 
 ### 7.3. Слабая проверка целостности памяти
 
-**Важность: средняя.** [FileManager.cs:87-94](../NN.Eva/Services/FileManager.cs#L87-L94), [MemoryChecker.cs:29-50](../NN.Eva/Services/MemoryChecker.cs#L29-L50), [MemoryChecker.cs:115-137](../NN.Eva/Services/MemoryChecker.cs#L115-L137), [FileManager.cs:104-125](../NN.Eva/Services/FileManager.cs#L104-L125)
+**Важность: средняя.** [FileManager.cs:87-94](../NN.Eva.Legacy/Services/FileManager.cs#L87-L94), [MemoryChecker.cs:29-50](../NN.Eva.Legacy/Services/MemoryChecker.cs#L29-L50), [MemoryChecker.cs:115-137](../NN.Eva.Legacy/Services/MemoryChecker.cs#L115-L137), [FileManager.cs:104-125](../NN.Eva.Legacy/Services/FileManager.cs#L104-L125)
 
 - `IsMemoryEqualsDefault` сравнивает *размеры файлов* с допуском ±50% — эвристика, не связанная со структурой. Кроме того, она использует глобальный `MemoryFolderPath`, а соседняя проверка — переданный параметр.
-- `IsFileNotCorrupted` проверяет лишь, что в каждой строке не меньше двух токенов. Пустой файл считается неповреждённым, после чего `ReadNetworkMetadata` падает с `NullReferenceException` ([MemoryChecker.cs:68](../NN.Eva/Services/MemoryChecker.cs#L68)).
+- `IsFileNotCorrupted` проверяет лишь, что в каждой строке не меньше двух токенов. Пустой файл считается неповреждённым, после чего `ReadNetworkMetadata` падает с `NullReferenceException` ([MemoryChecker.cs:68](../NN.Eva.Legacy/Services/MemoryChecker.cs#L68)).
 - `IsValid` сравнивает только *общее* число весов, но не их распределение по нейронам.
 - Если строки нейрона в файле нет, `LoadMemory` молча возвращает пустой массив весов.
 - `NetworkStructureModelsEquals` не проверяет аргументы на `null`.
@@ -715,7 +717,7 @@ double value = double.Parse(token, NumberStyles.Float, Inv);
 
 ### 7.4. Побочные эффекты в методах «проверки» и «загрузки»
 
-**Важность: средняя.** [FileManager.cs:30-80](../NN.Eva/Services/FileManager.cs#L30-L80), [FileManager.cs:141-144](../NN.Eva/Services/FileManager.cs#L141-L144), [ServiceWeightsGenerator.cs:9-57](../NN.Eva/Services/WeightsGenerator/ServiceWeightsGenerator.cs#L9-L57)
+**Важность: средняя.** [FileManager.cs:30-80](../NN.Eva.Legacy/Services/FileManager.cs#L30-L80), [FileManager.cs:141-144](../NN.Eva.Legacy/Services/FileManager.cs#L141-L144), [ServiceWeightsGenerator.cs:9-57](../NN.Eva.Legacy/Services/WeightsGenerator/ServiceWeightsGenerator.cs#L9-L57)
 
 - `CheckMemoryIntegrity` выставляет глобальные пути, создаёт каталоги и генерирует память. Первая генерация логируется как **ошибка** `Memory is missing!` с созданием файла лога.
 - `LoadMemory` копирует файл чистой памяти, если `memory.txt` отсутствует.
@@ -733,7 +735,7 @@ double value = double.Parse(token, NumberStyles.Float, Inv);
 
 ### 7.5. Хрупкий разбор датасетов
 
-**Важность: низкая.** [FileManager.cs:390-411](../NN.Eva/Services/FileManager.cs#L390-L411)
+**Важность: низкая.** [FileManager.cs:390-411](../NN.Eva.Legacy/Services/FileManager.cs#L390-L411)
 
 `Trim().Split(' ')`: два пробела подряд, табуляция или пустая строка посреди файла дают `FormatException` без номера строки. Нет поддержки CSV, заголовков, комментариев и пропусков.
 
@@ -745,26 +747,26 @@ double value = double.Parse(token, NumberStyles.Float, Inv);
 
 ### 8.1. Загрузка памяти из БД не работает
 
-**Важность: критично.** [DBSelector.cs:53-111](../NN.Eva/Core/Database/DBSelector.cs#L53-L111), [NetworkTeacher.cs:583-636](../NN.Eva/Core/NetworkTeacher.cs#L583-L636), копия в [RLManager.cs:514-567](../NN.Eva.RL/Services/RLManager.cs#L514-L567)
+**Важность: критично.** [DBSelector.cs:53-111](../NN.Eva.Legacy/Core/Database/DBSelector.cs#L53-L111), [NetworkTeacher.cs:583-636](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L583-L636), копия в [RLManager.cs:514-567](../NN.Eva.RL/Services/RLManager.cs#L514-L567)
 
 - `GetWeightsList` читает таблицу **`neurons`** вместо `weights`, фильтрует по `networkId` и разбирает `reader[0]` (первый столбец — GUID) как `double` → `FormatException`.
-- `GetNeuronsIDList` фильтрует нейроны по `networkId`, хотя внешний ключ на слой в остальном коде называется `layerId` ([DBDeleter.cs:34](../NN.Eva/Core/Database/DBDeleter.cs#L34)).
-- Даже при верных запросах файл получится нечитаемым. Веса склеиваются **без разделителей** (`neuronDataText += weightList[j]`) и без полей `offsetValue`/`offsetWeight`, которые `FileManager.LoadMemory` ожидает в первых четырёх токенах строки ([NetworkTeacher.cs:611-616](../NN.Eva/Core/NetworkTeacher.cs#L611-L616)). Числа форматируются в текущей культуре, а конкатенация в цикле работает за O(n²).
+- `GetNeuronsIDList` фильтрует нейроны по `networkId`, хотя внешний ключ на слой в остальном коде называется `layerId` ([DBDeleter.cs:34](../NN.Eva.Legacy/Core/Database/DBDeleter.cs#L34)).
+- Даже при верных запросах файл получится нечитаемым. Веса склеиваются **без разделителей** (`neuronDataText += weightList[j]`) и без полей `offsetValue`/`offsetWeight`, которые `FileManager.LoadMemory` ожидает в первых четырёх токенах строки ([NetworkTeacher.cs:611-616](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L611-L616)). Числа форматируются в текущей культуре, а конкатенация в цикле работает за O(n²).
 - Смещения сохраняются в БД (`InsertNeuron`), но не считываются.
 - Исключение перехватывается внутри, поэтому `ServiceEvaNN.DBMemoryLoad` всегда возвращает `true`.
 - Запросы выполняются по схеме N+1: отдельный запрос на каждый слой и каждый нейрон, каждый — с новым соединением.
 
 ### 8.2. Удаление из БД не работает
 
-**Важность: критично.** [DBDeleter.cs:42-57](../NN.Eva/Core/Database/DBDeleter.cs#L42-L57), [Neuron.cs:163-173](../NN.Eva/Core/Neuron.cs#L163-L173), [Layer.cs:189-199](../NN.Eva/Core/Layer.cs#L189-L199), [NeuralNetwork.cs:163-173](../NN.Eva/Core/NeuralNetwork.cs#L163-L173)
+**Важность: критично.** [DBDeleter.cs:42-57](../NN.Eva.Legacy/Core/Database/DBDeleter.cs#L42-L57), [Neuron.cs:163-173](../NN.Eva.Legacy/Core/Neuron.cs#L163-L173), [Layer.cs:189-199](../NN.Eva.Legacy/Core/Layer.cs#L189-L199), [NeuralNetwork.cs:163-173](../NN.Eva.Legacy/Core/NeuralNetwork.cs#L163-L173)
 
 - `DeleteFromTable` не вызывает `connection.Open()`, поэтому `ExecuteNonQuery` бросает `InvalidOperationException`. Ошибка логируется, ничего не удаляется, а `ServiceEvaNN.DBMemoryAbort` возвращает `true`. Соединения и команды не освобождаются.
 - Лишние запросы: `Neuron.DBMemoryAbort` удаляет веса нейрона `_weights.Length` раз с одним и тем же условием и для каждого нейрона удаляет *все нейроны слоя*; `Layer.DBMemoryAbort` для каждого слоя удаляет *все слои сети*. Пока удаление не работает, каждый такой вызов создаёт отдельный файл в `.logs/errorLogs` (см. 12.2) — на сети с 10 тыс. весов это тысячи файлов.
-- `NeuralNetwork.Id` — новый `Guid` при каждом создании объекта, а сеть пересоздаётся после каждого обучения и подсчёта статистики ([NeuralNetwork.cs:11](../NN.Eva/Core/NeuralNetwork.cs#L11), [NetworkTeacher.cs:116](../NN.Eva/Core/NetworkTeacher.cs#L116), [NetworkTeacher.cs:395](../NN.Eva/Core/NetworkTeacher.cs#L395)). «Отменить сохранение» можно только до первого переобучения или перезагрузки сети, и связь с конкретной записью в БД неочевидна.
+- `NeuralNetwork.Id` — новый `Guid` при каждом создании объекта, а сеть пересоздаётся после каждого обучения и подсчёта статистики ([NeuralNetwork.cs:11](../NN.Eva.Legacy/Core/NeuralNetwork.cs#L11), [NetworkTeacher.cs:116](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L116), [NetworkTeacher.cs:395](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L395)). «Отменить сохранение» можно только до первого переобучения или перезагрузки сети, и связь с конкретной записью в БД неочевидна.
 
 ### 8.3. Сохранение в БД: запрос и соединение на каждый вес, без транзакции
 
-**Важность: средняя.** [Neuron.cs:151-161](../NN.Eva/Core/Neuron.cs#L151-L161), [DBInserter.cs:95-127](../NN.Eva/Core/Database/DBInserter.cs#L95-L127)
+**Важность: средняя.** [Neuron.cs:151-161](../NN.Eva.Legacy/Core/Neuron.cs#L151-L161), [DBInserter.cs:95-127](../NN.Eva.Legacy/Core/Database/DBInserter.cs#L95-L127)
 
 Каждая строка — отдельный `INSERT` с открытием и закрытием соединения: для сети на 100 тыс. весов это 100 тыс. обращений к серверу. Транзакции нет, поэтому сбой посередине оставляет частично сохранённую сеть. При недоступной БД каждая строка пишет ошибку в отдельный файл.
 
@@ -789,8 +791,8 @@ double value = double.Parse(token, NumberStyles.Float, Inv);
 
 - Схема БД (DDL) не хранится в репозитории, а `INSERT ... VALUES(...)` без списка столбцов ломается при любом изменении схемы.
 - `SELECT *` с позиционным доступом `reader[0]`.
-- Дата собирается строкой без ведущих нулей и в локальном времени ([DBInserter.cs:31-32](../NN.Eva/Core/Database/DBInserter.cs#L31-L32)). Нужно передавать `DateTime` в UTC параметром.
-- `userId` извлекается из пути к папке памяти ([NetworkTeacher.cs:514-526](../NN.Eva/Core/NetworkTeacher.cs#L514-L526)) — скрытое соглашение. Передавать явно.
+- Дата собирается строкой без ведущих нулей и в локальном времени ([DBInserter.cs:31-32](../NN.Eva.Legacy/Core/Database/DBInserter.cs#L31-L32)). Нужно передавать `DateTime` в UTC параметром.
+- `userId` извлекается из пути к папке памяти ([NetworkTeacher.cs:514-526](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L514-L526)) — скрытое соглашение. Передавать явно.
 - Три копии `GetNewDBConnection`. При ошибке создания соединения возвращается `null`, и дальше возникает `NullReferenceException`.
 
 **Решение:**
@@ -809,7 +811,7 @@ double value = double.Parse(token, NumberStyles.Float, Inv);
 
 ### 9.1. SQL-инъекция и строка подключения
 
-**Важность: критично.** [DBInserter.cs:34-35](../NN.Eva/Core/Database/DBInserter.cs#L34-L35), [DBInserter.cs:50-51](../NN.Eva/Core/Database/DBInserter.cs#L50-L51), [DBInserter.cs:67-69](../NN.Eva/Core/Database/DBInserter.cs#L67-L69), [DBInserter.cs:83-85](../NN.Eva/Core/Database/DBInserter.cs#L83-L85), [DBSelector.cs:25](../NN.Eva/Core/Database/DBSelector.cs#L25), [DBSelector.cs:55](../NN.Eva/Core/Database/DBSelector.cs#L55), [DBSelector.cs:85](../NN.Eva/Core/Database/DBSelector.cs#L85), [DBDeleter.cs:46](../NN.Eva/Core/Database/DBDeleter.cs#L46), [DatabaseConfigurator.cs:9](../NN.Eva/Services/Database/DatabaseConfigurator.cs#L9)
+**Важность: критично.** [DBInserter.cs:34-35](../NN.Eva.Legacy/Core/Database/DBInserter.cs#L34-L35), [DBInserter.cs:50-51](../NN.Eva.Legacy/Core/Database/DBInserter.cs#L50-L51), [DBInserter.cs:67-69](../NN.Eva.Legacy/Core/Database/DBInserter.cs#L67-L69), [DBInserter.cs:83-85](../NN.Eva.Legacy/Core/Database/DBInserter.cs#L83-L85), [DBSelector.cs:25](../NN.Eva.Legacy/Core/Database/DBSelector.cs#L25), [DBSelector.cs:55](../NN.Eva.Legacy/Core/Database/DBSelector.cs#L55), [DBSelector.cs:85](../NN.Eva.Legacy/Core/Database/DBSelector.cs#L85), [DBDeleter.cs:46](../NN.Eva.Legacy/Core/Database/DBDeleter.cs#L46), [DatabaseConfigurator.cs:9](../NN.Eva.Legacy/Services/Database/DatabaseConfigurator.cs#L9)
 
 Все запросы собираются конкатенацией строк. Параметр `networkStructureInfo` публичного метода `ServiceEvaNN.BackupMemory` попадает в SQL как есть: значение вида `x'); DROP TABLE networks; -- ` выполнит произвольный SQL (Connector/NET по умолчанию разрешает несколько операторов в одной команде). Имя БД из `DatabaseConfig.Database` тоже подставляется в текст запроса. Строка подключения собирается конкатенацией: пароль, содержащий `;`, ломает её или подменяет параметры подключения.
 
@@ -852,7 +854,7 @@ transaction.Commit();
 
 ### 9.3. Точные версии зависимостей в библиотеке
 
-**Важность: высокая.** [NN.Eva.csproj:16-29](../NN.Eva/NN.Eva.csproj#L16-L29)
+**Важность: высокая.** [NN.Eva.csproj:16-29](../NN.Eva.Legacy/NN.Eva.Legacy.csproj#L16-L29)
 
 `[8.0.21]`, `[5.0.2]` и т. п. попадают в nuspec пакета как ограничение «ровно эта версия». Потребитель не может подтянуть исправленную версию без конфликта и предупреждений NU1608, т. е. не может сам закрыть уязвимости из 9.2. В библиотеке принято указывать минимальную версию (`8.0.33` без скобок).
 
@@ -888,7 +890,7 @@ transaction.Commit();
 
 ### 10.1. Разделитель путей `\`
 
-**Важность: высокая.** [SingleNetworkTeacher.cs:206](../NN.Eva/Core/SingleNetworkTeacher.cs#L206), [SingleNetworkTeacher.cs:235](../NN.Eva/Core/SingleNetworkTeacher.cs#L235), [Logger.cs:10](../NN.Eva/Services/Logger.cs#L10), [Logger.cs:12](../NN.Eva/Services/Logger.cs#L12)
+**Важность: высокая.** [SingleNetworkTeacher.cs:206](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L206), [SingleNetworkTeacher.cs:235](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L235), [Logger.cs:10](../NN.Eva.Legacy/Services/Logger.cs#L10), [Logger.cs:12](../NN.Eva.Legacy/Services/Logger.cs#L12)
 
 На Linux и macOS `\` — обычный символ имени файла. RProp и ParallelRProp сохраняют результат в файл с именем `Memory\memory.txt` в текущем каталоге, а загружают сеть из `Memory/memory.txt` — обученная сеть «пропадает», и следующая порция обучения начинается с исходных весов. Логи пишутся в каталог с именем `.logs\trainingLogs`. В остальных местах пути склеиваются через `"//"` — это работает, но хрупко.
 
@@ -896,7 +898,7 @@ transaction.Commit();
 
 ### 10.2. API только для Windows
 
-**Важность: высокая.** [Logger.cs:46-58](../NN.Eva/Services/Logger.cs#L46-L58), [DatasetChecker.cs:161-199](../NN.Eva/Services/DatasetChecker.cs#L161-L199)
+**Важность: высокая.** [Logger.cs:46-58](../NN.Eva.Legacy/Services/Logger.cs#L46-L58), [DatasetChecker.cs:161-199](../NN.Eva.Legacy/Services/DatasetChecker.cs#L161-L199)
 
 Компилятор выдаёт 11 предупреждений CA1416: `System.Management` (WMI) и `System.Drawing` в .NET 6+ работают только на Windows. `Logger.LogTrainingResults` вызывается внутри `try` метода `TrainNet` при `printLearnStatistic = true`. На Linux и macOS `PlatformNotSupportedException` перехватывается, и успешное обучение завершается сообщением `Network training error!`.
 
@@ -913,7 +915,7 @@ transaction.Commit();
 
 ### 10.3. Изменение приоритета процесса
 
-**Важность: средняя.** [ServiceEvaNN.cs:89-90](../NN.Eva/ServiceEvaNN.cs#L89-L90), [ServiceEvaRL.cs:123-124](../NN.Eva.RL/ServiceEvaRL.cs#L123-L124)
+**Важность: средняя.** [ServiceEvaNN.cs:89-90](../NN.Eva.Legacy/ServiceEvaNN.cs#L89-L90), [ServiceEvaRL.cs:123-124](../NN.Eva.RL/ServiceEvaRL.cs#L123-L124)
 
 Библиотека меняет приоритет *всего* процесса-хоста и не восстанавливает его, а в RL делает это на каждом тике. На Linux повышение приоритета без прав бросает `Win32Exception`. Объект `Process` не освобождается. Приоритет — ответственность приложения; параметр лучше удалить.
 
@@ -951,10 +953,10 @@ transaction.Commit();
 
 ### 11.2. Глобальное статическое состояние и файловая архитектура
 
-**Важность: высокая.** [FileManager.cs:11-38](../NN.Eva/Services/FileManager.cs#L11-L38), [Logger.cs:8-12](../NN.Eva/Services/Logger.cs#L8-L12)
+**Важность: высокая.** [FileManager.cs:11-38](../NN.Eva.Legacy/Services/FileManager.cs#L11-L38), [Logger.cs:8-12](../NN.Eva.Legacy/Services/Logger.cs#L8-L12)
 
 - `FileManager.MemoryFolderPath` и `DefaultMemoryFilePath` — публичные статические поля, которые перезаписывает каждый `CreateNetwork` и `CreateAgent`. Два экземпляра `ServiceEvaNN` (или `ServiceEvaNN` + `ServiceEvaRL`) в одном процессе мешают друг другу: проверки, сохранение RProp и ГА, перезагрузка после обучения идут в папку последнего созданного экземпляра.
-- Источников истины для папки памяти два: `memoryFolderName` в `CreateNetwork` (глобальный путь) и `TrainingConfiguration.MemoryFolder` (туда сохраняет BProp, [SingleNetworkTeacher.cs:66](../NN.Eva/Core/SingleNetworkTeacher.cs#L66)). Если они различаются, BProp сохраняет в одну папку, а сеть перечитывается из другой ([NetworkTeacher.cs:395](../NN.Eva/Core/NetworkTeacher.cs#L395), [FileManager.cs:141-147](../NN.Eva/Services/FileManager.cs#L141-L147)). ГА при сохранении игнорирует переданный `memoryPath` ([GeneticAlgorithmTeacher.cs:353-356](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L353-L356), [FileManager.cs:256-264](../NN.Eva/Services/FileManager.cs#L256-L264)).
+- Источников истины для папки памяти два: `memoryFolderName` в `CreateNetwork` (глобальный путь) и `TrainingConfiguration.MemoryFolder` (туда сохраняет BProp, [SingleNetworkTeacher.cs:66](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L66)). Если они различаются, BProp сохраняет в одну папку, а сеть перечитывается из другой ([NetworkTeacher.cs:395](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L395), [FileManager.cs:141-147](../NN.Eva.Legacy/Services/FileManager.cs#L141-L147)). ГА при сохранении игнорирует переданный `memoryPath` ([GeneticAlgorithmTeacher.cs:353-356](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L353-L356), [FileManager.cs:256-264](../NN.Eva.Legacy/Services/FileManager.cs#L256-L264)).
 - Без файловой системы сеть нельзя ни создать, ни обучить, ни использовать. Имена `memoryClear.txt` и `memory.txt` зашиты в код — в том числе в конструкторах `NetworksTeacher` и `RLManager`, в обход параметра `defaultMemoryFilePath`.
 
 **Что сделать:** модель живёт в памяти; явные `Save`/`Load` в `Stream` или файл; никаких изменяемых статических полей; пути — параметры экземпляра.
@@ -983,7 +985,7 @@ transaction.Commit();
 **Важность: средняя.**
 
 - В `Models` есть логика, зависящая от `Core` и `Services`: `FitnessFunction` прогоняет сеть и пишет в `Logger`.
-- Базовая модель `NetworkStructure` зависит от RL-моделей. Её «RL-конструкторы» оставляют `NeuronsByLayers = null`, а второй из них избыточен: тип-наследник подходит и к первому ([NetworkStructure.cs:15-23](../NN.Eva/Models/NetworkStructure.cs#L15-L23)).
+- Базовая модель `NetworkStructure` зависит от RL-моделей. Её «RL-конструкторы» оставляют `NeuronsByLayers = null`, а второй из них избыточен: тип-наследник подходит и к первому ([NetworkStructure.cs:15-23](../NN.Eva.Legacy/Models/NetworkStructure.cs#L15-L23)).
 - RL-модели лежат в основном пакете, хотя RL — отдельный проект; работа с БД находится в `Core`.
 
 **Решение (в рамках 1.x):**
@@ -1020,7 +1022,7 @@ transaction.Commit();
 
 **Важность: низкая.**
 
-`ActivationTangent`; `ActivationLayerRProp.SetActivationFunction`; `MultiThreadNeuralNetworkRProp.Reset`; `Generator.CalcTotalIterations` и счётчик `iteration`; `ServiceWeightsGenerator.GenerateDefaultMemory`; `ErrorType.HandleError` и `ErrorType.MemoryGenerateError`; приватные конструкторы `Layer()` и `Neuron()`; закомментированный код ([GeneticAlgorithmTeacher.cs:104](../NN.Eva/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L104)); перечисление `ActivationFunction` (см. 4.3); неиспользуемый результат `Neuron.CalcErrorForHiddenNeuron`.
+`ActivationTangent`; `ActivationLayerRProp.SetActivationFunction`; `MultiThreadNeuralNetworkRProp.Reset`; `Generator.CalcTotalIterations` и счётчик `iteration`; `ServiceWeightsGenerator.GenerateDefaultMemory`; `ErrorType.HandleError` и `ErrorType.MemoryGenerateError`; приватные конструкторы `Layer()` и `Neuron()`; закомментированный код ([GeneticAlgorithmTeacher.cs:104](../NN.Eva.Legacy/Core/GeneticAlgorithm/GeneticAlgorithmTeacher.cs#L104)); перечисление `ActivationFunction` (см. 4.3); неиспользуемый результат `Neuron.CalcErrorForHiddenNeuron`.
 
 **Решение (в рамках 1.x):** публичный мёртвый код помечен `[Obsolete]` и удаляется в 2.0, закрытый — удалён.
 
@@ -1034,9 +1036,9 @@ transaction.Commit();
 
 ### 12.1. Ошибки проглатываются
 
-**Важность: высокая.** Например: [ServiceEvaNN.cs:35-38](../NN.Eva/ServiceEvaNN.cs#L35-L38), [ServiceEvaNN.cs:119-122](../NN.Eva/ServiceEvaNN.cs#L119-L122), [ServiceEvaNN.cs:168-171](../NN.Eva/ServiceEvaNN.cs#L168-L171), [ServiceEvaNN.cs:193-196](../NN.Eva/ServiceEvaNN.cs#L193-L196), [ServiceEvaNN.cs:220-223](../NN.Eva/ServiceEvaNN.cs#L220-L223), [FileManager.cs:185-189](../NN.Eva/Services/FileManager.cs#L185-L189), [FileManager.cs:327-330](../NN.Eva/Services/FileManager.cs#L327-L330), [MemoryChecker.cs:44-47](../NN.Eva/Services/MemoryChecker.cs#L44-L47), [Logger.cs:187](../NN.Eva/Services/Logger.cs#L187)
+**Важность: высокая.** Например: [ServiceEvaNN.cs:35-38](../NN.Eva.Legacy/ServiceEvaNN.cs#L35-L38), [ServiceEvaNN.cs:119-122](../NN.Eva.Legacy/ServiceEvaNN.cs#L119-L122), [ServiceEvaNN.cs:168-171](../NN.Eva.Legacy/ServiceEvaNN.cs#L168-L171), [ServiceEvaNN.cs:193-196](../NN.Eva.Legacy/ServiceEvaNN.cs#L193-L196), [ServiceEvaNN.cs:220-223](../NN.Eva.Legacy/ServiceEvaNN.cs#L220-L223), [FileManager.cs:185-189](../NN.Eva.Legacy/Services/FileManager.cs#L185-L189), [FileManager.cs:327-330](../NN.Eva.Legacy/Services/FileManager.cs#L327-L330), [MemoryChecker.cs:44-47](../NN.Eva.Legacy/Services/MemoryChecker.cs#L44-L47), [Logger.cs:187](../NN.Eva.Legacy/Services/Logger.cs#L187)
 
-`catch { return false; }` и `catch { return null; }` скрывают причину сбоя от вызывающего кода. Внутренние методы сами перехватывают и логируют исключения, поэтому внешние `bool` в ряде случаев всегда `true` (8.1, 8.2). Конструкторы `NetworksTeacher` и `RLManager` при ошибке пишут в лог и выходят, оставляя `_net == null`: `CreateNetwork` возвращает `true`, а следующий `Handle` вернёт `null` ([NetworkTeacher.cs:40-54](../NN.Eva/Core/NetworkTeacher.cs#L40-L54)).
+`catch { return false; }` и `catch { return null; }` скрывают причину сбоя от вызывающего кода. Внутренние методы сами перехватывают и логируют исключения, поэтому внешние `bool` в ряде случаев всегда `true` (8.1, 8.2). Конструкторы `NetworksTeacher` и `RLManager` при ошибке пишут в лог и выходят, оставляя `_net == null`: `CreateNetwork` возвращает `true`, а следующий `Handle` вернёт `null` ([NetworkTeacher.cs:40-54](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L40-L54)).
 
 **Что сделать:** исключения конкретных типов (`InvalidDataException`, `ArgumentException`, собственный базовый тип библиотеки) или явный результат с причиной (`TrainingResult`); методы `TryXxx` там, где сбой — ожидаемая ситуация.
 
@@ -1052,10 +1054,10 @@ transaction.Commit();
 
 ### 12.2. Логгер
 
-**Важность: средняя.** [Logger.cs](../NN.Eva/Services/Logger.cs)
+**Важность: средняя.** [Logger.cs](../NN.Eva.Legacy/Services/Logger.cs)
 
-- Каждое сообщение пишется в отдельный файл ([Logger.cs:169-174](../NN.Eva/Services/Logger.cs#L169-L174)): при недоступной БД или ошибке в цикле создаются тысячи файлов.
-- Пишется только `ex.Message`, без стека и внутренних исключений ([Logger.cs:71](../NN.Eva/Services/Logger.cs#L71)).
+- Каждое сообщение пишется в отдельный файл ([Logger.cs:169-174](../NN.Eva.Legacy/Services/Logger.cs#L169-L174)): при недоступной БД или ошибке в цикле создаются тысячи файлов.
+- Пишется только `ex.Message`, без стека и внутренних исключений ([Logger.cs:71](../NN.Eva.Legacy/Services/Logger.cs#L71)).
 - `GetErrorTextByType` и `GetWarningTextByType` печатают в консоль и меняют её цвет — побочный эффект в методе-«получателе».
 - Предупреждения пишутся в каталог ошибок, первая генерация памяти помечается как `[ERROR]`.
 - Каталоги логов задаются относительно текущего каталога процесса и с `\` (см. 10.1).
@@ -1079,7 +1081,7 @@ transaction.Commit();
 
 **Важность: средняя.**
 
-`Console.WriteLine` и смена `Console.ForegroundColor` встречаются повсюду. Отчёты и логи создаются в текущем каталоге ([NetworkTeacher.cs:291](../NN.Eva/Core/NetworkTeacher.cs#L291), [DatasetChecker.cs:146-158](../NN.Eva/Services/DatasetChecker.cs#L146-L158)). Для GUI, сервисов и тестов это шум и неожиданные файлы. Консольный вывод должен быть опциональным — через логгер или колбэк.
+`Console.WriteLine` и смена `Console.ForegroundColor` встречаются повсюду. Отчёты и логи создаются в текущем каталоге ([NetworkTeacher.cs:291](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L291), [DatasetChecker.cs:146-158](../NN.Eva.Legacy/Services/DatasetChecker.cs#L146-L158)). Для GUI, сервисов и тестов это шум и неожиданные файлы. Консольный вывод должен быть опциональным — через логгер или колбэк.
 
 **Решение (в рамках 1.x):** в библиотеке не осталось `Console.WriteLine` и смены цвета вне `Logger`, кроме устаревших методов `ServiceWeightsGenerator`, которые читают структуру сети с консоли. Все сообщения — через `Logger.Info`, `Success`, `Problem` и `InfoParts` (строка ответов сети на тестовых векторах). Консоль — только вывод по умолчанию: с `Logger.Target` ничего не печатается и не пишется в `.logs`, результаты обучения уходят в логгер одним сообщением. Текст передаётся логгеру как готовая строка, а не как шаблон.
 
@@ -1091,7 +1093,7 @@ transaction.Commit();
 
 - `throw ex;` теряет стек вызовов ([ServiceEvaRL.cs:136](../NN.Eva.RL/ServiceEvaRL.cs#L136), [RLManager.cs:103](../NN.Eva.RL/Services/RLManager.cs#L103)); сами блоки `catch (Exception ex) { throw ex; }` не нужны.
 - `throw new Exception(...)` с общим типом ([ServiceEvaRL.cs:115](../NN.Eva.RL/ServiceEvaRL.cs#L115), [ServiceEvaRL.cs:152](../NN.Eva.RL/ServiceEvaRL.cs#L152), [RLManager.cs:217](../NN.Eva.RL/Services/RLManager.cs#L217)).
-- `ref string errorText` и `ref string errorMessage` с маркером `"no_errors"` вместо исключений или результата через `out` ([NeuralNetwork.cs:57](../NN.Eva/Core/NeuralNetwork.cs#L57), [DatasetChecker.cs:70](../NN.Eva/Services/DatasetChecker.cs#L70), [DatasetChecker.cs:92](../NN.Eva/Services/DatasetChecker.cs#L92)).
+- `ref string errorText` и `ref string errorMessage` с маркером `"no_errors"` вместо исключений или результата через `out` ([NeuralNetwork.cs:57](../NN.Eva.Legacy/Core/NeuralNetwork.cs#L57), [DatasetChecker.cs:70](../NN.Eva.Legacy/Services/DatasetChecker.cs#L70), [DatasetChecker.cs:92](../NN.Eva.Legacy/Services/DatasetChecker.cs#L92)).
 
 **Решение (в рамках 1.x):**
 
@@ -1236,7 +1238,7 @@ transaction.Commit();
 
 ### 14.4. Пакет NuGet
 
-**Важность: средняя.** [NN.Eva.csproj](../NN.Eva/NN.Eva.csproj); проверено содержимое собранного `NN.Eva.1.0.3.5.nupkg`.
+**Важность: средняя.** [NN.Eva.csproj](../NN.Eva.Legacy/NN.Eva.Legacy.csproj); проверено содержимое собранного `NN.Eva.1.0.3.5.nupkg`.
 
 - Ломающие изменения публичного API выпущены в «ревизионной» версии 1.0.3.4 → 1.0.3.5 (см. 3.2). Четырёхкомпонентная версия не соответствует SemVer.
 - В nuspec нет лицензии (в репозитории MIT, но `PackageLicenseExpression` не задан), README, иконки, XML-документации (`GenerateDocumentationFile`), символов и SourceLink.
@@ -1293,13 +1295,13 @@ transaction.Commit();
 **Важность: низкая.**
 
 - Имя класса не совпадает с именем файла: `NetworksTeacher` в `NetworkTeacher.cs`.
-- **Кириллическая «с» в английском слове `cheсking`** в четырёх местах ([NetworkTeacher.cs:196](../NN.Eva/Core/NetworkTeacher.cs#L196), [NetworkTeacher.cs:226](../NN.Eva/Core/NetworkTeacher.cs#L226), [NetworkTeacher.cs:257](../NN.Eva/Core/NetworkTeacher.cs#L257), [RLManager.cs:389](../NN.Eva.RL/Services/RLManager.cs#L389)): поиск по `checking` эти строки не находит. Исправлено: строки видны в выводе примера (пункт 14.3).
-- Опечатки: «Ицициализация» ([NetworkTeacher.cs:48](../NN.Eva/Core/NetworkTeacher.cs#L48), [RLManager.cs:56](../NN.Eva.RL/Services/RLManager.cs#L56), [RLManager.cs:81](../NN.Eva.RL/Services/RLManager.cs#L81)), `Fantom` (Phantom), `Backuping`, `Concatinate`, `mutlithreaded`, `corrent`, `Chack`, `intialize`, `inputed`, `readedLine`. Слово «Abort» используется в значении «удалить».
-- Нарушения соглашений об именовании: приватное поле `Iteration` ([SingleNetworkTeacher.cs:30](../NN.Eva/Core/SingleNetworkTeacher.cs#L30)), `_RLManager`, публичные поля с `_` в `TrainObject`, параметр `RLConfigModel` с именем типа.
+- **Кириллическая «с» в английском слове `cheсking`** в четырёх местах ([NetworkTeacher.cs:196](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L196), [NetworkTeacher.cs:226](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L226), [NetworkTeacher.cs:257](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L257), [RLManager.cs:389](../NN.Eva.RL/Services/RLManager.cs#L389)): поиск по `checking` эти строки не находит. Исправлено: строки видны в выводе примера (пункт 14.3).
+- Опечатки: «Ицициализация» ([NetworkTeacher.cs:48](../NN.Eva.Legacy/Core/NetworkTeacher.cs#L48), [RLManager.cs:56](../NN.Eva.RL/Services/RLManager.cs#L56), [RLManager.cs:81](../NN.Eva.RL/Services/RLManager.cs#L81)), `Fantom` (Phantom), `Backuping`, `Concatinate`, `mutlithreaded`, `corrent`, `Chack`, `intialize`, `inputed`, `readedLine`. Слово «Abort» используется в значении «удалить».
+- Нарушения соглашений об именовании: приватное поле `Iteration` ([SingleNetworkTeacher.cs:30](../NN.Eva.Legacy/Core/SingleNetworkTeacher.cs#L30)), `_RLManager`, публичные поля с `_` в `TrainObject`, параметр `RLConfigModel` с именем типа.
 - Комментарии написаны вперемешку на русском и английском — стоит выбрать один язык.
 - Магические числа: смещения 0,5 и −1, допуск 0,02, затухание 150 000, период вывода 500, параметры ГА, высота картинки 75 px, начальное значение 5,0. Их стоит вынести в именованные константы или конфигурацию.
 - `GetMaxIndex` можно записать одним проходом ([RLManager.cs:176-189](../NN.Eva.RL/Services/RLManager.cs#L176-L189)).
-- `ArgumentOutOfRangeException(nameof(value), ...)` → `nameof(ValidationSetSize)` ([TrainingConfiguration.cs:36](../NN.Eva/Models/TrainingConfiguration.cs#L36)).
+- `ArgumentOutOfRangeException(nameof(value), ...)` → `nameof(ValidationSetSize)` ([TrainingConfiguration.cs:36](../NN.Eva.Legacy/Models/TrainingConfiguration.cs#L36)).
 
 ---
 

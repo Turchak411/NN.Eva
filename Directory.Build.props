@@ -21,9 +21,12 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
-  <!-- The packages: NN.Eva and NN.Eva.RL. The tests and the example are not packed -->
+  <!--
+    The packages: NN.Eva (the core of 2.0), NN.Eva.Legacy (the API of 1.x, docs/GENERATIVE_PLAN.md, 0.5) and NN.Eva.RL.
+    The tests and the example are not packed
+  -->
   <PropertyGroup>
-    <IsNNEvaPackage Condition="'$(MSBuildProjectName)' == 'NN.Eva' or '$(MSBuildProjectName)' == 'NN.Eva.RL'">true</IsNNEvaPackage>
+    <IsNNEvaPackage Condition="'$(MSBuildProjectName)' == 'NN.Eva' or '$(MSBuildProjectName)' == 'NN.Eva.Legacy' or '$(MSBuildProjectName)' == 'NN.Eva.RL'">true</IsNNEvaPackage>
     <IsPackable Condition="'$(IsNNEvaPackage)' != 'true'">false</IsPackable>
   </PropertyGroup>
 
@@ -37,12 +40,12 @@
     <LangVersion>14.0</LangVersion>
 
     <!--
-      Nullable reference types. In the packages - only the analysis of the code ("warnings"): the public API stays
-      without annotations, they change the contract for the users and are planned for 2.0 (docs/IMPROVEMENTS.md, section 11).
-      In the tests and the example - "enable"
+      Nullable reference types. In the packages of 1.x (NN.Eva.Legacy, NN.Eva.RL) - only the analysis of the code ("warnings"):
+      their public API stays without annotations, they would change the contract for the users. The core NN.Eva is written
+      with the annotations from the start (docs/IMPROVEMENTS.md, section 11). In the tests and the example - "enable"
     -->
     <Nullable Condition="'$(IsNNEvaPackage)' == 'true'">warnings</Nullable>
-    <Nullable Condition="'$(IsNNEvaPackage)' != 'true'">enable</Nullable>
+    <Nullable Condition="'$(IsNNEvaPackage)' != 'true' or '$(MSBuildProjectName)' == 'NN.Eva'">enable</Nullable>
 
     <!--
       .NET analyzers (CA rules) for both platforms, the set "recommended" of the SDK 10. The version of the set is fixed:
@@ -78,7 +81,26 @@
       baseline until 2.0.0 is released; then PackageValidationBaselineVersion is 2.0.0 (docs/RELEASING.md)
     -->
     <EnablePackageValidation>true</EnablePackageValidation>
+
+    <!-- Report known vulnerabilities in transitive dependencies too, not only in direct ones -->
+    <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
+
+  <!--
+    A package depends on exactly the same version of the packages of this repository (for example, [2.0.0-preview.1]),
+    not on "this version or newer": NN.Eva.RL uses the internal API of NN.Eva.Legacy (InternalsVisibleTo), which may change
+    in any version, and the packages are released together with one version (docs/RELEASING.md).
+    Before, the target was in NN.Eva.RL.csproj
+  -->
+  <Target Name="PinNNEvaPackageVersion" AfterTargets="_GetProjectReferenceVersions" Condition="'$(IsNNEvaPackage)' == 'true'">
+    <ItemGroup>
+      <_NNEvaExactVersions Include="@(_ProjectReferencesWithVersions)">
+        <ProjectVersion>[%(_ProjectReferencesWithVersions.ProjectVersion)]</ProjectVersion>
+      </_NNEvaExactVersions>
+      <_ProjectReferencesWithVersions Remove="@(_ProjectReferencesWithVersions)" />
+      <_ProjectReferencesWithVersions Include="@(_NNEvaExactVersions)" />
+    </ItemGroup>
+  </Target>
 
   <!-- The paths in the symbols do not depend on the machine of the build -->
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">

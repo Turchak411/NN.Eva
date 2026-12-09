@@ -70,8 +70,10 @@ dotnet_naming_rule.interfaces_prefix.symbols = interfaces
 dotnet_naming_rule.interfaces_prefix.style = interface_prefix
 dotnet_naming_rule.interfaces_prefix.severity = suggestion
 
-# .NET analyzers (Directory.Build.props: AnalysisLevel 10.0-recommended, warnings are errors).
-# Disabled for 1.x - with the reasons; the rest of the set is on
+# .NET analyzers (Directory.Build.props: AnalysisLevel 10.0-recommended, warnings are errors): the whole set is on.
+# The new core (NN.Eva) is checked by all of them; the rules disabled for the code of 1.x are in the next section
+[{NN.Eva.Legacy,NN.Eva.RL}/**.cs]
+# Disabled for the code of 1.x (NN.Eva.Legacy and NN.Eva.RL) - with the reasons; the rest of the set is on
 
 # Public instance and static fields (NeuronRProp, LayerRProp, NeuralNetworkRProp, TrainObject, FileManager): they are the
 # public API of 1.x, a field turned into a property breaks the compiled code of the users. Properties - in 2.0

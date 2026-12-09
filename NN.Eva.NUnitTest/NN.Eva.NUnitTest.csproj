@@ -35,7 +35,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" />
+    <!-- The tests of 1.x; the tests of the new core will be in NN.Eva.Tests (docs/GENERATIVE_PLAN.md, 0.4) -->
+    <ProjectReference Include="..\NN.Eva.Legacy\NN.Eva.Legacy.csproj" />
     <ProjectReference Include="..\NN.Eva.RL\NN.Eva.RL.csproj" />
   </ItemGroup>
 

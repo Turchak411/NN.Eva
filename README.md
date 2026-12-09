@@ -1,26 +1,33 @@
 # NN.Eva
 
-Библиотека полносвязной нейронной сети (feed-forward) для .NET: создание сети, обучение на датасетах из файлов, сохранение памяти сети в файл или MySQL. Пакет NN.Eva.RL добавляет агента обучения с подкреплением на основе той же сети.
+Нейронные сети для .NET без нативных зависимостей. Сейчас идёт разработка версии 2.0 ([план](https://github.com/Turchak411/NN.Eva/blob/master/docs/GENERATIVE_PLAN.md)): новое ядро пишется в пакете NN.Eva. API 1.x — полносвязная сеть, обучение на датасетах из файлов, сохранение памяти сети в файл или MySQL — перенесён в пакет NN.Eva.Legacy. Пакет NN.Eva.RL добавляет агента обучения с подкреплением на сети 1.x.
 
 ## Пакеты и платформы
 
 | Пакет | Что внутри |
 |---|---|
-| NN.Eva | Сеть (`ServiceEvaNN`), алгоритмы обучения BProp, RProp, ParallelRProp и генетический алгоритм, сохранение памяти в файл и БД |
-| NN.Eva.RL | Агент RL (`ServiceEvaRL`), см. [docs/RL.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RL.md) |
+| NN.Eva | Ядро 2.0. В разработке, публичного API пока нет. В 1.x в этом пакете был API 1.x |
+| NN.Eva.Legacy | API 1.x: сеть (`ServiceEvaNN`), алгоритмы обучения BProp, RProp, ParallelRProp и генетический алгоритм, сохранение памяти в файл и БД. Появился в 2.0, удаляется в 3.0 |
+| NN.Eva.RL | Агент RL на сети 1.x (`ServiceEvaRL`), см. [docs/RL.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RL.md) |
 
-Целевые платформы: `netstandard2.0` (.NET Framework, .NET Core, .NET 5+) и `net10.0`. Библиотека работает на Windows и Linux. Зависимости: MySql.Data (сохранение в БД) и Microsoft.Extensions.Logging.Abstractions (логирование).
+Целевые платформы: `netstandard2.0` (.NET Framework, .NET Core, .NET 5+) и `net10.0`. Библиотека работает на Windows и Linux. У NN.Eva внешних зависимостей нет. Зависимости NN.Eva.Legacy: MySql.Data (сохранение в БД) и Microsoft.Extensions.Logging.Abstractions (логирование).
 
 ```sh
-dotnet add package NN.Eva
-dotnet add package NN.Eva.RL   # агент RL; ставит NN.Eva той же версии
+dotnet add package NN.Eva.Legacy --prerelease   # API 1.x в 2.0; ставит NN.Eva той же версии
+dotnet add package NN.Eva.RL --prerelease       # агент RL; ставит NN.Eva.Legacy той же версии
 ```
 
-NN.Eva.RL пользуется внутренним API NN.Eva, поэтому зависит ровно от той же версии NN.Eva, а не от «этой или новее».
+Пакеты выпускаются вместе и зависят друг от друга ровно с той же версией, а не «этой или новее». NN.Eva.RL пользуется внутренним API NN.Eva.Legacy, а NN.Eva.Legacy будет импортировать память 1.x в модели NN.Eva.
 
-Версии следуют [семантическому версионированию](https://semver.org/lang/ru/): исправления повышают третье число, новое API и пометки `[Obsolete]` — второе, удаление устаревшего API — первое (2.0). При упаковке публичное API NN.Eva сравнивается с базовой версией своей major-ветки — для 1.x это 1.1.0: удалённый или изменённый член ломает `dotnet pack`.
+Последний выпуск 1.x — 1.1.0: в нём API 1.x находится в пакете NN.Eva (`dotnet add package NN.Eva --version 1.1.0`).
 
-## Быстрый старт
+### API 1.x в 2.0
+
+Пространства имён не изменились (`NN.Eva`, `NN.Eva.Models`, `NN.Eva.Services` и другие), поэтому код на API 1.x собирается с 2.0, если заменить ссылку на пакет NN.Eva ссылкой на NN.Eva.Legacy. Ссылку на NN.Eva.RL менять не нужно: он сам ставит NN.Eva.Legacy. Сборка теперь называется `NN.Eva.Legacy.dll`, поэтому код, собранный под 1.x, нужно пересобрать. Члены, помеченные в 1.x `[Obsolete]` (предупреждение CS0618), к выпуску 2.0.0 удаляются. Что их заменяет, описано в [docs/MIGRATION.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/MIGRATION.md).
+
+Версии следуют [семантическому версионированию](https://semver.org/lang/ru/): исправления повышают третье число, новое API и пометки `[Obsolete]` — второе, удаление устаревшего API — первое (2.0). При упаковке публичное API сравнивается с базовой версией своей major-ветки — для 1.x это 1.1.0, для 2.x будет 2.0.0: удалённый или изменённый член ломает `dotnet pack`.
+
+## Быстрый старт (API 1.x)
 
 Датасеты — текстовые файлы: одна строка — один пример, числа через пробел в инвариантной культуре (`0.25 0.5`). Строки входного и выходного файлов идут в одном порядке.
 
@@ -87,10 +94,10 @@ dotnet run --project NN.Eva.Test -- rl   # агент RL
 Пакеты собирает `dotnet pack` (при сборке они больше не создаются):
 
 ```sh
-dotnet pack NN.Eva.sln -c Release -o artifacts   # NN.Eva и NN.Eva.RL, с .snupkg
+dotnet pack NN.Eva.sln -c Release -o artifacts   # NN.Eva, NN.Eva.Legacy и NN.Eva.RL, с .snupkg
 ```
 
-Версия задаётся в [Directory.Build.props](https://github.com/Turchak411/NN.Eva/blob/master/Directory.Build.props), общей для обоих пакетов. Пакеты для nuget.org собирает CI по тегу `version-X.Y.Z`, а загружаются они вручную — порядок выпуска описан в [docs/RELEASING.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RELEASING.md). В пакеты входят README, XML-документация для IntelliSense, символы и SourceLink — отладчик открывает исходники библиотеки с GitHub.
+Версия задаётся в [Directory.Build.props](https://github.com/Turchak411/NN.Eva/blob/master/Directory.Build.props), общей для всех пакетов. Пакеты для nuget.org собирает CI по тегу `version-X.Y.Z`, а загружаются они вручную — порядок выпуска описан в [docs/RELEASING.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RELEASING.md). В пакеты входят README, XML-документация для IntelliSense, символы и SourceLink — отладчик открывает исходники библиотеки с GitHub.
 
 ## Документация
 

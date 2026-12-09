@@ -7,7 +7,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NN.Eva.RL\NN.Eva.RL.csproj" />
-    <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" />
+    <!-- The example of the API of 1.x; the examples of the new core will be in NN.Eva.Examples (docs/GENERATIVE_PLAN.md, 0.4) -->
+    <ProjectReference Include="..\NN.Eva.Legacy\NN.Eva.Legacy.csproj" />
   </ItemGroup>
 
 </Project>

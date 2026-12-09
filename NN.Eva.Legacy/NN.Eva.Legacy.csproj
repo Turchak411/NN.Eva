@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- netstandard2.0 - .NET Framework 4.6.1+ and Unity; net10.0 - the current LTS -->
+    <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+    <!--
+      The API of NN.Eva 1.x in 2.x (docs/GENERATIVE_PLAN.md, 0.5): the code moved here from NN.Eva without changes
+      of the namespaces, so the code of the users builds with a reference to this package. The package NN.Eva is the new core.
+      The version, authors, license and other properties of the package are in Directory.Build.props
+    -->
+    <Description>The API of NN.Eva 1.x for NN.Eva 2.x: feed-forward neural network, training by backpropagation, RProp, parallel RProp and a genetic algorithm on datasets from files; the memory of the network in a file or MySQL. Removed in 3.0: the new API is in the package NN.Eva.</Description>
+    <PackageTags>AI ArtificialIntelligence ML MachineLearning NN NeuralNetwork NeuralNetworks FeedForward Backpropagation RProp GeneticAlgorithm Legacy</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NN.Eva.NUnitTest" />
+    <InternalsVisibleTo Include="NN.Eva.RL" />
+  </ItemGroup>
+
+  <!--
+    The new core: the importer of the memory of 1.x (docs/GENERATIVE_PLAN.md, 7.2) makes models of it.
+    The package depends on exactly the same version of NN.Eva (Directory.Build.props)
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" />
+  </ItemGroup>
+
+  <!--
+    Versions are minimums (no [x] brackets), so consumers of the package can move to newer patched versions themselves.
+    MySql.Data 9.2.0 is the lowest version without vulnerable transitive dependencies
+    (8.x and 9.0-9.1 pull vulnerable System.Text.Json or BouncyCastle.Cryptography).
+    The database driver and the logging abstractions are the only dependencies of 1.x: System.Drawing.Common (image of the similarity report)
+    and System.Management (processor of the training log) worked on Windows only; they are replaced by PngWriter and RuntimeInformation.
+    MySql.Data is not a dependency of the new core (review 9.4): models of the core are stored in a database by a separate package
+    (docs/IMPROVEMENTS.md, section 10).
+    Microsoft.Extensions.Logging.Abstractions 2.1.1 is the lowest version with ILogger and NullLogger for netstandard2.0,
+    and it has no dependencies of its own: Logger.Target receives the messages of the library (ILogger of the application).
+  -->
+  <ItemGroup>
+    <PackageReference Include="MySql.Data" Version="9.2.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="2.1.1" />
+  </ItemGroup>
+
+</Project>
