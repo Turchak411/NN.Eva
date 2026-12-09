@@ -45,6 +45,15 @@ jobs:
           --logger trx --results-directory TestResults
           --collect "XPlat Code Coverage"
 
+      # .NET Framework 4.8 in a 32-bit process: its JIT computes floating-point numbers on x87, the most fragile case
+      # for the same numbers of RandomGenerator on every runtime (docs/GENERATIVE_PLAN.md, 1.2). The step above is x64
+      - name: Test the core (.NET Framework x86)
+        if: runner.os == 'Windows'
+        run: >-
+          dotnet test NN.Eva.Tests --configuration Release --no-build --framework net48
+          --logger "trx;LogFileName=core-net48-x86.trx" --results-directory TestResults
+          -- RunConfiguration.TargetPlatform=x86
+
       # The examples exit with a non-zero code if they fail:
       - name: Run the example of the network
         run: dotnet run --project NN.Eva.Test --configuration Release --no-build -- nn
@@ -79,7 +88,7 @@ jobs:
       # The tests are rebuilt, so this step goes after all steps that use the build of the solution (--no-build)
       - name: Test the core (netstandard2.0)
         run: >-
-          dotnet test NN.Eva.Tests --configuration Release -p:CoreTargetFramework=netstandard2.0
+          dotnet test NN.Eva.Tests --configuration Release --framework net10.0 -p:CoreTargetFramework=netstandard2.0
           --logger "trx;LogFileName=core-netstandard2.0.trx" --results-directory TestResults
 
       - name: Upload the test results and coverage

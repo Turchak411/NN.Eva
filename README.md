@@ -83,7 +83,7 @@ NN.Eva.Services.Logger.Target = loggerFactory.CreateLogger("NN.Eva");
 dotnet build NN.Eva.sln
 dotnet test NN.Eva.NUnitTest   # тесты API 1.x
 dotnet test NN.Eva.Tests       # тесты ядра 2.0
-dotnet test NN.Eva.Tests -p:CoreTargetFramework=netstandard2.0   # они же со сборкой ядра для netstandard2.0
+dotnet test NN.Eva.Tests -f net10.0 -p:CoreTargetFramework=netstandard2.0   # они же со сборкой ядра для netstandard2.0
 
 dotnet run --project NN.Eva.Test -- nn   # прогноз ряда (по умолчанию)
 dotnet run --project NN.Eva.Test -- rl   # агент RL

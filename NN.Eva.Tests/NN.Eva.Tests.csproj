@@ -9,9 +9,11 @@
     <!--
       On Windows the tests run on .NET Framework 4.8 too, with the netstandard2.0 build of the core: the runtime of
       .NET Framework, not only the code of the build (docs/GENERATIVE_PLAN.md, 1.2). Linux has no .NET Framework.
-      Not with -p:CoreTargetFramework (below): net48 uses the netstandard2.0 build anyway
+      The list does not depend on -p:CoreTargetFramework (below): otherwise a run with it would restore the packages
+      without net48, and a later build without restore would fail (NETSDK1005). Run it with -f net10.0:
+      net48 uses the netstandard2.0 build of the core anyway
     -->
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(CoreTargetFramework)' == ''">net10.0;net48</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">net10.0;net48</TargetFrameworks>
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>

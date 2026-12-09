@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace NN.Eva
 {
@@ -8,15 +10,23 @@ namespace NN.Eva
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The same seed gives the same sequence on every platform and runtime: .NET Framework, .NET, Mono and Unity.
-    /// The generator uses integer arithmetic, and the normal distribution uses only addition, multiplication, division
-    /// and the square root of <see cref="double"/>, which IEEE 754 defines exactly. <see cref="Random"/> does not give
-    /// this: its algorithm differs between the versions of .NET.
+    /// The same seed gives the same sequence on the runtimes that compute <see cref="double"/> as IEEE 754 defines.
+    /// The integers and <see cref="NextFloat()"/> are made by integer arithmetic. The numbers of a range and of the normal
+    /// distribution use only addition, multiplication, division and the square root of <see cref="double"/>, which
+    /// IEEE 754 defines exactly, and not <see cref="Math.Log(double)"/>, whose last bit depends on the runtime.
+    /// The tests check this on .NET and on .NET Framework, x64 and x86. A compiler that fuses <c>a · b + c</c> into
+    /// one instruction (FMA), as C++ in IL2CPP of Unity may, can change the last bit of the floating-point numbers.
+    /// <see cref="Random"/> does not give the same sequence: its algorithm differs between the versions of .NET.
     /// </para>
     /// <para>
     /// Derived streams: <see cref="DeriveSeed(long, long)"/> makes the seed of an independent stream from a seed and
     /// a key, for example the number of the step, and <see cref="Reset(long)"/> restarts a generator at it. Neither
     /// allocates memory, so a pass can keep one generator and restart it on every step.
+    /// </para>
+    /// <para>
+    /// The first key of a derivation is the purpose of the stream, for example shuffling or dropout: so the epoch 3 of
+    /// shuffling and the step 3 of dropout do not get the same stream. The purposes are random 64-bit constants, not
+    /// 0, 1, 2: a derivation without the purpose, <c>DeriveSeed(seed, step)</c>, then does not coincide with a purpose.
     /// </para>
     /// <para>
     /// The state of a generator can't be saved. Reproducible training, including training resumed from a checkpoint,
@@ -44,6 +54,11 @@ namespace NN.Eva
         /// </summary>
         private const double Sqrt2 = 1.4142135623730951;
         private const double Ln2 = 0.69314718055994531;
+
+        /// <summary>
+        /// 2^-1022, the least positive normal double
+        /// </summary>
+        private const double MinNormalDouble = 2.2250738585072014E-308;
 
         private ulong _s0;
         private ulong _s1;
@@ -103,9 +118,9 @@ namespace NN.Eva
         /// give unrelated streams; different keys of one seed give different seeds
         /// </summary>
         /// <remarks>
-        /// The derivation can be repeated: (seed, step, block) is <c>DeriveSeed(DeriveSeed(seed, step), block)</c>.
-        /// Different uses of one seed, for example shuffling by the number of the epoch and dropout by the number of
-        /// the step, take a different first key, so that the epoch 3 and the step 3 do not get the same stream
+        /// The derivation can be repeated: (seed, purpose, step, block) is <c>DeriveSeed(seed, purpose, step, block)</c>,
+        /// the same as <c>DeriveSeed(DeriveSeed(DeriveSeed(seed, purpose), step), block)</c>. The first key is the purpose
+        /// of the stream (see <see cref="RandomGenerator"/>)
         /// </remarks>
         public static long DeriveSeed(long seed, long key)
         {
@@ -115,11 +130,21 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// Seed of the stream derived from the seed by two keys: <c>DeriveSeed(DeriveSeed(seed, key1), key2)</c>
+        /// Seed of the stream derived from the seed by two keys: <c>DeriveSeed(DeriveSeed(seed, key1), key2)</c>,
+        /// for example (purpose, step)
         /// </summary>
         public static long DeriveSeed(long seed, long key1, long key2)
         {
             return DeriveSeed(DeriveSeed(seed, key1), key2);
+        }
+
+        /// <summary>
+        /// Seed of the stream derived from the seed by three keys:
+        /// <c>DeriveSeed(DeriveSeed(DeriveSeed(seed, key1), key2), key3)</c>, for example (purpose, step, block)
+        /// </summary>
+        public static long DeriveSeed(long seed, long key1, long key2, long key3)
+        {
+            return DeriveSeed(DeriveSeed(DeriveSeed(seed, key1), key2), key3);
         }
 
         /// <summary>
@@ -181,10 +206,11 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// Uniform float in [<paramref name="minInclusive"/>, <paramref name="maxExclusive"/>)
+        /// Uniform float in [<paramref name="minInclusive"/>, <paramref name="maxExclusive"/>): every float of the range
+        /// with the probability proportional to the distance to the next float. Consumes one 64-bit output
         /// </summary>
-        /// <exception cref="ArgumentException">A bound is not finite, or <paramref name="maxExclusive"/> is not greater
-        /// than <paramref name="minInclusive"/></exception>
+        /// <exception cref="ArgumentOutOfRangeException">A bound is not finite, or <paramref name="maxExclusive"/> is not
+        /// greater than <paramref name="minInclusive"/></exception>
         public float NextFloat(float minInclusive, float maxExclusive)
         {
             CheckRange(minInclusive, maxExclusive);
@@ -214,10 +240,12 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// Number of the normal distribution with the mean and the standard deviation
+        /// Number of the normal distribution with the mean and the standard deviation. Computed in double and rounded
+        /// to float: near the limits of float, for example with the standard deviation <see cref="float.MaxValue"/>,
+        /// the result may be infinite
         /// </summary>
-        /// <exception cref="ArgumentException">The mean is not finite</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The standard deviation is negative or not finite</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The mean is not finite, or the standard deviation is negative or
+        /// not finite</exception>
         public float NextNormal(float mean, float standardDeviation)
         {
             CheckNormal(mean, standardDeviation);
@@ -229,8 +257,8 @@ namespace NN.Eva
         /// Fills the span with uniform numbers in [<paramref name="minInclusive"/>, <paramref name="maxExclusive"/>):
         /// the same numbers as the same count of calls of <see cref="NextFloat(float, float)"/>
         /// </summary>
-        /// <exception cref="ArgumentException">A bound is not finite, or <paramref name="maxExclusive"/> is not greater
-        /// than <paramref name="minInclusive"/></exception>
+        /// <exception cref="ArgumentOutOfRangeException">A bound is not finite, or <paramref name="maxExclusive"/> is not
+        /// greater than <paramref name="minInclusive"/></exception>
         public void FillUniform(Span<float> destination, float minInclusive, float maxExclusive)
         {
             CheckRange(minInclusive, maxExclusive);
@@ -243,10 +271,10 @@ namespace NN.Eva
 
         /// <summary>
         /// Fills the span with numbers of the normal distribution: the same numbers as the same count of calls of
-        /// <see cref="NextNormal(float, float)"/>
+        /// <see cref="NextNormal(float, float)"/>, which may be infinite near the limits of float
         /// </summary>
-        /// <exception cref="ArgumentException">The mean is not finite</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The standard deviation is negative or not finite</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The mean is not finite, or the standard deviation is negative or
+        /// not finite</exception>
         public void FillNormal(Span<float> destination, float mean, float standardDeviation)
         {
             CheckNormal(mean, standardDeviation);
@@ -272,10 +300,13 @@ namespace NN.Eva
         /// <summary>
         /// Natural logarithm of a positive normal finite double by addition, multiplication and division only:
         /// unlike <see cref="Math.Log(double)"/>, the result does not depend on the runtime and its C library.
-        /// The error is within a few units in the last place
+        /// The error is within a few units in the last place. Other arguments (zero, negative, subnormal, NaN,
+        /// infinity) give a wrong result: they are not checked in Release, the polar method never passes them
         /// </summary>
         internal static double DeterministicLog(double x)
         {
+            Debug.Assert(x >= MinNormalDouble && x <= double.MaxValue, "The argument must be a positive normal finite double.");
+
             // x = m · 2^e with m in [√½, √2): m - 1 is exact, and t = (m - 1) / (m + 1) is within ±0.1716
             long bits = BitConverter.DoubleToInt64Bits(x);
             int exponent = (int)((bits >> 52) & 0x7FF) - 1023;
@@ -337,18 +368,45 @@ namespace NN.Eva
             return u * factor;
         }
 
+        /// <summary>
+        /// The number of the range rounded down to float: then every float gets the part of the range up to the next
+        /// float, the lower bound too. Rounding to the nearest float would give the lower bound only half of it and
+        /// could give the upper bound
+        /// </summary>
         private float NextFloatInRange(float minInclusive, float maxExclusive)
         {
-            while (true)
-            {
-                // In double the width of the range does not overflow. Rounding to float may give maxExclusive:
-                // then the number is drawn again, which keeps the distribution uniform on the rest of the range
-                float value = (float)(minInclusive + ((double)maxExclusive - minInclusive) * NextFloat());
-                if (value < maxExclusive)
-                {
-                    return value;
-                }
-            }
+            // In double the width w of the range does not overflow. value < maxExclusive: 1 - NextFloat() is at least
+            // 2^-24, so value is below maxExclusive by at least 2^-24 · w. Two different floats differ by at least
+            // 2^-24 of each, so both bounds are at most 2^24 · w, and the rounding errors of double are about
+            // 2^-53 · (2^24 · w) = 2^-29 · w: less than the margin
+            double value = minInclusive + ((double)maxExclusive - minInclusive) * NextFloat();
+            float result = (float)value;
+            return result > value ? PreviousFloat(result) : result;
+        }
+
+        /// <summary>
+        /// The float before a finite float that is greater than <see cref="float.MinValue"/> and is not +0: rounding
+        /// a negative double gives -0, not +0, so NextFloatInRange never passes +0. netstandard2.0 has neither
+        /// MathF.BitDecrement nor BitConverter.SingleToInt32Bits, so the bits are read through a union
+        /// </summary>
+        private static float PreviousFloat(float value)
+        {
+            var bits = new FloatBits { Value = value };
+            Debug.Assert(bits.Bits != 0, "+0 has no previous float of this kind.");
+
+            // Positive: a smaller magnitude; negative and -0: a greater one, -0 becomes the least negative float
+            bits.Bits += bits.Bits > 0 ? -1 : 1;
+            return bits.Value;
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        private struct FloatBits
+        {
+            [FieldOffset(0)]
+            public float Value;
+
+            [FieldOffset(0)]
+            public int Bits;
         }
 
         /// <summary>
@@ -380,20 +438,21 @@ namespace NN.Eva
 
         private static void CheckRange(float minInclusive, float maxExclusive)
         {
+            // ArgumentOutOfRangeException for every wrong number, as in NextInt: one type for the same kind of error
             if (float.IsNaN(minInclusive) || float.IsInfinity(minInclusive))
             {
-                throw new ArgumentException($"The lower bound {minInclusive} is not finite.", nameof(minInclusive));
+                throw new ArgumentOutOfRangeException(nameof(minInclusive), minInclusive, "The lower bound must be finite.");
             }
 
             if (float.IsNaN(maxExclusive) || float.IsInfinity(maxExclusive))
             {
-                throw new ArgumentException($"The upper bound {maxExclusive} is not finite.", nameof(maxExclusive));
+                throw new ArgumentOutOfRangeException(nameof(maxExclusive), maxExclusive, "The upper bound must be finite.");
             }
 
             if (maxExclusive <= minInclusive)
             {
-                throw new ArgumentException($"The upper bound {maxExclusive} must be greater than the lower bound {minInclusive}.",
-                                            nameof(maxExclusive));
+                throw new ArgumentOutOfRangeException(nameof(maxExclusive), maxExclusive,
+                                                      $"The upper bound must be greater than the lower bound {minInclusive}.");
             }
         }
 
@@ -401,7 +460,7 @@ namespace NN.Eva
         {
             if (float.IsNaN(mean) || float.IsInfinity(mean))
             {
-                throw new ArgumentException($"The mean {mean} is not finite.", nameof(mean));
+                throw new ArgumentOutOfRangeException(nameof(mean), mean, "The mean must be finite.");
             }
 
             // !(x >= 0) is true for NaN as well

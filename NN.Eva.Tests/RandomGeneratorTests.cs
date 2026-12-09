@@ -250,13 +250,66 @@ namespace NN.Eva.Tests
         [Test]
         public void NextFloat_AdjacentBounds_ReturnsLowerBound()
         {
-            // Between 1 and the next float there is nothing: the values rounded up to the upper bound are drawn again
+            // Between 1 and the next float there is nothing: every number of the range is rounded down to 1
             var random = new RandomGenerator(4);
             const float next = 1.00000012f;
 
             float[] values = Enumerable.Range(0, 1000).Select(_ => random.NextFloat(1, next)).ToArray();
 
             Assert.That(values, Is.All.EqualTo(1f));
+        }
+
+        [Test]
+        public void NextFloat_FourFloatsRange_LowerBoundAsOftenAsOthers()
+        {
+            // [1, 1 + 4 steps): rounded to the nearest float, 1 would get half of its share, 12.5% instead of 25%
+            const float step = 1f / (1 << 23);
+            var random = new RandomGenerator(21);
+            var counts = new int[4];
+            for (int i = 0; i < SampleCount; i++)
+            {
+                counts[(int)Math.Round((random.NextFloat(1, 1 + 4 * step) - 1) / step)]++;
+            }
+
+            // 25000 each, standard deviation ≈ 137
+            Assert.That(counts, Is.All.InRange(24300, 25700));
+        }
+
+        [TestCase(-1f, 0f)]
+        [TestCase(-3e-45f, 3e-45f)]
+        public void NextFloat_RangeAroundZero_NoNegativeZeroAndBelowUpperBound(float min, float max)
+        {
+            var random = new RandomGenerator(22);
+
+            float[] values = Enumerable.Range(0, 10_000).Select(_ => random.NextFloat(min, max)).ToArray();
+
+            Assert.That(values.Min(), Is.GreaterThanOrEqualTo(min));
+            Assert.That(values.Max(), Is.LessThan(max));
+            Assert.That(values.Count(v => v == 0 && Bits(v) >> 63 == 1), Is.Zero);   // the sign bit of -0
+        }
+
+        [Test]
+        public void NextFloat_InRange_ConsumesOneOutput()
+        {
+            var ranged = new RandomGenerator(23);
+            var raw = new RandomGenerator(23);
+            for (int i = 0; i < 1000; i++)
+            {
+                ranged.NextFloat(1, 1.00000012f);
+                raw.NextUInt64();
+            }
+
+            Assert.That(ranged.NextUInt64(), Is.EqualTo(raw.NextUInt64()));
+        }
+
+        [Test]
+        public void NextNormal_NearFloatLimit_MayBeInfinite()
+        {
+            var random = new RandomGenerator(24);
+
+            float[] values = Enumerable.Range(0, 100).Select(_ => random.NextNormal(0, float.MaxValue)).ToArray();
+
+            Assert.That(values.Count(float.IsInfinity), Is.Positive);
         }
 
         [Test]
@@ -438,9 +491,11 @@ namespace NN.Eva.Tests
         }
 
         [Test]
-        public void DeriveSeed_TwoKeys_SameAsRepeated()
+        public void DeriveSeed_SeveralKeys_SameAsRepeated()
         {
             Assert.That(RandomGenerator.DeriveSeed(42, 3, 5), Is.EqualTo(RandomGenerator.DeriveSeed(RandomGenerator.DeriveSeed(42, 3), 5)));
+            Assert.That(RandomGenerator.DeriveSeed(42, 3, 5, 7),
+                        Is.EqualTo(RandomGenerator.DeriveSeed(RandomGenerator.DeriveSeed(RandomGenerator.DeriveSeed(42, 3), 5), 7)));
         }
 
         [Test]
@@ -514,18 +569,18 @@ namespace NN.Eva.Tests
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextInt(5, 5))!.ParamName, Is.EqualTo("maxExclusive"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextInt(5, 4))!.ParamName, Is.EqualTo("maxExclusive"));
 
-            Assert.That(Assert.Throws<ArgumentException>(() => random.NextFloat(1, 1))!.ParamName, Is.EqualTo("maxExclusive"));
-            Assert.That(Assert.Throws<ArgumentException>(() => random.NextFloat(float.NaN, 1))!.ParamName, Is.EqualTo("minInclusive"));
-            Assert.That(Assert.Throws<ArgumentException>(() => random.NextFloat(0, float.PositiveInfinity))!.ParamName, Is.EqualTo("maxExclusive"));
-            Assert.That(Assert.Throws<ArgumentException>(() => random.NextFloat(0, float.NaN))!.ParamName, Is.EqualTo("maxExclusive"));
-            Assert.That(Assert.Throws<ArgumentException>(() => random.FillUniform(span, 2, 1))!.ParamName, Is.EqualTo("maxExclusive"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextFloat(1, 1))!.ParamName, Is.EqualTo("maxExclusive"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextFloat(float.NaN, 1))!.ParamName, Is.EqualTo("minInclusive"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextFloat(0, float.PositiveInfinity))!.ParamName, Is.EqualTo("maxExclusive"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextFloat(0, float.NaN))!.ParamName, Is.EqualTo("maxExclusive"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.FillUniform(span, 2, 1))!.ParamName, Is.EqualTo("maxExclusive"));
 
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextNormal(0, -1))!.ParamName, Is.EqualTo("standardDeviation"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextNormal(0, float.NaN))!.ParamName, Is.EqualTo("standardDeviation"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.FillNormal(span, 0, float.PositiveInfinity))!.ParamName,
                         Is.EqualTo("standardDeviation"));
-            Assert.That(Assert.Throws<ArgumentException>(() => random.NextNormal(float.NegativeInfinity, 1))!.ParamName, Is.EqualTo("mean"));
-            Assert.That(Assert.Throws<ArgumentException>(() => random.FillNormal(span, float.NaN, 1))!.ParamName, Is.EqualTo("mean"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.NextNormal(float.NegativeInfinity, 1))!.ParamName, Is.EqualTo("mean"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => random.FillNormal(span, float.NaN, 1))!.ParamName, Is.EqualTo("mean"));
         }
 
 #if NET
@@ -548,7 +603,7 @@ namespace NN.Eva.Tests
 
         private static void UseGenerator(RandomGenerator random, float[] values, int[] indices, int step)
         {
-            random.Reset(RandomGenerator.DeriveSeed(20, step, 3));
+            random.Reset(RandomGenerator.DeriveSeed(20, 0x5EED, step, 3));
             random.FillNormal(values, 0, 1);
             random.FillUniform(values, -1, 1);
             random.Shuffle<int>(indices);
