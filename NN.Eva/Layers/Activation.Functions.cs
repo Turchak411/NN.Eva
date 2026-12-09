@@ -3,8 +3,11 @@
 namespace NN.Eva.Layers
 {
     /// <summary>
-    /// The functions: one pattern for all. Compute and ComputeGradient get the whole data of the tensors; the arguments
-    /// are already checked by <see cref="Activation"/>. The simple loops are replaced by vector operations in 8.2
+    /// The functions: one pattern for all, one class for each function, without branches by the settings per element.
+    /// Compute and ComputeGradient get the whole data of the tensors; the arguments are already checked by
+    /// <see cref="Activation"/>. The simple loops are replaced by vector operations in 8.2.
+    /// The element-wise derivatives are computed by the input, not by the output: near saturation 1 − y loses
+    /// the digits of the derivative, which is small there
     /// </summary>
     public abstract partial class Activation
     {
@@ -87,7 +90,8 @@ namespace NN.Eva.Layers
         }
 
         /// <summary>
-        /// y = σ(x), y' = y·(1 − y)
+        /// y = σ(x), y' = σ(x)·σ(−x): by x, not y·(1 − y) by the output as in PyTorch, which gives 0 instead of
+        /// 4·10⁻⁸ at x = 17
         /// </summary>
         private sealed class SigmoidActivation : Activation
         {
@@ -107,15 +111,17 @@ namespace NN.Eva.Layers
             private protected override void ComputeGradient(
                 ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> outputGradient, Span<float> inputGradient, int rowLength)
             {
-                for (int i = 0; i < y.Length; i++)
+                for (int i = 0; i < x.Length; i++)
                 {
-                    inputGradient[i] = outputGradient[i] * y[i] * (1 - y[i]);
+                    Sigmoids(x[i], out float positive, out float negative);
+                    inputGradient[i] = outputGradient[i] * (positive * negative);
                 }
             }
         }
 
         /// <summary>
-        /// y = tanh(x), y' = 1 − y²
+        /// y = tanh(x), y' = 1 − tanh²(x) = 4e/(1 + e)², e = e^(−2|x|) ≤ 1: by x, without the loss of digits
+        /// of 1 − y² by the output near saturation
         /// </summary>
         private sealed class TanhActivation : Activation
         {
@@ -135,15 +141,17 @@ namespace NN.Eva.Layers
             private protected override void ComputeGradient(
                 ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> outputGradient, Span<float> inputGradient, int rowLength)
             {
-                for (int i = 0; i < y.Length; i++)
+                for (int i = 0; i < x.Length; i++)
                 {
-                    inputGradient[i] = outputGradient[i] * (1 - y[i] * y[i]);
+                    float e = FloatMath.Exp(-2 * Math.Abs(x[i]));
+                    float onePlus = 1 + e;
+                    inputGradient[i] = outputGradient[i] * (4 * e / (onePlus * onePlus));
                 }
             }
         }
 
         /// <summary>
-        /// y = max(x, 0); NaN stays NaN, −0 gives 0. y' = 1 for x &gt; 0, otherwise 0
+        /// y = max(x, 0); NaN stays NaN, −0 gives 0. y' = 1 for x &gt; 0, 0 for x ≤ 0, NaN for NaN
         /// </summary>
         private sealed class ReluActivation : Activation
         {
@@ -166,13 +174,14 @@ namespace NN.Eva.Layers
             {
                 for (int i = 0; i < x.Length; i++)
                 {
-                    inputGradient[i] = x[i] > 0 ? outputGradient[i] : 0;
+                    float value = x[i];
+                    inputGradient[i] = value > 0 ? outputGradient[i] : value <= 0 ? 0 : float.NaN;
                 }
             }
         }
 
         /// <summary>
-        /// y = x for x &gt; 0, otherwise a·x; y' = 1 or a
+        /// y = x for x &gt; 0, otherwise a·x; y' = 1 or a, NaN for NaN
         /// </summary>
         private sealed class LeakyReluActivation : Activation
         {
@@ -185,7 +194,7 @@ namespace NN.Eva.Layers
 
             public override string ToString()
             {
-                return Format("LeakyRelu", _negativeSlope);
+                return SettingChecks.Format("LeakyRelu", _negativeSlope);
             }
 
             private protected override void Compute(ReadOnlySpan<float> x, Span<float> y, int rowLength)
@@ -202,14 +211,16 @@ namespace NN.Eva.Layers
             {
                 for (int i = 0; i < x.Length; i++)
                 {
-                    inputGradient[i] = x[i] > 0 ? outputGradient[i] : _negativeSlope * outputGradient[i];
+                    float value = x[i];
+                    inputGradient[i] = value > 0 ? outputGradient[i] : value <= 0 ? _negativeSlope * outputGradient[i] : float.NaN;
                 }
             }
         }
 
         /// <summary>
-        /// y = x for x &gt; 0, otherwise α·(eˣ − 1); y' = 1 or α·eˣ. The exponent is in double: eˣ − 1 keeps the digits
-        /// near zero, and y' is computed by x, not as y + α, which loses them for large negative x
+        /// y = x for x &gt; 0, otherwise α·(eˣ − 1); y' = 1 or α·eˣ. In double: eˣ − 1 by
+        /// <see cref="SpecialFunctions.ExpMinusOne"/> keeps the digits near zero, and y' is computed by x,
+        /// not as y + α, which loses them for large negative x
         /// </summary>
         private sealed class EluActivation : Activation
         {
@@ -222,7 +233,7 @@ namespace NN.Eva.Layers
 
             public override string ToString()
             {
-                return _alpha == 1 ? "Elu" : Format("Elu", _alpha);
+                return _alpha == 1 ? "Elu" : SettingChecks.Format("Elu", _alpha);
             }
 
             private protected override void Compute(ReadOnlySpan<float> x, Span<float> y, int rowLength)
@@ -230,7 +241,7 @@ namespace NN.Eva.Layers
                 for (int i = 0; i < x.Length; i++)
                 {
                     float value = x[i];
-                    y[i] = value > 0 ? value : (float)(_alpha * (Math.Exp(value) - 1));
+                    y[i] = value > 0 ? value : (float)(_alpha * SpecialFunctions.ExpMinusOne(value));
                 }
             }
 
@@ -246,22 +257,13 @@ namespace NN.Eva.Layers
         }
 
         /// <summary>
-        /// y = x·Φ(x), y' = Φ(x) + x·φ(x), in double. Exact: Φ(x) = ½·erfc(−x/√2), φ(x) = e^(−x²/2)/√(2π).
-        /// By tanh: Φ(x) ≈ ½·(1 + tanh u) = σ(2u), u = √(2/π)·(x + 0.044715·x³), and φ(x) ≈ dΦ/dx = σ(2u)·σ(−2u)·2u'.
-        /// The form with σ keeps the digits of Φ for negative x, where 1 + tanh u would lose them
+        /// Exact GELU: y = x·Φ(x), y' = Φ(x) + x·φ(x), in double; Φ(x) = ½·erfc(−x/√2), φ(x) = e^(−x²/2)/√(2π)
         /// </summary>
         private sealed class GeluActivation : Activation
         {
-            private readonly GeluApproximation _approximation;
-
-            public GeluActivation(GeluApproximation approximation)
-            {
-                _approximation = approximation;
-            }
-
             public override string ToString()
             {
-                return _approximation == GeluApproximation.Tanh ? "Gelu(Tanh)" : "Gelu";
+                return "Gelu";
             }
 
             private protected override void Compute(ReadOnlySpan<float> x, Span<float> y, int rowLength)
@@ -269,8 +271,7 @@ namespace NN.Eva.Layers
                 for (int i = 0; i < x.Length; i++)
                 {
                     double value = x[i];
-                    double cdf = _approximation == GeluApproximation.Tanh ? TanhCdf(value, out _) : ExactCdf(value);
-                    y[i] = (float)(value * cdf);
+                    y[i] = (float)(value * Cdf(value));
                 }
             }
 
@@ -280,31 +281,53 @@ namespace NN.Eva.Layers
                 for (int i = 0; i < x.Length; i++)
                 {
                     double value = x[i];
-                    double cdf;
-                    double density;
-                    if (_approximation == GeluApproximation.Tanh)
-                    {
-                        cdf = TanhCdf(value, out density);
-                    }
-                    else
-                    {
-                        cdf = ExactCdf(value);
-                        density = InverseSqrtTwoPi * Math.Exp(-0.5 * value * value);
-                    }
-
-                    inputGradient[i] = (float)(outputGradient[i] * (cdf + value * density));
+                    double density = InverseSqrtTwoPi * Math.Exp(-0.5 * value * value);
+                    inputGradient[i] = (float)(outputGradient[i] * (Cdf(value) + value * density));
                 }
             }
 
-            private static double ExactCdf(double x)
+            private static double Cdf(double x)
             {
                 return 0.5 * SpecialFunctions.Erfc(-x * InverseSqrtTwo);
+            }
+        }
+
+        /// <summary>
+        /// GELU by tanh, as in GPT-2: y = x·Φ(x), y' = Φ(x) + x·dΦ/dx, in double, with
+        /// Φ(x) ≈ ½·(1 + tanh u) = σ(2u), u = √(2/π)·(x + 0.044715·x³), dΦ/dx = σ(2u)·σ(−2u)·2u'.
+        /// The form with σ keeps the digits of Φ for negative x, where 1 + tanh u would lose them
+        /// </summary>
+        private sealed class GeluTanhActivation : Activation
+        {
+            public override string ToString()
+            {
+                return "Gelu(Tanh)";
+            }
+
+            private protected override void Compute(ReadOnlySpan<float> x, Span<float> y, int rowLength)
+            {
+                for (int i = 0; i < x.Length; i++)
+                {
+                    double value = x[i];
+                    y[i] = (float)(value * Cdf(value, out _));
+                }
+            }
+
+            private protected override void ComputeGradient(
+                ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> outputGradient, Span<float> inputGradient, int rowLength)
+            {
+                for (int i = 0; i < x.Length; i++)
+                {
+                    double value = x[i];
+                    double cdf = Cdf(value, out double density);
+                    inputGradient[i] = (float)(outputGradient[i] * (cdf + value * density));
+                }
             }
 
             /// <summary>
             /// σ(2u) and its derivative by x
             /// </summary>
-            private static double TanhCdf(double x, out double derivative)
+            private static double Cdf(double x, out double derivative)
             {
                 double square = x * x;
                 double u = SqrtTwoOverPi * (x + GeluCubic * square * x);

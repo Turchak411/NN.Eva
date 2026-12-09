@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 
 namespace NN.Eva.Layers
 {
@@ -18,7 +17,15 @@ namespace NN.Eva.Layers
     /// </para>
     /// <para>
     /// The functions are stable: the sigmoid, SiLU and GELU do not overflow for large |x|, the softmax subtracts
-    /// the maximum of the row. Finite inputs give finite outputs and gradients; NaN gives NaN.
+    /// the maximum of the row. Finite inputs give finite outputs, and gradients by the output up to
+    /// float.MaxValue / 2 in absolute value give finite gradients by the input, when the slope of LeakyReLU and α
+    /// of ELU are in [−1, 1]: the derivatives are at most 1.13 in absolute value. Larger settings multiply
+    /// the values near float.MaxValue to infinity.
+    /// </para>
+    /// <para>
+    /// NaN in the input gives NaN in the output and in the gradient by the input, also for ReLU and LeakyReLU:
+    /// a divergence is not masked by zeros. PyTorch passes the gradient of ReLU and LeakyReLU through NaN.
+    /// Only <see cref="Linear"/>, whose derivative does not depend on the input, passes the gradient as it is.
     /// </para>
     /// <para>
     /// The functions without settings are properties. The functions with settings, and the ones which may get settings
@@ -30,8 +37,8 @@ namespace NN.Eva.Layers
     {
         private static readonly IReadOnlyList<Parameter> NoParameters = Array.AsReadOnly(Array.Empty<Parameter>());
         private static readonly Activation EluInstance = new EluActivation(1);
-        private static readonly Activation GeluInstance = new GeluActivation(GeluApproximation.None);
-        private static readonly Activation GeluTanhInstance = new GeluActivation(GeluApproximation.Tanh);
+        private static readonly Activation GeluInstance = new GeluActivation();
+        private static readonly Activation GeluTanhInstance = new GeluTanhActivation();
         private static readonly Activation SoftmaxInstance = new SoftmaxActivation();
 
         /// <summary>
@@ -76,7 +83,7 @@ namespace NN.Eva.Layers
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="negativeSlope"/> is not finite</exception>
         public static Activation LeakyRelu(float negativeSlope)
         {
-            return new LeakyReluActivation(CheckFinite(negativeSlope, nameof(negativeSlope), "The negative slope"));
+            return new LeakyReluActivation(SettingChecks.CheckFinite(negativeSlope, nameof(negativeSlope), "The negative slope"));
         }
 
         /// <summary>
@@ -95,7 +102,7 @@ namespace NN.Eva.Layers
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="alpha"/> is not finite</exception>
         public static Activation Elu(float alpha)
         {
-            alpha = CheckFinite(alpha, nameof(alpha), "Alpha");
+            alpha = SettingChecks.CheckFinite(alpha, nameof(alpha), "Alpha");
             return alpha == 1 ? EluInstance : new EluActivation(alpha);
         }
 
@@ -271,22 +278,6 @@ namespace NN.Eva.Layers
         /// <param name="rowLength">The last dimension</param>
         private protected abstract void ComputeGradient(
             ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> outputGradient, Span<float> inputGradient, int rowLength);
-
-        private static string Format(string name, float value)
-        {
-            return string.Format(CultureInfo.InvariantCulture, "{0}({1:R})", name, value);
-        }
-
-        private static float CheckFinite(float value, string paramName, string what)
-        {
-            if (float.IsNaN(value) || float.IsInfinity(value))
-            {
-                throw new ArgumentOutOfRangeException(paramName, value, what + " must be finite.");
-            }
-
-            // -0 == 0: the assignment makes it +0, so the text does not depend on the sign of zero
-            return value == 0 ? 0 : value;
-        }
 
         private static int LastDimension(Tensor tensor)
         {

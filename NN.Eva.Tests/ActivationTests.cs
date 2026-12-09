@@ -35,29 +35,37 @@ namespace NN.Eva.Tests
 
         private static IEnumerable<Activation> AllActivations()
         {
-            yield return Activation.Linear;
-            yield return Activation.Sigmoid;
-            yield return Activation.Tanh;
-            yield return Activation.Relu;
-            yield return Activation.LeakyRelu(0.2f);
-            yield return Activation.Elu();
-            yield return Activation.Elu(0.5f);
-            yield return Activation.Gelu();
-            yield return Activation.Gelu(GeluApproximation.Tanh);
-            yield return Activation.Silu;
-            yield return Activation.Softmax();
+            return Functions().Select(function => function.Activation);
+        }
+
+        /// <summary>
+        /// All the functions, and whether the derivative has a kink at zero: ReLU, LeakyReLU and ELU with α ≠ 1.
+        /// The kink is named here, not recognized by the name of the function
+        /// </summary>
+        private static IEnumerable<(Activation Activation, bool Kink)> Functions()
+        {
+            yield return (Activation.Linear, false);
+            yield return (Activation.Sigmoid, false);
+            yield return (Activation.Tanh, false);
+            yield return (Activation.Relu, true);
+            yield return (Activation.LeakyRelu(0.2f), true);
+            yield return (Activation.Elu(), false);
+            yield return (Activation.Elu(0.5f), true);
+            yield return (Activation.Gelu(), false);
+            yield return (Activation.Gelu(GeluApproximation.Tanh), false);
+            yield return (Activation.Silu, false);
+            yield return (Activation.Softmax(), false);
         }
 
         /// <summary>
         /// The element-wise functions with their formulas in double: the function, the derivative and the absolute
-        /// tolerance of the gradient relative to |g|. The sigmoid and tanh compute the derivative by the output as y·(1 − y)
-        /// and 1 − y², as PyTorch: near saturation it keeps the absolute, not the relative accuracy
+        /// tolerance of the gradient relative to |g|
         /// </summary>
         private static IEnumerable<TestCaseData> ElementwiseCases()
         {
             yield return Case(Activation.Linear, x => x, x => 1, 0);
-            yield return Case(Activation.Sigmoid, Sigmoid, x => Sigmoid(x) * (1 - Sigmoid(x)), 3e-7);
-            yield return Case(Activation.Tanh, Math.Tanh, x => 1 - Math.Tanh(x) * Math.Tanh(x), 3e-7);
+            yield return Case(Activation.Sigmoid, Sigmoid, x => Sigmoid(x) * Sigmoid(-x), 0);
+            yield return Case(Activation.Tanh, Math.Tanh, TanhDerivative, 0);
             yield return Case(Activation.Relu, x => Math.Max(x, 0), x => x > 0 ? 1 : 0, 0);
             yield return Case(Activation.LeakyRelu(0.2f), x => x > 0 ? x : 0.2f * x, x => x > 0 ? 1 : 0.2f, 0);
             yield return Case(Activation.LeakyRelu(-0.5f), x => x > 0 ? x : -0.5 * x, x => x > 0 ? 1 : -0.5, 0);
@@ -75,11 +83,8 @@ namespace NN.Eva.Tests
         private static IEnumerable<TestCaseData> GradientCheckCases()
         {
             // The functions with a kink at zero are checked on inputs farther than the step from it (1.5)
-            foreach (Activation activation in AllActivations())
+            foreach ((Activation activation, bool kink) in Functions())
             {
-                bool kink = activation == Activation.Relu
-                    || activation.ToString().StartsWith("LeakyRelu", StringComparison.Ordinal)
-                    || activation.ToString() == "Elu(0.5)";
                 yield return new TestCaseData(activation, kink).SetArgDisplayNames(activation.ToString());
             }
         }
@@ -167,26 +172,94 @@ namespace NN.Eva.Tests
         }
 
         [TestCaseSource(nameof(AllActivations))]
-        public void NaN_GivesNaN(Activation activation)
+        public void NaN_GivesNaN_InOutputAndGradient(Activation activation)
         {
-            float[] output = Forward(activation, new Tensor(new Shape(1, 2), new[] { float.NaN, 1 })).ToArray();
-
-            Assert.That(output[0], Is.NaN);
-        }
-
-        // Stability: the plan asks for ±100; the limits of float as well
-        [TestCaseSource(nameof(AllActivations))]
-        public void LargeInputs_FiniteOutputAndGradient(Activation activation)
-        {
-            float[] values = { -100, 100, -float.MaxValue, float.MaxValue, -30, 30 };
-            var input = new Tensor(new Shape(values.Length / 2, 2), values);
-            float[] gradient = { 1, -1, 0.5f, 2, 1, 1 };
+            var input = new Tensor(new Shape(1, 2), new[] { float.NaN, 1 });
 
             float[] output = Forward(activation, input).ToArray();
-            float[] inputGradient = Backward(activation, input, gradient);
+            float[] inputGradient = Backward(activation, input, new float[] { 0.5f, 1 });
 
+            Assert.That(output[0], Is.NaN);
+            if (activation == Activation.Linear)
+            {
+                // The derivative 1 does not depend on the input
+                Assert.That(inputGradient[0], Is.EqualTo(0.5f));
+            }
+            else
+            {
+                Assert.That(inputGradient[0], Is.NaN);
+            }
+        }
+
+        [Test]
+        public void ReluFamily_NaN_GivesNaNGradient_NotZeroOrSlope()
+        {
+            // PyTorch gives g for ReLU and a·g for LeakyReLU: here NaN does not vanish in the backward pass
+            var input = new Tensor(new Shape(1, 3), new[] { float.NaN, -1, 2 });
+            foreach (Activation activation in new[] { Activation.Relu, Activation.LeakyRelu(0.2f), Activation.LeakyRelu(0) })
+            {
+                float[] inputGradient = Backward(activation, input, new float[] { 3, 3, 3 });
+
+                Assert.That(inputGradient[0], Is.NaN, activation.ToString());
+                Assert.That(inputGradient[2], Is.EqualTo(3), activation.ToString());
+            }
+        }
+
+        /// <summary>
+        /// All the functions and the bounds of the settings for which the class promises finite values: the slope of
+        /// LeakyReLU and α of ELU in [−1, 1]
+        /// </summary>
+        private static IEnumerable<Activation> FiniteCases()
+        {
+            return AllActivations().Concat(new[] { Activation.LeakyRelu(-1), Activation.LeakyRelu(1), Activation.Elu(-1) });
+        }
+
+        // Stability: the plan asks for ±100; the limits of float as well. The gradient by the output up to
+        // float.MaxValue / 2 at the largest derivatives: GELU at √2 (1.13) and SiLU at 2.4 (1.1)
+        [TestCaseSource(nameof(FiniteCases))]
+        public void LargeInputs_FiniteOutputAndGradient(Activation activation)
+        {
+            float[] values = { -100, 100, -float.MaxValue, float.MaxValue, -30, 30, 1.4142135f, 2.3994f, -1.4142135f, 1.4142135f };
+            var input = new Tensor(new Shape(values.Length / 2, 2), values);
+            float[] small = { 1, -1, 0.5f, 2, 1, 1, 1, -1, 1, 1 };
+            float[] large = values.Select((_, i) => i % 2 == 0 ? float.MaxValue / 2 : -float.MaxValue / 2).ToArray();
+
+            float[] output = Forward(activation, input).ToArray();
             Assert.That(output.All(IsFinite), Is.True, string.Join(", ", output));
-            Assert.That(inputGradient.All(IsFinite), Is.True, string.Join(", ", inputGradient));
+            foreach (float[] gradient in new[] { small, large })
+            {
+                float[] inputGradient = Backward(activation, input, gradient);
+                Assert.That(inputGradient.All(IsFinite), Is.True, string.Join(", ", inputGradient));
+            }
+        }
+
+        [Test]
+        public void SettingsAboveOne_MayOverflow_AsDocumented()
+        {
+            // The promise of finite values is for the settings in [−1, 1] only
+            Assert.That(Forward1(Activation.LeakyRelu(2), -float.MaxValue), Is.EqualTo(float.NegativeInfinity));
+            float[] gradient = Backward(Activation.Elu(1e38f), new Tensor(new Shape(1, 1), new[] { -1f }), new float[] { 10 });
+            Assert.That(gradient[0], Is.EqualTo(float.PositiveInfinity));
+        }
+
+        [Test]
+        public void SigmoidTanh_Saturation_DerivativeKeepsRelativeAccuracy()
+        {
+            // By the output, y·(1 − y) and 1 − y² give 0 here: y rounds to ±1
+            float[] sigmoidPoints = { 10, 14, 16, 17, 20, 40, 80, -17, -80 };
+            float[] sigmoidGradient = Backward(Activation.Sigmoid, new Tensor(new Shape(1, sigmoidPoints.Length), sigmoidPoints), sigmoidPoints.Select(_ => 1f).ToArray());
+            for (int i = 0; i < sigmoidPoints.Length; i++)
+            {
+                double x = sigmoidPoints[i];
+                AssertClose(sigmoidGradient[i], Sigmoid(x) * Sigmoid(-x), 0, $"σ'({x})");
+            }
+
+            float[] tanhPoints = { 5, 8.5f, 10, 20, 40, -10, -40 };
+            float[] tanhGradient = Backward(Activation.Tanh, new Tensor(new Shape(1, tanhPoints.Length), tanhPoints), tanhPoints.Select(_ => 2f).ToArray());
+            for (int i = 0; i < tanhPoints.Length; i++)
+            {
+                AssertClose(tanhGradient[i], 2 * TanhDerivative(tanhPoints[i]), 0, $"tanh'({tanhPoints[i]})");
+            }
         }
 
         [Test]
@@ -210,6 +283,16 @@ namespace NN.Eva.Tests
         {
             // eˣ − 1 near zero and the derivative α·eˣ far from it: in float, eˣ − 1 and y + α would lose the digits
             AssertClose(Forward1(Activation.Elu(), -1e-4f), Math.Exp(-1e-4f) - 1, 0, "elu(-1e-4)");
+
+            // Math.Exp(x) − 1 in double would lose them too: 2·10⁻⁵ of relative error at −10⁻¹², all at −10⁻²⁰
+            foreach (float x in new[] { -1e-7f, -1e-10f, -1e-12f, -1e-20f, -1e-30f })
+            {
+                double exact = x + (double)x * x / 2;
+                AssertClose(Forward1(Activation.Elu(), x), exact, 0, $"elu({x})");
+                AssertClose(Forward1(Activation.Elu(0.5f), x), 0.5 * exact, 0, $"elu_0.5({x})");
+            }
+
+            Assert.That(BitConverter.GetBytes(Forward1(Activation.Elu(), -0f)), Is.EqualTo(BitConverter.GetBytes(-0f)));
             var input = new Tensor(new Shape(1, 2), new[] { -10f, -15f });
             float[] gradient = Backward(Activation.Elu(0.5f), input, new float[] { 1, 2 });
             AssertClose(gradient[0], 0.5 * Math.Exp(-10), 0, "elu'(-10)");
@@ -496,6 +579,15 @@ namespace NN.Eva.Tests
         private static double Sigmoid(double x)
         {
             return 1 / (1 + Math.Exp(-x));
+        }
+
+        /// <summary>
+        /// 1 − tanh²(x) = 1 / cosh²(x): without the loss of digits of 1 − tanh² for large |x|
+        /// </summary>
+        private static double TanhDerivative(double x)
+        {
+            double cosh = Math.Cosh(x);
+            return 1 / (cosh * cosh);
         }
 
         /// <summary>

@@ -4,7 +4,7 @@ using NUnit.Framework;
 namespace NN.Eva.Tests
 {
     /// <summary>
-    /// The reference values of erfc are computed by the Taylor series of erf with 800 decimal digits (BigInteger)
+    /// Erfc and ExpMinusOne. The reference values of erfc are computed by the Taylor series of erf with 800 decimal digits (BigInteger)
     /// and rounded to double. Over [−27, 27] the largest relative error of <see cref="SpecialFunctions.Erfc"/>
     /// against that series was 4.6e-16
     /// </summary>
@@ -37,6 +37,43 @@ namespace NN.Eva.Tests
             Assert.That(SpecialFunctions.Erfc(double.PositiveInfinity), Is.Zero);
             Assert.That(SpecialFunctions.Erfc(double.NegativeInfinity), Is.EqualTo(2));
             Assert.That(SpecialFunctions.Erfc(double.NaN), Is.NaN);
+        }
+
+        // e − 1, 1/e − 1, √e − 1 and e¹⁰ − 1 rounded to double
+        [TestCase(1.0, 1.718281828459045)]
+        [TestCase(-1.0, -0.6321205588285577)]
+        [TestCase(0.5, 0.6487212707001282)]
+        [TestCase(10.0, 22025.465794806718)]
+        public void ExpMinusOne_ReferenceValues(double x, double expected)
+        {
+            Assert.That(SpecialFunctions.ExpMinusOne(x), Is.EqualTo(expected).Within(2e-15 * Math.Abs(expected)));
+        }
+
+        [Test]
+        public void ExpMinusOne_NearZero_KeepsRelativeAccuracy()
+        {
+            // Math.Exp(x) − 1 has the relative error 1e-16 / |x| here; the series x + x²/2 + … is exact to double
+            foreach (double magnitude in new[] { 1e-3, 1e-5, 1e-8, 1e-10, 1e-12, 1e-15, 6e-17, 1e-17, 1e-20, 1e-300 })
+            {
+                foreach (double x in new[] { magnitude, -magnitude })
+                {
+                    double series = x * (1 + x / 2 * (1 + x / 3 * (1 + x / 4 * (1 + x / 5 * (1 + x / 6)))));
+                    Assert.That(SpecialFunctions.ExpMinusOne(x), Is.EqualTo(series).Within(2e-15 * Math.Abs(series)), $"x = {x}");
+                }
+            }
+        }
+
+        [Test]
+        public void ExpMinusOne_Limits()
+        {
+            Assert.That(BitConverter.GetBytes(SpecialFunctions.ExpMinusOne(-0.0)), Is.EqualTo(BitConverter.GetBytes(-0.0)));
+            Assert.That(SpecialFunctions.ExpMinusOne(0.0), Is.Zero);
+            Assert.That(SpecialFunctions.ExpMinusOne(-50), Is.EqualTo(-1));
+            Assert.That(SpecialFunctions.ExpMinusOne(-800), Is.EqualTo(-1));
+            Assert.That(SpecialFunctions.ExpMinusOne(double.NegativeInfinity), Is.EqualTo(-1));
+            Assert.That(SpecialFunctions.ExpMinusOne(710), Is.EqualTo(double.PositiveInfinity));
+            Assert.That(SpecialFunctions.ExpMinusOne(double.PositiveInfinity), Is.EqualTo(double.PositiveInfinity));
+            Assert.That(SpecialFunctions.ExpMinusOne(double.NaN), Is.NaN);
         }
 
         [Test]

@@ -4,6 +4,7 @@ namespace NN.Eva
 {
     /// <summary>
     /// Special functions of double that .NET does not have: the complementary error function for the exact GELU
+    /// and eˣ − 1 for ELU
     /// </summary>
     internal static class SpecialFunctions
     {
@@ -96,6 +97,30 @@ namespace NN.Eva
             }
 
             return x < 0 ? 2 - result : result;
+        }
+
+        /// <summary>
+        /// eˣ − 1 with a small relative error for every x, also near zero, where Math.Exp(x) − 1 loses the digits
+        /// (.NET has no expm1). The method of W. Kahan: with u = eˣ rounded, (u − 1)·x / ln u. The rounding error
+        /// of u cancels in the ratio, so the result keeps the relative accuracy of double. NaN gives NaN
+        /// </summary>
+        public static double ExpMinusOne(double x)
+        {
+            double u = Math.Exp(x);
+            if (u == 1)
+            {
+                // |x| is below half the step of double at 1: eˣ − 1 = x in double; ±0 keeps its sign
+                return x;
+            }
+
+            double uMinusOne = u - 1;
+            if (uMinusOne == -1 || double.IsPositiveInfinity(u))
+            {
+                // eˣ underflows or overflows: the limits −1 and +∞, where ln u would give ∞/∞
+                return uMinusOne;
+            }
+
+            return uMinusOne * x / Math.Log(u);
         }
 
         /// <summary>

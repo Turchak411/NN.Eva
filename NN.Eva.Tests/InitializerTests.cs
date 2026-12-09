@@ -169,10 +169,12 @@ namespace NN.Eva.Tests
         }
 
         [Test]
-        public void HeWithZeroSlope_ValuesOfHe()
+        public void HeWithZeroSlope_InstanceOfHe()
         {
-            Assert.That(Initialize(Initializer.HeUniform(0), 15), Is.EqualTo(Initialize(Initializer.HeUniform(), 15)));
-            Assert.That(Initialize(Initializer.HeNormal(-0f), 15), Is.EqualTo(Initialize(Initializer.HeNormal(), 15)));
+            // One initializer has one name in Model.Summary() and in the manifest, as Activation.Elu(1)
+            Assert.That(Initializer.HeUniform(0), Is.SameAs(Initializer.HeUniform()));
+            Assert.That(Initializer.HeNormal(-0f), Is.SameAs(Initializer.HeNormal()));
+            Assert.That(Initializer.HeNormal(-0f).ToString(), Is.EqualTo("HeNormal"));
         }
 
         [Test]
@@ -236,7 +238,8 @@ namespace NN.Eva.Tests
             Assert.That(Initializer.HeUniform().ToString(), Is.EqualTo("HeUniform"));
             Assert.That(Initializer.HeNormal().ToString(), Is.EqualTo("HeNormal"));
             Assert.That(Initializer.HeUniform(0.2f).ToString(), Is.EqualTo("HeUniform(0.2)"));
-            Assert.That(Initializer.HeNormal(-0f).ToString(), Is.EqualTo("HeNormal(0)"));
+            Assert.That(Initializer.HeNormal(-0.5f).ToString(), Is.EqualTo("HeNormal(-0.5)"));
+            Assert.That(Initializer.Constant(-0f).ToString(), Is.EqualTo("Constant(0)"));
         }
 
         [Test]

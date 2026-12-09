@@ -81,26 +81,30 @@ namespace NN.Eva
         /// <summary>
         /// He (Kaiming) uniform for LeakyReLU: U(-l, l) with l = √(6 / ((1 + a²)·fanIn)), the variance 2 / ((1 + a²)·fanIn),
         /// a — <paramref name="negativeSlope"/>, as kaiming_uniform_ of PyTorch with the nonlinearity leaky_relu.
-        /// The slope 0 gives the values of <see cref="HeUniform()"/>
+        /// The slope 0 gives the instance of <see cref="HeUniform()"/>
         /// </summary>
         /// <param name="negativeSlope">The slope of <see cref="Layers.Activation.LeakyRelu"/> after the layer; −0 is taken as 0</param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="negativeSlope"/> is not finite</exception>
         public static Initializer HeUniform(float negativeSlope)
         {
-            negativeSlope = CheckSlope(negativeSlope);
-            return new ScaledInitializer(FormatSlope("HeUniform", negativeSlope), uniform: true, useFanOut: false, negativeSlope);
+            negativeSlope = SettingChecks.CheckFinite(negativeSlope, nameof(negativeSlope), "The negative slope");
+            return negativeSlope == 0
+                ? HeUniformInstance
+                : new ScaledInitializer(SettingChecks.Format("HeUniform", negativeSlope), uniform: true, useFanOut: false, negativeSlope);
         }
 
         /// <summary>
         /// He (Kaiming) normal for LeakyReLU: N(0, σ²) with σ = √(2 / ((1 + a²)·fanIn)), a — <paramref name="negativeSlope"/>.
-        /// The slope 0 gives the values of <see cref="HeNormal()"/>
+        /// The slope 0 gives the instance of <see cref="HeNormal()"/>
         /// </summary>
         /// <param name="negativeSlope">The slope of <see cref="Layers.Activation.LeakyRelu"/> after the layer; −0 is taken as 0</param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="negativeSlope"/> is not finite</exception>
         public static Initializer HeNormal(float negativeSlope)
         {
-            negativeSlope = CheckSlope(negativeSlope);
-            return new ScaledInitializer(FormatSlope("HeNormal", negativeSlope), uniform: false, useFanOut: false, negativeSlope);
+            negativeSlope = SettingChecks.CheckFinite(negativeSlope, nameof(negativeSlope), "The negative slope");
+            return negativeSlope == 0
+                ? HeNormalInstance
+                : new ScaledInitializer(SettingChecks.Format("HeNormal", negativeSlope), uniform: false, useFanOut: false, negativeSlope);
         }
 
         /// <summary>
@@ -109,18 +113,8 @@ namespace NN.Eva
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not finite</exception>
         public static Initializer Constant(float value)
         {
-            if (float.IsNaN(value) || float.IsInfinity(value))
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The value must be finite.");
-            }
-
-            // -0 == 0: the assignment makes it +0, so the values and the text do not depend on the sign of zero
-            if (value == 0)
-            {
-                value = 0;
-            }
-
-            return new ConstantInitializer(value, string.Format(CultureInfo.InvariantCulture, "Constant({0:R})", value));
+            value = SettingChecks.CheckFinite(value, nameof(value), "The value");
+            return new ConstantInitializer(value, SettingChecks.Format("Constant", value));
         }
 
         /// <summary>
@@ -259,22 +253,6 @@ namespace NN.Eva
             }
         }
 
-        private static float CheckSlope(float negativeSlope)
-        {
-            if (float.IsNaN(negativeSlope) || float.IsInfinity(negativeSlope))
-            {
-                throw new ArgumentOutOfRangeException(nameof(negativeSlope), negativeSlope, "The negative slope must be finite.");
-            }
-
-            // -0 == 0: the assignment makes it +0, so the text does not depend on the sign of zero
-            return negativeSlope == 0 ? 0 : negativeSlope;
-        }
-
-        private static string FormatSlope(string name, float negativeSlope)
-        {
-            return string.Format(CultureInfo.InvariantCulture, "{0}({1:R})", name, negativeSlope);
-        }
-
         /// <summary>
         /// Xavier and He: the variance 2 / n, n = fanIn + fanOut (Xavier) or (1 + a²)·fanIn (He, a — the negative slope
         /// of LeakyReLU, 0 for ReLU)
@@ -297,8 +275,8 @@ namespace NN.Eva
             protected override void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random)
             {
                 // In double: the sum of the fans does not overflow, and Math.Sqrt is exact by IEEE 754,
-                // so the scale is the same on every runtime. The factor of the slope 0 is exactly 1,
-                // so HeUniform(0) gives the values of HeUniform()
+                // so the scale is the same on every runtime. The factor of the slope 0 is exactly 1:
+                // Xavier and He without the slope keep the values of 1.3
                 double n = (_useFanOut ? (double)fanIn + fanOut : fanIn) * _slopeFactor;
                 if (_uniform)
                 {
