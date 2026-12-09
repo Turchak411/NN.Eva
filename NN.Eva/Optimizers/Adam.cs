@@ -13,16 +13,19 @@ namespace NN.Eva.Optimizers
     /// <para>
     /// The moments m and v of a parameter are created at its first step, of zeros. The count t is of each parameter:
     /// a frozen parameter keeps its moments and its count until it is trained again. So the first step of each parameter
-    /// moves an element by about η, in the direction against the gradient.
+    /// moves an element with a gradient much larger than ε by about η, in the direction against the gradient.
     /// </para>
     /// <para>
-    /// The step of an element is computed in double; the moments are kept in float, as in PyTorch, so a gradient with
-    /// (1 − β₂)·g² beyond <see cref="float.MaxValue"/>, |g| above 6·10²⁰ for β₂ = 0.999, makes v infinite: the parameter then
-    /// stops changing. The clipping of the gradient (docs/GENERATIVE_PLAN.md, 4.2) prevents such gradients.
+    /// The step of an element is computed in double; the moments are kept in float, as in PyTorch. So v becomes infinite,
+    /// and the element stops changing, when it is beyond <see cref="float.MaxValue"/>: at once for (1 − β₂)·g² beyond it,
+    /// |g| above 6·10²⁰ for β₂ = 0.999, and after some steps for a lasting |g| above √<see cref="float.MaxValue"/> ≈ 1.8·10¹⁹,
+    /// because v approaches g². The clipping of the gradient (docs/GENERATIVE_PLAN.md, 4.2) prevents such gradients.
     /// </para>
     /// <para>
-    /// The settings can be changed between the steps; the bias correction uses the current β₁ and β₂. A step allocates
-    /// nothing after the first step of the same parameters.
+    /// The settings can be changed between the steps. βᵗ of the bias correction is the product of β of the steps of the
+    /// parameter: with β changed it is the exact bias of the moments, (1 − Πβ)·g for a constant g, and the multiplication
+    /// rounds alike on every platform, unlike <see cref="Math.Pow"/>. So the steps are the same bit for bit on .NET and
+    /// .NET Framework, x64 and x86. A step allocates nothing after the first step of the same parameters.
     /// </para>
     /// </remarks>
     public sealed class Adam : IOptimizer
@@ -150,13 +153,14 @@ namespace NN.Eva.Optimizers
 
         private void Update(Parameter parameter, Moments moments)
         {
-            moments.Steps++;
             double beta1 = _beta1;
             double beta2 = _beta2;
             double epsilon = _epsilon;
+            moments.FirstPower *= beta1;
+            moments.SecondPower *= beta2;
             // θ − η·m̂ / (√v̂ + ε) = θ − (η / (1 − β₁ᵗ))·m / (√v / √(1 − β₂ᵗ) + ε), as in PyTorch
-            double stepSize = _learningRate / (1 - Math.Pow(beta1, moments.Steps));
-            double secondCorrection = Math.Sqrt(1 - Math.Pow(beta2, moments.Steps));
+            double stepSize = _learningRate / (1 - moments.FirstPower);
+            double secondCorrection = Math.Sqrt(1 - moments.SecondPower);
 
             Span<float> value = parameter.Value.Data;
             ReadOnlySpan<float> gradient = parameter.Gradient.Data;
@@ -174,7 +178,7 @@ namespace NN.Eva.Optimizers
         }
 
         /// <summary>
-        /// The moments of one parameter and the count of its steps
+        /// The moments of one parameter and the products of β₁ and β₂ of its steps: β₁ᵗ and β₂ᵗ for constant β
         /// </summary>
         private sealed class Moments
         {
@@ -188,7 +192,9 @@ namespace NN.Eva.Optimizers
 
             public float[] Second { get; }
 
-            public long Steps { get; set; }
+            public double FirstPower { get; set; } = 1;
+
+            public double SecondPower { get; set; } = 1;
         }
     }
 }

@@ -119,6 +119,46 @@ namespace NN.Eva.Tests
                 optimizer.Step(new[] { parameter });
                 Assert.That(parameter.Value[0], Is.EqualTo(expected).Within(1e-6));
             }
+
+            // With β changed the correction is the product of β of the steps, so m̂ and v̂ stay g and g²:
+            // with the current β to the power t the first step after the change would be 1.38·η
+            optimizer.Beta1 = 0.5;
+            optimizer.Beta2 = 0.9;
+            foreach (float expected in new[] { 0.5f, 0.4f, 0.3f })
+            {
+                optimizer.Step(new[] { parameter });
+                Assert.That(parameter.Value[0], Is.EqualTo(expected).Within(1e-6));
+            }
+        }
+
+        [Test]
+        public void Adam_SameStepsOnEveryPlatform()
+        {
+            // The hash of the bits of the values after 200 steps with β changed at the step 100: the same on .NET and
+            // .NET Framework, x64 and x86 (the tests run on all of them). RandomGenerator gives the same gradients there
+            var random = new RandomGenerator(8);
+            var parameter = new Parameter("weights", new Shape(64));
+            random.FillNormal(parameter.Value.Data, 0, 1);
+            var optimizer = new Adam(0.01);
+            for (int step = 1; step <= 200; step++)
+            {
+                if (step == 100)
+                {
+                    optimizer.Beta1 = 0.8;
+                    optimizer.Beta2 = 0.99;
+                }
+
+                random.FillNormal(parameter.Gradient.Data, 0, 1);
+                optimizer.Step(new[] { parameter });
+            }
+
+            long hash = 17;
+            foreach (float value in parameter.Value.ToArray())
+            {
+                hash = unchecked((hash * 31) + BitConverter.ToInt32(BitConverter.GetBytes(value), 0));
+            }
+
+            Assert.That(hash, Is.EqualTo(-1236091255300491140L));
         }
 
         [Test]
@@ -254,6 +294,13 @@ namespace NN.Eva.Tests
             optimizer.LearningRate = 0;
             optimizer.Step(new[] { parameter });
             Assert.That(parameter.Value.ToArray(), Is.EqualTo(Start));
+
+            // 0·∞ and 0·NaN are NaN: a non-finite gradient is not hidden by the rate 0, as in PyTorch
+            parameter.Gradient.Data[0] = float.PositiveInfinity;
+            parameter.Gradient.Data[1] = float.NaN;
+            optimizer.Step(new[] { parameter });
+            Assert.That(parameter.Value.ToArray().Take(2).All(float.IsNaN), Is.True);
+            Assert.That(parameter.Value.ToArray().Skip(2), Is.EqualTo(Start.Skip(2)));
         }
 
         [TestCaseSource(nameof(Optimizers))]
@@ -282,6 +329,30 @@ namespace NN.Eva.Tests
             optimizer.Step(new[] { parameter });
             Assert.That(parameter.Value[0], Is.EqualTo(0.9f), "v is infinite: the step is 0");
             Assert.That(parameter.Value[1], Is.LessThan(0.9f));
+        }
+
+        [Test]
+        public void Adam_LastingGradient_AboveRootOfMaxValue_StopsTheElement()
+        {
+            // v approaches g²: above √float.MaxValue ≈ 1.84·10¹⁹ it becomes infinite after some steps, below it does not
+            Parameter parameter = Create(new float[] { 0, 0 });
+            parameter.Gradient.Data[0] = 1.9e19f;
+            parameter.Gradient.Data[1] = 1.8e19f;
+            var optimizer = new Adam(0.1);
+            int stoppedAt = -1;
+            for (int step = 1; step <= 10000; step++)
+            {
+                float[] before = parameter.Value.ToArray();
+                optimizer.Step(new[] { parameter });
+                if (stoppedAt < 0 && parameter.Value[0] == before[0])
+                {
+                    stoppedAt = step;
+                }
+
+                Assert.That(parameter.Value[1], Is.LessThan(before[1]), $"step {step}");
+            }
+
+            Assert.That(stoppedAt, Is.InRange(2000, 4000), "(1 − 0.999ᵗ)·1.9² > 3.4 from t ≈ 2858");
         }
 
         [Test]
@@ -351,6 +422,7 @@ namespace NN.Eva.Tests
 
         /// <summary>
         /// Adam by the formula of the paper, in double: m̂ = m / (1 − β₁ᵗ), v̂ = v / (1 − β₂ᵗ), θ ← θ − η·m̂ / (√v̂ + ε).
+        /// With β changed between the steps βᵗ is the product of β of the steps: the exact bias of the moments.
         /// The values are rounded to float after each step, as in a parameter
         /// </summary>
         private sealed class ReferenceAdam
@@ -361,18 +433,23 @@ namespace NN.Eva.Tests
             private readonly double _epsilon;
             private readonly double[] _first;
             private readonly double[] _second;
+            private double _firstPower;
+            private double _secondPower;
 
             public ReferenceAdam(float[] values, double learningRate, double beta1, double beta2, double epsilon)
-                : this(values.Select(v => (double)v).ToArray(), new double[values.Length], new double[values.Length], 0, learningRate, beta1, beta2, epsilon)
+                : this(values.Select(v => (double)v).ToArray(), new double[values.Length], new double[values.Length], 0, 1, 1, learningRate, beta1, beta2, epsilon)
             {
             }
 
-            private ReferenceAdam(double[] values, double[] first, double[] second, int steps, double learningRate, double beta1, double beta2, double epsilon)
+            private ReferenceAdam(
+                double[] values, double[] first, double[] second, int steps, double firstPower, double secondPower, double learningRate, double beta1, double beta2, double epsilon)
             {
                 Values = values;
                 _first = first;
                 _second = second;
                 Steps = steps;
+                _firstPower = firstPower;
+                _secondPower = secondPower;
                 _learningRate = learningRate;
                 _beta1 = beta1;
                 _beta2 = beta2;
@@ -388,19 +465,21 @@ namespace NN.Eva.Tests
             /// </summary>
             public ReferenceAdam With(double learningRate, double beta1, double beta2, double epsilon)
             {
-                return new ReferenceAdam(Values, _first, _second, Steps, learningRate, beta1, beta2, epsilon);
+                return new ReferenceAdam(Values, _first, _second, Steps, _firstPower, _secondPower, learningRate, beta1, beta2, epsilon);
             }
 
             public double[] Step(float[] gradient)
             {
                 Steps++;
+                _firstPower *= _beta1;
+                _secondPower *= _beta2;
                 for (int i = 0; i < Values.Length; i++)
                 {
                     double g = gradient[i];
                     _first[i] = _beta1 * _first[i] + (1 - _beta1) * g;
                     _second[i] = _beta2 * _second[i] + (1 - _beta2) * g * g;
-                    double firstUnbiased = _first[i] / (1 - Math.Pow(_beta1, Steps));
-                    double secondUnbiased = _second[i] / (1 - Math.Pow(_beta2, Steps));
+                    double firstUnbiased = _first[i] / (1 - _firstPower);
+                    double secondUnbiased = _second[i] / (1 - _secondPower);
                     Values[i] = (float)(Values[i] - _learningRate * firstUnbiased / (Math.Sqrt(secondUnbiased) + _epsilon));
                 }
 

@@ -24,12 +24,19 @@ namespace NN.Eva.Optimizers
     /// trains one set of parameters, and two models with their own steps, as a GAN, have two optimizers.
     /// An optimizer is not thread-safe.
     /// </para>
+    /// <para>
+    /// The interface does not change after 2.0. An optimizer that needs more than the gradients, for example the loss
+    /// of the step for iRprop+ (docs/GENERATIVE_PLAN.md, 4.1), gets it by a new optional interface, which the trainer
+    /// checks, as the new abilities of the layers (<see cref="Layers.ILayer"/>).
+    /// </para>
     /// </remarks>
     public interface IOptimizer
     {
         /// <summary>
-        /// The learning rate: the schedules change it between the steps. Finite and not negative; with 0 a step changes
-        /// no value, for example at the start of a warm-up, but the state of an optimizer, as the moments of Adam, changes
+        /// The learning rate: the schedules change it between the steps. Finite and not negative. With 0 a step changes
+        /// no value with a finite gradient, for example at the start of a warm-up, but the state of an optimizer, as the
+        /// moments of Adam, changes. An infinite or NaN gradient gives NaN in its element with 0 as well, as in PyTorch:
+        /// 0·∞ is NaN
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value is negative, infinite or NaN</exception>
         double LearningRate { get; set; }
