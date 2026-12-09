@@ -45,12 +45,12 @@ namespace NN.Eva.Tests
         [Test]
         public void ToString_NameShapeAndFrozen()
         {
-            var parameter = new Parameter("weights", new Shape(784, 128));
+            var parameter = new Parameter("weights", new Shape(128, 784));
 
-            Assert.That(parameter.ToString(), Is.EqualTo("weights [784, 128]"));
+            Assert.That(parameter.ToString(), Is.EqualTo("weights [128, 784]"));
 
             parameter.Frozen = true;
-            Assert.That(parameter.ToString(), Is.EqualTo("weights [784, 128] (frozen)"));
+            Assert.That(parameter.ToString(), Is.EqualTo("weights [128, 784] (frozen)"));
         }
 
         [TestCase("")]

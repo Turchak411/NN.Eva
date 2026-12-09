@@ -63,10 +63,14 @@ namespace NN.Eva
         public Tensor Gradient { get; }
 
         /// <summary>
-        /// A frozen parameter does not accumulate the gradient and is not changed by the optimizer; the gradient
-        /// by the input of its layer is still computed. For example, the discriminator of a GAN is frozen during
-        /// the step of the generator. False by default
+        /// A frozen parameter is not trained: the layers do not add to its gradient, and the optimizers and the clipping
+        /// of the gradient skip it. The gradient by the input of its layer is still computed. For example,
+        /// the discriminator of a GAN is frozen during the step of the generator. False by default
         /// </summary>
+        /// <remarks>
+        /// The flag itself changes nothing: the layers, the optimizers and the clipping check it. Freezing does not clear
+        /// the gradient accumulated before: call <see cref="ZeroGradient"/>, or it is applied after unfreezing
+        /// </remarks>
         public bool Frozen { get; set; }
 
         /// <summary>
@@ -78,7 +82,7 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// The name and the shape, for example "weights [784, 128]", and " (frozen)" for a frozen parameter
+        /// The name and the shape, for example "weights [128, 784]", and " (frozen)" for a frozen parameter
         /// </summary>
         public override string ToString()
         {

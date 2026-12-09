@@ -436,7 +436,7 @@ namespace NN.Eva
             return (uint)(NextUInt64() >> 32);
         }
 
-        private static void CheckRange(float minInclusive, float maxExclusive)
+        internal static void CheckRange(float minInclusive, float maxExclusive)
         {
             // ArgumentOutOfRangeException for every wrong number, as in NextInt: one type for the same kind of error
             if (float.IsNaN(minInclusive) || float.IsInfinity(minInclusive))
@@ -456,7 +456,7 @@ namespace NN.Eva
             }
         }
 
-        private static void CheckNormal(float mean, float standardDeviation)
+        internal static void CheckNormal(float mean, float standardDeviation)
         {
             if (float.IsNaN(mean) || float.IsInfinity(mean))
             {

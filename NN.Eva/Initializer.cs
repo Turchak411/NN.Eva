@@ -9,18 +9,30 @@ namespace NN.Eva
     /// <remarks>
     /// <para>
     /// Xavier and He scale the values by the fan-in and the fan-out of the parameter: how many inputs every output
-    /// of the layer sums and how many outputs every input feeds. The layer passes them, because they depend on the layout
-    /// of its weights: for the weights [inputs, units] of a dense layer they are the inputs and the units.
+    /// of the layer sums and how many outputs every input feeds. The layer passes them, because it knows the layout
+    /// of its weights: for the weights [units, inputs] of a dense layer they are the inputs and the units.
     /// </para>
     /// <para>
     /// The random values come from the <see cref="RandomGenerator"/> passed in: the same seed gives the same values
     /// (<see cref="RandomGenerator"/> describes on which runtimes). The normal variants use the plain normal
     /// distribution, not the truncated one.
     /// </para>
-    /// <para>The instances are immutable and may be shared by layers and threads.</para>
+    /// <para>
+    /// Xavier and He are methods, not properties: so overloads with parameters, for example the negative slope
+    /// of LeakyReLU for He, can be added without breaking the code of the users.
+    /// </para>
+    /// <para>
+    /// The initializers of the library are immutable, may be shared by layers and threads and allocate nothing.
+    /// A derived initializer overrides <see cref="Fill"/> and should keep these properties.
+    /// </para>
     /// </remarks>
     public abstract class Initializer
     {
+        private static readonly Initializer XavierUniformInstance = new ScaledInitializer("XavierUniform", uniform: true, useFanOut: true);
+        private static readonly Initializer XavierNormalInstance = new ScaledInitializer("XavierNormal", uniform: false, useFanOut: true);
+        private static readonly Initializer HeUniformInstance = new ScaledInitializer("HeUniform", uniform: true, useFanOut: false);
+        private static readonly Initializer HeNormalInstance = new ScaledInitializer("HeNormal", uniform: false, useFanOut: false);
+
         /// <summary>
         /// Only the initializers of the library and the classes derived by the users
         /// </summary>
@@ -31,31 +43,43 @@ namespace NN.Eva
         /// <summary>
         /// Zeros: the default for the biases
         /// </summary>
-        public static Initializer Zeros { get; } = new ConstantInitializer(0);
+        public static Initializer Zeros { get; } = new ConstantInitializer(0, "Zeros");
 
         /// <summary>
         /// Xavier (Glorot) uniform: U(-l, l) with l = √(6 / (fanIn + fanOut)), the variance 2 / (fanIn + fanOut).
         /// For tanh, sigmoid and linear layers; the default for the weights of a dense layer
         /// </summary>
-        public static Initializer XavierUniform { get; } = new ScaledInitializer("XavierUniform", uniform: true, useFanOut: true);
+        public static Initializer XavierUniform()
+        {
+            return XavierUniformInstance;
+        }
 
         /// <summary>
         /// Xavier (Glorot) normal: N(0, σ²) with σ = √(2 / (fanIn + fanOut))
         /// </summary>
-        public static Initializer XavierNormal { get; } = new ScaledInitializer("XavierNormal", uniform: false, useFanOut: true);
+        public static Initializer XavierNormal()
+        {
+            return XavierNormalInstance;
+        }
 
         /// <summary>
-        /// He (Kaiming) uniform: U(-l, l) with l = √(6 / fanIn), the variance 2 / fanIn. For ReLU and its variants
+        /// He (Kaiming) uniform: U(-l, l) with l = √(6 / fanIn), the variance 2 / fanIn. For ReLU
         /// </summary>
-        public static Initializer HeUniform { get; } = new ScaledInitializer("HeUniform", uniform: true, useFanOut: false);
+        public static Initializer HeUniform()
+        {
+            return HeUniformInstance;
+        }
 
         /// <summary>
-        /// He (Kaiming) normal: N(0, σ²) with σ = √(2 / fanIn). For ReLU and its variants
+        /// He (Kaiming) normal: N(0, σ²) with σ = √(2 / fanIn). For ReLU
         /// </summary>
-        public static Initializer HeNormal { get; } = new ScaledInitializer("HeNormal", uniform: false, useFanOut: false);
+        public static Initializer HeNormal()
+        {
+            return HeNormalInstance;
+        }
 
         /// <summary>
-        /// The same value everywhere
+        /// The same value everywhere; -0 is stored as 0
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is not finite</exception>
         public static Initializer Constant(float value)
@@ -65,54 +89,43 @@ namespace NN.Eva
                 throw new ArgumentOutOfRangeException(nameof(value), value, "The value must be finite.");
             }
 
-            return new ConstantInitializer(value);
+            // -0 == 0: the assignment makes it +0, so the values and the text do not depend on the sign of zero
+            if (value == 0)
+            {
+                value = 0;
+            }
+
+            return new ConstantInitializer(value, string.Format(CultureInfo.InvariantCulture, "Constant({0:R})", value));
         }
 
         /// <summary>
-        /// Uniform distribution in [<paramref name="minInclusive"/>, <paramref name="maxExclusive"/>)
+        /// Uniform distribution in [<paramref name="minInclusive"/>, <paramref name="maxExclusive"/>),
+        /// as <see cref="RandomGenerator.FillUniform"/>
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">A bound is not finite, or <paramref name="maxExclusive"/> is not
         /// greater than <paramref name="minInclusive"/></exception>
         public static Initializer Uniform(float minInclusive, float maxExclusive)
         {
-            if (float.IsNaN(minInclusive) || float.IsInfinity(minInclusive))
-            {
-                throw new ArgumentOutOfRangeException(nameof(minInclusive), minInclusive, "The lower bound must be finite.");
-            }
-
-            if (float.IsNaN(maxExclusive) || float.IsInfinity(maxExclusive) || maxExclusive <= minInclusive)
-            {
-                throw new ArgumentOutOfRangeException(nameof(maxExclusive), maxExclusive,
-                                                      $"The upper bound must be finite and greater than the lower bound {minInclusive}.");
-            }
+            RandomGenerator.CheckRange(minInclusive, maxExclusive);
 
             return new UniformInitializer(minInclusive, maxExclusive);
         }
 
         /// <summary>
-        /// Normal distribution with the mean and the standard deviation, for example N(0, 0.02²) of GPT-2
+        /// Normal distribution with the mean and the standard deviation, for example N(0, 0.02²) of GPT-2,
+        /// as <see cref="RandomGenerator.FillNormal"/>: near the limits of float the values may be infinite
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The mean is not finite, or the standard deviation is negative or
         /// not finite</exception>
         public static Initializer Normal(float mean, float standardDeviation)
         {
-            if (float.IsNaN(mean) || float.IsInfinity(mean))
-            {
-                throw new ArgumentOutOfRangeException(nameof(mean), mean, "The mean must be finite.");
-            }
-
-            // !(x >= 0) is true for NaN as well
-            if (!(standardDeviation >= 0) || float.IsInfinity(standardDeviation))
-            {
-                throw new ArgumentOutOfRangeException(nameof(standardDeviation), standardDeviation,
-                                                      "The standard deviation must be finite and not negative.");
-            }
+            RandomGenerator.CheckNormal(mean, standardDeviation);
 
             return new NormalInitializer(mean, standardDeviation);
         }
 
         /// <summary>
-        /// Sets the initial values of the tensor. Allocates nothing
+        /// Sets the initial values of the tensor
         /// </summary>
         /// <param name="value">The value of a parameter, or a part of it</param>
         /// <param name="fanIn">How many inputs every output of the layer sums: the inputs of a dense layer</param>
@@ -142,35 +155,38 @@ namespace NN.Eva
                 throw new ArgumentNullException(nameof(random));
             }
 
-            Fill(value.Data, fanIn, fanOut, random);
+            Fill(value, fanIn, fanOut, random);
         }
 
         /// <summary>
-        /// Sets the initial values: the arguments are checked by <see cref="Initialize"/>
+        /// Sets the initial values: the arguments are checked by <see cref="Initialize"/>. The tensor, not only its data:
+        /// an initializer may depend on the shape, as the orthogonal one does
         /// </summary>
-        /// <param name="values">The data of the tensor</param>
+        /// <param name="value">The tensor to fill</param>
         /// <param name="fanIn">Positive fan-in</param>
         /// <param name="fanOut">Positive fan-out</param>
         /// <param name="random">Source of the random values</param>
-        protected abstract void Fill(Span<float> values, int fanIn, int fanOut, RandomGenerator random);
+        protected abstract void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random);
 
         private sealed class ConstantInitializer : Initializer
         {
             private readonly float _value;
+            private readonly string _name;
 
-            public ConstantInitializer(float value)
+            public ConstantInitializer(float value, string name)
             {
                 _value = value;
+                _name = name;
             }
 
-            protected override void Fill(Span<float> values, int fanIn, int fanOut, RandomGenerator random)
+            protected override void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random)
             {
-                values.Fill(_value);
+                value.Fill(_value);
             }
 
             public override string ToString()
             {
-                return _value == 0 ? "Zeros" : $"Constant({_value.ToString("R", CultureInfo.InvariantCulture)})";
+                return _name;
             }
         }
 
@@ -185,9 +201,9 @@ namespace NN.Eva
                 _maxExclusive = maxExclusive;
             }
 
-            protected override void Fill(Span<float> values, int fanIn, int fanOut, RandomGenerator random)
+            protected override void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random)
             {
-                random.FillUniform(values, _minInclusive, _maxExclusive);
+                random.FillUniform(value.Data, _minInclusive, _maxExclusive);
             }
 
             public override string ToString()
@@ -207,9 +223,9 @@ namespace NN.Eva
                 _standardDeviation = standardDeviation;
             }
 
-            protected override void Fill(Span<float> values, int fanIn, int fanOut, RandomGenerator random)
+            protected override void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random)
             {
-                random.FillNormal(values, _mean, _standardDeviation);
+                random.FillNormal(value.Data, _mean, _standardDeviation);
             }
 
             public override string ToString()
@@ -234,7 +250,7 @@ namespace NN.Eva
                 _useFanOut = useFanOut;
             }
 
-            protected override void Fill(Span<float> values, int fanIn, int fanOut, RandomGenerator random)
+            protected override void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random)
             {
                 // In double: the sum of the fans does not overflow, and Math.Sqrt is exact by IEEE 754,
                 // so the scale is the same on every runtime
@@ -243,11 +259,11 @@ namespace NN.Eva
                 {
                     // The variance of U(-l, l) is l² / 3 = 2 / n
                     float limit = (float)Math.Sqrt(6 / n);
-                    random.FillUniform(values, -limit, limit);
+                    random.FillUniform(value.Data, -limit, limit);
                 }
                 else
                 {
-                    random.FillNormal(values, 0, (float)Math.Sqrt(2 / n));
+                    random.FillNormal(value.Data, 0, (float)Math.Sqrt(2 / n));
                 }
             }
 

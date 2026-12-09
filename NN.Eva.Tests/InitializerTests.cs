@@ -6,7 +6,8 @@ namespace NN.Eva.Tests
 {
     /// <summary>
     /// The variance of the values agrees with the formula of each initializer. 60000 values: the relative standard deviation
-    /// of the sample variance is about 0.4% for the uniform and 0.6% for the normal distribution, the tolerance is 3%
+    /// of the sample variance is √(0.8 / n) ≈ 0.37% for the uniform and √(2 / n) ≈ 0.58% for the normal distribution,
+    /// the tolerance 3% is about 8σ and 5σ. A scale wrong by about 1% is caught by the tests bit for bit
     /// </summary>
     public class InitializerTests
     {
@@ -15,10 +16,10 @@ namespace NN.Eva.Tests
 
         private static readonly object[] ScaledCases =
         {
-            new object[] { Initializer.XavierUniform, 2.0 / (FanIn + FanOut), true },
-            new object[] { Initializer.XavierNormal, 2.0 / (FanIn + FanOut), false },
-            new object[] { Initializer.HeUniform, 2.0 / FanIn, true },
-            new object[] { Initializer.HeNormal, 2.0 / FanIn, false }
+            new object[] { Initializer.XavierUniform(), 2.0 / (FanIn + FanOut), true },
+            new object[] { Initializer.XavierNormal(), 2.0 / (FanIn + FanOut), false },
+            new object[] { Initializer.HeUniform(), 2.0 / FanIn, true },
+            new object[] { Initializer.HeNormal(), 2.0 / FanIn, false }
         };
 
         [TestCaseSource(nameof(ScaledCases))]
@@ -90,7 +91,7 @@ namespace NN.Eva.Tests
         [Test]
         public void SameSeed_SameValues_OtherSeed_OtherValues()
         {
-            foreach (Initializer initializer in new[] { Initializer.XavierUniform, Initializer.HeNormal, Initializer.Uniform(-1, 1), Initializer.Normal(0, 1) })
+            foreach (Initializer initializer in new[] { Initializer.XavierUniform(), Initializer.HeNormal(), Initializer.Uniform(-1, 1), Initializer.Normal(0, 1) })
             {
                 float[] first = Initialize(initializer, seed: 6);
                 float[] second = Initialize(initializer, seed: 6);
@@ -107,25 +108,86 @@ namespace NN.Eva.Tests
             var tensor = new Tensor(new Shape(4, 3));
             tensor.Fill(9);
 
-            Initializer.HeUniform.Initialize(tensor.Slice(1, 2), 3, 3, new RandomGenerator(8));
+            Initializer.HeUniform().Initialize(tensor.Slice(1, 2), 3, 3, new RandomGenerator(8));
 
             Assert.That(tensor.Slice(0, 1).ToArray(), Is.All.EqualTo(9f));
             Assert.That(tensor.Slice(3, 1).ToArray(), Is.All.EqualTo(9f));
             Assert.That(tensor.Slice(1, 2).ToArray(), Has.None.EqualTo(9f));
         }
 
-        [Test]
-        public void Initialize_SameAsRandomGenerator()
+        // Bit for bit: the values are those of FillUniform or FillNormal with the scale of the formula as float.
+        // The statistical tests above don't notice a scale wrong by 1%, these do
+        [TestCase("XavierUniform", 6.0 / (5 + 3), true)]
+        [TestCase("XavierNormal", 2.0 / (5 + 3), false)]
+        [TestCase("HeUniform", 6.0 / 5, true)]
+        [TestCase("HeNormal", 2.0 / 5, false)]
+        public void Scaled_SameAsRandomGeneratorWithScaleOfFormula(string name, double squaredScale, bool uniform)
         {
-            // The scale is √(6 / (fanIn + fanOut)) as float: the values are those of FillUniform with it
-            var tensor = new Tensor(new Shape(5, 3));
-            Initializer.XavierUniform.Initialize(tensor, 5, 3, new RandomGenerator(9));
+            Initializer initializer = Scaled(name);
+            var tensor = new Tensor(new Shape(3, 5));
+            initializer.Initialize(tensor, 5, 3, new RandomGenerator(9));
 
             var expected = new float[15];
-            float limit = (float)Math.Sqrt(6.0 / 8);
-            new RandomGenerator(9).FillUniform(expected, -limit, limit);
+            float scale = (float)Math.Sqrt(squaredScale);
+            if (uniform)
+            {
+                new RandomGenerator(9).FillUniform(expected, -scale, scale);
+            }
+            else
+            {
+                new RandomGenerator(9).FillNormal(expected, 0, scale);
+            }
 
             Assert.That(tensor.ToArray(), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void Scaled_HashOfBits_SameOnEveryRuntime()
+        {
+            // FNV-1a over the bits of the four initializers for many pairs of fans: the scale and the values.
+            // Recorded on .NET 10 x64; the same on .NET Framework 4.8 x64 and x86
+            var tensor = new Tensor(new Shape(16));
+            ulong hash = 14695981039346656037;
+            foreach (string name in new[] { "XavierUniform", "XavierNormal", "HeUniform", "HeNormal" })
+            {
+                for (int fanIn = 1; fanIn < 2000; fanIn = fanIn * 3 + 1)
+                {
+                    for (int fanOut = 1; fanOut < 2000; fanOut = fanOut * 5 + 2)
+                    {
+                        Scaled(name).Initialize(tensor, fanIn, fanOut, new RandomGenerator(fanIn * 10_000L + fanOut));
+                        foreach (float v in tensor.ToArray())
+                        {
+                            hash = unchecked((hash ^ (uint)BitConverter.ToInt32(BitConverter.GetBytes(v), 0)) * 1099511628211);
+                        }
+                    }
+                }
+            }
+
+            Assert.That(hash, Is.EqualTo(0x3628C686F0EB684AUL));
+        }
+
+        [Test]
+        public void DerivedInitializer_ReceivesTensorWithShape()
+        {
+            var initializer = new IndexInitializer();
+            var tensor = new Tensor(new Shape(2, 3));
+
+            initializer.Initialize(tensor, 3, 2, new RandomGenerator(13));
+
+            Assert.That(initializer.Shape, Is.EqualTo(new Shape(2, 3)));
+            Assert.That(tensor.ToArray(), Is.EqualTo(new float[] { 0, 1, 2, 10, 11, 12 }));
+        }
+
+        [Test]
+        public void Constant_NegativeZero_StoredAsZero()
+        {
+            var tensor = new Tensor(new Shape(2));
+            Initializer initializer = Initializer.Constant(-0f);
+
+            initializer.Initialize(tensor, 1, 1, new RandomGenerator(14));
+
+            Assert.That(initializer.ToString(), Is.EqualTo("Constant(0)"));
+            Assert.That(BitConverter.GetBytes(tensor[0]), Is.EqualTo(BitConverter.GetBytes(0f)));
         }
 
         [Test]
@@ -135,10 +197,10 @@ namespace NN.Eva.Tests
             Assert.That(Initializer.Constant(0.5f).ToString(), Is.EqualTo("Constant(0.5)"));
             Assert.That(Initializer.Uniform(-0.1f, 0.1f).ToString(), Is.EqualTo("Uniform(-0.1, 0.1)"));
             Assert.That(Initializer.Normal(0, 0.02f).ToString(), Is.EqualTo("Normal(0, 0.02)"));
-            Assert.That(Initializer.XavierUniform.ToString(), Is.EqualTo("XavierUniform"));
-            Assert.That(Initializer.XavierNormal.ToString(), Is.EqualTo("XavierNormal"));
-            Assert.That(Initializer.HeUniform.ToString(), Is.EqualTo("HeUniform"));
-            Assert.That(Initializer.HeNormal.ToString(), Is.EqualTo("HeNormal"));
+            Assert.That(Initializer.XavierUniform().ToString(), Is.EqualTo("XavierUniform"));
+            Assert.That(Initializer.XavierNormal().ToString(), Is.EqualTo("XavierNormal"));
+            Assert.That(Initializer.HeUniform().ToString(), Is.EqualTo("HeUniform"));
+            Assert.That(Initializer.HeNormal().ToString(), Is.EqualTo("HeNormal"));
         }
 
         [Test]
@@ -147,8 +209,8 @@ namespace NN.Eva.Tests
             var tensor = new Tensor(new Shape(2));
             var random = new RandomGenerator(10);
 
-            Assert.That(Assert.Throws<ArgumentNullException>(() => Initializer.HeNormal.Initialize(null!, 1, 1, random))!.ParamName, Is.EqualTo("value"));
-            Assert.That(Assert.Throws<ArgumentNullException>(() => Initializer.HeNormal.Initialize(tensor, 1, 1, null!))!.ParamName, Is.EqualTo("random"));
+            Assert.That(Assert.Throws<ArgumentNullException>(() => Initializer.HeNormal().Initialize(null!, 1, 1, random))!.ParamName, Is.EqualTo("value"));
+            Assert.That(Assert.Throws<ArgumentNullException>(() => Initializer.HeNormal().Initialize(tensor, 1, 1, null!))!.ParamName, Is.EqualTo("random"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Zeros.Initialize(tensor, 0, 1, random))!.ParamName, Is.EqualTo("fanIn"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Zeros.Initialize(tensor, 1, -1, random))!.ParamName, Is.EqualTo("fanOut"));
 
@@ -158,7 +220,10 @@ namespace NN.Eva.Tests
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Constant(float.PositiveInfinity))!.ParamName, Is.EqualTo("value"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Uniform(1, 1))!.ParamName, Is.EqualTo("maxExclusive"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Uniform(0, float.NaN))!.ParamName, Is.EqualTo("maxExclusive"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Uniform(0, float.PositiveInfinity))!.ParamName, Is.EqualTo("maxExclusive"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(float.NaN, 1))!.ParamName, Is.EqualTo("mean"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(float.PositiveInfinity, 1))!.ParamName, Is.EqualTo("mean"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(float.NegativeInfinity, 1))!.ParamName, Is.EqualTo("mean"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(0, -1))!.ParamName, Is.EqualTo("standardDeviation"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(0, float.PositiveInfinity))!.ParamName, Is.EqualTo("standardDeviation"));
         }
@@ -169,7 +234,7 @@ namespace NN.Eva.Tests
             float[] values = new float[100];
             var tensor = new Tensor(new Shape(100));
 
-            Initializer.XavierNormal.Initialize(tensor, int.MaxValue, int.MaxValue, new RandomGenerator(11));
+            Initializer.XavierNormal().Initialize(tensor, int.MaxValue, int.MaxValue, new RandomGenerator(11));
             tensor.Data.CopyTo(values);
 
             Assert.That(values.All(v => !float.IsNaN(v) && !float.IsInfinity(v)), Is.True);
@@ -182,7 +247,7 @@ namespace NN.Eva.Tests
         {
             var tensor = new Tensor(new Shape(64, 32));
             var random = new RandomGenerator(12);
-            Initializer[] initializers = { Initializer.Zeros, Initializer.XavierUniform, Initializer.XavierNormal, Initializer.HeUniform, Initializer.HeNormal };
+            Initializer[] initializers = { Initializer.Zeros, Initializer.XavierUniform(), Initializer.XavierNormal(), Initializer.HeUniform(), Initializer.HeNormal() };
             foreach (Initializer initializer in initializers)
             {
                 initializer.Initialize(tensor, 64, 32, random);   // the methods are compiled before the measurement
@@ -197,6 +262,43 @@ namespace NN.Eva.Tests
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
         }
 #endif
+
+        private static Initializer Scaled(string name)
+        {
+            switch (name)
+            {
+                case "XavierUniform":
+                    return Initializer.XavierUniform();
+                case "XavierNormal":
+                    return Initializer.XavierNormal();
+                case "HeUniform":
+                    return Initializer.HeUniform();
+                case "HeNormal":
+                    return Initializer.HeNormal();
+                default:
+                    throw new ArgumentException($"Unknown initializer {name}.", nameof(name));
+            }
+        }
+
+        /// <summary>
+        /// The values 10 · row + column: the derived initializer sees the shape of the tensor
+        /// </summary>
+        private sealed class IndexInitializer : Initializer
+        {
+            public Shape? Shape { get; private set; }
+
+            protected override void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random)
+            {
+                Shape = value.Shape;
+                for (int row = 0; row < value.Shape[0]; row++)
+                {
+                    for (int column = 0; column < value.Shape[1]; column++)
+                    {
+                        value[row, column] = 10 * row + column;
+                    }
+                }
+            }
+        }
 
         private static float[] Initialize(Initializer initializer, long seed)
         {
