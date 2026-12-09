@@ -137,6 +137,55 @@ namespace NN.Eva.Tests
             Assert.That(values, Is.EqualTo(new[] { -0.7262191f, -0.211196914f, 0.2216227f, 0.5227717f }));
         }
 
+        // The bits of double: the values rounded to float are the same with Math.Log too, so they can't show that
+        // the normal numbers are the same on every runtime. The recorded bits were computed by an independent implementation
+        // in PowerShell on .NET Framework. Marked: the bits of Math.Log differ there, so the test tells the two apart
+
+        [TestCase(0.5, 0xBFE62E42FEFA39EFUL)]
+        [TestCase(0.75, 0xBFD269621134DB92UL)]
+        [TestCase(0.1, 0xC0026BB1BBB55515UL)]
+        [TestCase(0.3, 0xBFF34378FCBDA720UL)]                       // Math.Log differs
+        [TestCase(1e-30, 0xC05144F69FF9FFC4UL)]
+        [TestCase(0.9999999999999999, 0xBCA0000000000000UL)]
+        [TestCase(4.9303806576313238e-32, 0xC05205966F2B4F12UL)]    // 2^-104, the least argument of the polar method
+        [TestCase(0.7071067811865476, 0xBFD62E42FEFA39EDUL)]        // Math.Log differs
+        [TestCase(0.123456789, 0xC000BC233ADD5D72UL)]
+        [TestCase(0.999, 0xBF5064670D979B73UL)]
+        public void DeterministicLog_RecordedBits(double x, ulong bits)
+        {
+            Assert.That(Bits(RandomGenerator.DeterministicLog(x)), Is.EqualTo(bits));
+        }
+
+        [Test]
+        public void NextStandardNormal_Seed42_RecordedBits()
+        {
+            var random = new RandomGenerator(42);
+
+            ulong[] values = Enumerable.Range(0, 6).Select(_ => Bits(random.NextStandardNormal())).ToArray();
+
+            Assert.That(values, Is.EqualTo(new[]
+            {
+                0xBFE73D2FEB0FB377UL, 0xBFCB088028693F9CUL,
+                0x3FCC5E21F7812A4EUL,                         // Math.Log differs
+                0x3FE0BA8BB0C5FA51UL, 0x3FDDB514BFAC5B4EUL, 0x3FE7B6195D5A3E23UL
+            }));
+        }
+
+        [Test]
+        public void NextStandardNormal_HashOfBits_SameOnEveryRuntime()
+        {
+            // FNV-1a over the bits of 100000 numbers: the whole path of the normal distribution with the arguments
+            // of the logarithm as they come. Recorded on .NET 10 x64; the same on .NET Framework 4.8 x64 and x86
+            var random = new RandomGenerator(42);
+            ulong hash = 14695981039346656037;
+            for (int i = 0; i < SampleCount; i++)
+            {
+                hash = unchecked((hash ^ Bits(random.NextStandardNormal())) * 1099511628211);
+            }
+
+            Assert.That(hash, Is.EqualTo(0x8563394920623500UL));
+        }
+
         [Test]
         public void SameSeed_SameSequence_OtherSeed_OtherSequence()
         {
@@ -506,6 +555,11 @@ namespace NN.Eva.Tests
             values[0] = random.NextNormal() + random.NextFloat() + random.NextInt(5);
         }
 #endif
+
+        private static ulong Bits(double value)
+        {
+            return unchecked((ulong)BitConverter.DoubleToInt64Bits(value));
+        }
 
         private static double Mean(double[] values)
         {

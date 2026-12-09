@@ -306,9 +306,10 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// The next number of the standard normal distribution: the polar method of Marsaglia
+        /// The next number of the standard normal distribution: the polar method of Marsaglia. Internal for the tests:
+        /// they check the bits of the double before the rounding to float, which hides a difference in the last bits
         /// </summary>
-        private double NextStandardNormal()
+        internal double NextStandardNormal()
         {
             if (_hasSpareNormal)
             {
