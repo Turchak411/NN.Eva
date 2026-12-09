@@ -26,7 +26,8 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// "input 0", "input 1"… or "parameter 0 (weights)": the index in <see cref="Layers.ILayer.Parameters"/> and the name
+        /// "input 0", "input 1"… or "parameter 0 (weights)": the index in <see cref="Layers.ILayer.Parameters"/> and the name;
+        /// "predicted" for <see cref="GradientChecker.CheckLoss"/>
         /// </summary>
         public string Name { get; }
 

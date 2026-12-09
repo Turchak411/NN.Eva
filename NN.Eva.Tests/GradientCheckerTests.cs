@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NN.Eva.Layers;
+using NN.Eva.Losses;
 using NUnit.Framework;
 
 namespace NN.Eva.Tests
@@ -410,6 +411,108 @@ namespace NN.Eva.Tests
             Assert.That(checker.MinimumMagnitude, Is.EqualTo(1e-1));
             Assert.That(result.Passed, result.ToString());
             Assert.That(result.Tolerance, Is.EqualTo(5e-3));
+        }
+
+        [Test]
+        public void CheckLoss_CorrectLoss_Passes_ValuesRestored()
+        {
+            Tensor predicted = Normal(new Shape(4, 3), 1);
+            Tensor expected = Normal(new Shape(4, 3), 2);
+            float[] before = predicted.ToArray();
+
+            GradientCheckResult result = new GradientChecker().CheckLoss(new BrokenLoss(BrokenLoss.Fault.None), predicted, expected);
+
+            Assert.That(result.Passed, result.ToString());
+            Assert.That(result.Violations, Is.Empty);
+            Assert.That(result.Tensors.Select(tensor => tensor.Name), Is.EqualTo(new[] { "predicted" }));
+            Assert.That(result.Worst.Error, Is.LessThan(1e-4));
+            Assert.That(predicted.ToArray(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void CheckLoss_ValueRoundedDifferently_Passes()
+        {
+            // Gradient may sum in another order: 10⁻¹² of difference is not a violation, 10⁻⁶ is (BrokenContract)
+            GradientCheckResult result = new GradientChecker().CheckLoss(
+                new BrokenLoss(BrokenLoss.Fault.RoundedValue), Normal(new Shape(4, 3), 1), Normal(new Shape(4, 3), 2));
+
+            Assert.That(result.Passed, result.ToString());
+        }
+
+        [TestCase(BrokenLoss.Fault.HalfGradient)]
+        [TestCase(BrokenLoss.Fault.WrongSign)]
+        [TestCase(BrokenLoss.Fault.WrongElement)]
+        public void CheckLoss_WrongGradient_Fails(BrokenLoss.Fault fault)
+        {
+            GradientCheckResult result = new GradientChecker().CheckLoss(new BrokenLoss(fault), Normal(new Shape(4, 3), 1), Normal(new Shape(4, 3), 2));
+
+            Assert.That(result.Passed, Is.False);
+            Assert.That(result.Worst.Error, Is.GreaterThan(0.1), result.ToString());
+            Assert.That(result.Violations, Is.Empty);
+        }
+
+        [TestCase(BrokenLoss.Fault.GradientNotWritten, "The gradient is NaN at [0, 1]: Gradient must overwrite each element.")]
+        [TestCase(BrokenLoss.Fault.GradientAccumulated, "The gradient is NaN at [0, 0]: Gradient must overwrite each element.")]
+        [TestCase(BrokenLoss.Fault.OtherValue, "Gradient returns")]
+        [TestCase(BrokenLoss.Fault.SlightlyOtherValue, "Gradient returns")]
+        [TestCase(BrokenLoss.Fault.ChangesPredicted, "Gradient changed the predicted values: a loss may change only the gradient.")]
+        [TestCase(BrokenLoss.Fault.ChangesExpected, "Value changed the expected values: a loss may change only the gradient.")]
+        [TestCase(BrokenLoss.Fault.InfiniteValue, "The value of the loss is Infinity: it must be finite for the check.")]
+        [TestCase(BrokenLoss.Fault.NaNValue, "The value of the loss is NaN: it must be finite for the check.")]
+        public void CheckLoss_BrokenContract_Violation(BrokenLoss.Fault fault, string violation)
+        {
+            GradientCheckResult result = new GradientChecker().CheckLoss(new BrokenLoss(fault), Normal(new Shape(4, 3), 1), Normal(new Shape(4, 3), 2));
+
+            Assert.That(result.Passed, Is.False);
+            Assert.That(result.Violations, Has.Some.StartsWith(violation), string.Join(Environment.NewLine, result.Violations));
+        }
+
+        [Test]
+        public void CheckLoss_Sample_And_Seed()
+        {
+            Tensor predicted = Normal(new Shape(20, 30), 1);
+            Tensor expected = Normal(new Shape(20, 30), 2);
+            var loss = new BrokenLoss(BrokenLoss.Fault.None);
+
+            GradientCheckResult first = new GradientChecker { MaxElementsPerTensor = 50, Seed = 3 }.CheckLoss(loss, predicted, expected);
+            GradientCheckResult second = new GradientChecker { MaxElementsPerTensor = 50, Seed = 3 }.CheckLoss(loss, predicted, expected);
+
+            Assert.That(first.CheckedCount, Is.EqualTo(50));
+            Assert.That(first.Passed, first.ToString());
+            Assert.That(second.Worst.Error, Is.EqualTo(first.Worst.Error));
+            Assert.That(second.Worst.WorstIndex, Is.EqualTo(first.Worst.WorstIndex));
+        }
+
+        [Test]
+        public void CheckLoss_LossThrows_PredictedRestored()
+        {
+            Tensor predicted = Normal(new Shape(2, 3), 1);
+            float[] before = predicted.ToArray();
+
+            Assert.That(
+                () => new GradientChecker().CheckLoss(new BrokenLoss(BrokenLoss.Fault.ThrowsInCheck), predicted, Normal(new Shape(2, 3), 2)),
+                Throws.InvalidOperationException);
+            Assert.That(predicted.ToArray(), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void CheckLoss_WrongArguments_Throw()
+        {
+            var checker = new GradientChecker();
+            var loss = new BrokenLoss(BrokenLoss.Fault.None);
+            var tensor = new Tensor(new Shape(2, 3));
+
+            Assert.That(Assert.Throws<ArgumentNullException>(() => checker.CheckLoss(null!, tensor, new Tensor(new Shape(2, 3))))!.ParamName, Is.EqualTo("loss"));
+            Assert.That(Assert.Throws<ArgumentNullException>(() => checker.CheckLoss(loss, null!, tensor))!.ParamName, Is.EqualTo("predicted"));
+            Assert.That(Assert.Throws<ArgumentNullException>(() => checker.CheckLoss(loss, tensor, null!))!.ParamName, Is.EqualTo("expected"));
+            Assert.That(() => checker.CheckLoss(loss, tensor, tensor), Throws.ArgumentException
+                .With.Message.StartsWith("The expected values overlap the predicted ones")
+                .And.Property(nameof(ArgumentException.ParamName)).EqualTo("expected"));
+
+            var large = new Tensor(new Shape(1, 1), new float[] { 1e6f });
+            Assert.That(() => checker.CheckLoss(loss, large, new Tensor(new Shape(1, 1))), Throws.ArgumentException
+                .With.Message.StartsWith("predicted [0, 0] = 1000000 does not change by the step")
+                .And.Property(nameof(ArgumentException.ParamName)).EqualTo("predicted"));
         }
 
         private static Dense CreateDense(int units, int inputs)
@@ -932,6 +1035,118 @@ namespace NN.Eva.Tests
 
             protected virtual void Record(Tensor outputGradient)
             {
+            }
+        }
+
+        /// <summary>
+        /// L = ½·Σ (p − t)², the gradient p − t, with a deliberate error
+        /// </summary>
+        public sealed class BrokenLoss : ILoss
+        {
+            private readonly Fault _fault;
+            private int _valueCalls;
+
+            public BrokenLoss(Fault fault)
+            {
+                _fault = fault;
+            }
+
+            public enum Fault
+            {
+                None,
+                HalfGradient,
+                WrongSign,
+                WrongElement,
+                GradientNotWritten,
+                GradientAccumulated,
+                OtherValue,
+                SlightlyOtherValue,
+                RoundedValue,
+                ChangesPredicted,
+                ChangesExpected,
+                InfiniteValue,
+                NaNValue,
+                ThrowsInCheck,
+            }
+
+            public double Value(Tensor predicted, Tensor expected)
+            {
+                _valueCalls++;
+                if (_fault == Fault.ThrowsInCheck && _valueCalls == 3)
+                {
+                    throw new InvalidOperationException("The loss fails.");
+                }
+
+                if (_fault == Fault.ChangesExpected)
+                {
+                    expected.Data[0] += 1;
+                }
+
+                if (_fault == Fault.InfiniteValue)
+                {
+                    return double.PositiveInfinity;
+                }
+
+                if (_fault == Fault.NaNValue)
+                {
+                    return double.NaN;
+                }
+
+                double sum = 0;
+                for (int index = 0; index < predicted.ElementCount; index++)
+                {
+                    double difference = (double)predicted.Data[index] - expected.Data[index];
+                    sum += 0.5 * difference * difference;
+                }
+
+                return sum;
+            }
+
+            public double Gradient(Tensor predicted, Tensor expected, Tensor gradient)
+            {
+                int count = predicted.ElementCount;
+                for (int index = 0; index < count; index++)
+                {
+                    int source = _fault == Fault.WrongElement ? (index + 1) % count : index;
+                    float difference = predicted.Data[source] - expected.Data[source];
+                    switch (_fault)
+                    {
+                        case Fault.HalfGradient:
+                            gradient.Data[index] = difference / 2;
+                            break;
+                        case Fault.WrongSign:
+                            gradient.Data[index] = -difference;
+                            break;
+                        case Fault.GradientNotWritten when index == 1:
+                            break;
+                        case Fault.GradientAccumulated:
+                            gradient.Data[index] += difference;
+                            break;
+                        default:
+                            gradient.Data[index] = difference;
+                            break;
+                    }
+                }
+
+                if (_fault == Fault.ChangesPredicted)
+                {
+                    predicted.Data[0] += 1;
+                }
+
+                double value = Value(predicted, expected);
+                switch (_fault)
+                {
+                    case Fault.OtherValue:
+                        return 2 * value;
+                    case Fault.SlightlyOtherValue:
+                        // 10⁻⁶: below the tolerance of the gradients, but not the rounding of a sum in double
+                        return value * (1 + 1e-6);
+                    case Fault.RoundedValue:
+                        // Another order of the sums in double
+                        return value * (1 + 1e-12);
+                    default:
+                        return value;
+                }
             }
         }
     }

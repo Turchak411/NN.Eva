@@ -108,7 +108,7 @@ var model = new ModelBuilder(inputSize: 10)
 var data = TabularDataset.LoadCsv("data.csv", targetColumns: 1, hasHeader: true);
 var (train, validation) = data.Split(validationFraction: 0.1, seed: 42);
 
-var trainer = new Trainer(model, new Adam(learningRate: 1e-3), Loss.MeanSquaredError);
+var trainer = new Trainer(model, new Adam(learningRate: 1e-3), Loss.MeanSquaredError());
 TrainingHistory history = await trainer.FitAsync(train, new FitOptions
 {
     Epochs = 500,
@@ -167,7 +167,7 @@ public interface ILayer                // входов может быть не�
 public interface ILoss
 {
     double Value(Tensor predicted, Tensor expected);   // сумма накапливается в double (см. 5.4)
-    void Gradient(Tensor predicted, Tensor expected, Tensor gradient);
+    double Gradient(Tensor predicted, Tensor expected, Tensor gradient);   // перезаписывает градиент и возвращает значение
 }
 
 public interface IOptimizer
@@ -235,7 +235,7 @@ var lossGradient = new Tensor(d.Output.Shape);
 discriminator.Freeze();
 generator.Forward(noise, g);
 discriminator.Forward(g.Output, d);
-Loss.BinaryCrossEntropyWithLogits.Gradient(d.Output, realLabels, lossGradient);
+Loss.BinaryCrossEntropyWithLogits().Gradient(d.Output, realLabels, lossGradient);
 Tensor imageGradient = discriminator.Backward(d, lossGradient);   // градиент по входу дискриминатора
 generator.Backward(g, imageGradient);
 generatorOptimizer.Step(generator.Parameters);
@@ -282,7 +282,7 @@ discriminator.Unfreeze();
 
 | Возможность | Зачем |
 |---|---|
-| Функции потерь: MSE, MAE, Huber, бинарная кросс-энтропия (в том числе в устойчивой форме по логитам), категориальная кросс-энтропия по индексам классов | Вероятностная классификация, устойчивость к выбросам; индексы вместо one-hot-векторов нужны языковым моделям со словарём в тысячи токенов (раздел 14) |
+| Функции потерь: MSE, MAE, Huber, бинарная кросс-энтропия по логитам в устойчивой форме (по вероятностям её нет: классификатор обучается на логитах, GENERATIVE_PLAN 1.7), категориальная кросс-энтропия по индексам классов | Вероятностная классификация, устойчивость к выбросам; индексы вместо one-hot-векторов нужны языковым моделям со словарём в тысячи токенов (раздел 14) |
 | Активации: Linear, ReLU, LeakyReLU, ELU, Tanh, Sigmoid, Softmax, GELU, SiLU | Регрессия без ограничения (0, 1), глубокие сети без затухания градиента, многоклассовая классификация; GELU и SiLU нужны трансформерам и диффузионным моделям (раздел 14) |
 | Оптимизаторы: SGD с моментом и Нестеровым, RMSProp, Adam/AdamW, исправленный RProp (iRprop+) | Быстрая и устойчивая сходимость; RProp остаётся сильной стороной библиотеки на полных батчах |
 | Мини-батчи и перемешивание каждую эпоху | Стабильный SGD и параллелизм по батчу |
@@ -575,7 +575,7 @@ Model model = Gpt.Build(new GptOptions
     Dropout = 0.1,
 }, seed: 42);
 
-var trainer = new Trainer(model, new AdamW(learningRate: 1e-3, weightDecay: 0.1), Loss.CrossEntropy);
+var trainer = new Trainer(model, new AdamW(learningRate: 1e-3, weightDecay: 0.1), Loss.CrossEntropy());
 await trainer.FitAsync(train, new FitOptions
 {
     Epochs = 2,

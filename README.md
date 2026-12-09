@@ -6,7 +6,7 @@
 
 | Пакет | Что внутри |
 |---|---|
-| NN.Eva | Ядро 2.0. В разработке: пока есть только тензоры (`Shape`, `Tensor`), генератор случайных чисел (`RandomGenerator`), параметры слоёв (`Parameter`) с инициализацией (`Initializer`), интерфейс слоя (`ILayer`), полносвязный слой (`Dense`), функции активации (`Activation`) и проверка градиентов (`GradientChecker`). В 1.x в этом пакете был API 1.x |
+| NN.Eva | Ядро 2.0. В разработке: пока есть только тензоры (`Shape`, `Tensor`), генератор случайных чисел (`RandomGenerator`), параметры слоёв (`Parameter`) с инициализацией (`Initializer`), интерфейс слоя (`ILayer`), полносвязный слой (`Dense`), функции активации (`Activation`), функции потерь (`ILoss`, `Loss`) и проверка градиентов (`GradientChecker`). В 1.x в этом пакете был API 1.x |
 | NN.Eva.Legacy | API 1.x: сеть (`ServiceEvaNN`), алгоритмы обучения BProp, RProp, ParallelRProp и генетический алгоритм, сохранение памяти в файл и БД. Появился в 2.0, удаляется в 3.0 |
 | NN.Eva.RL | Агент RL на сети 1.x (`ServiceEvaRL`), см. [docs/RL.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RL.md) |
 

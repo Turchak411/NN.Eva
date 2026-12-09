@@ -284,6 +284,29 @@ namespace NN.Eva
             return Format(_dimensions);
         }
 
+        /// <summary>
+        /// The indices of the element at <paramref name="offset"/> in the data, for the messages of the library
+        /// </summary>
+        internal int[] GetIndices(int offset)
+        {
+            int[] indices = new int[_dimensions.Length];
+            for (int axis = _dimensions.Length - 1; axis >= 0; axis--)
+            {
+                indices[axis] = offset % _dimensions[axis];
+                offset /= _dimensions[axis];
+            }
+
+            return indices;
+        }
+
+        /// <summary>
+        /// The indices of the element at <paramref name="offset"/> in brackets, for example <c>[1, 0]</c>
+        /// </summary>
+        internal string FormatIndices(int offset)
+        {
+            return Format(GetIndices(offset));
+        }
+
         private static string Format(int[] dimensions)
         {
             var text = new StringBuilder("[");

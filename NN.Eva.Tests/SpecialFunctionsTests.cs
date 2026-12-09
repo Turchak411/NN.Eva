@@ -64,6 +64,48 @@ namespace NN.Eva.Tests
         }
 
         [Test]
+        public void ExpMinusOne_LargeArgument_NoOverflowOfTheProduct()
+        {
+            // (u − 1)·x would overflow before the division by ln u: e⁷⁰⁹ ≈ 8.2·10³⁰⁷
+            Assert.That(SpecialFunctions.ExpMinusOne(709), Is.EqualTo(Math.Exp(709)).Within(2e-15 * Math.Exp(709)));
+        }
+
+        // ln 2, ln 0.5, ln 1.5 and ln(10¹⁰ + 1) rounded to double
+        [TestCase(1.0, 0.6931471805599453)]
+        [TestCase(-0.5, -0.6931471805599453)]
+        [TestCase(0.5, 0.4054651081081644)]
+        [TestCase(1e10, 23.025850930040455)]
+        public void LogOnePlus_ReferenceValues(double x, double expected)
+        {
+            Assert.That(SpecialFunctions.LogOnePlus(x), Is.EqualTo(expected).Within(2e-15 * Math.Abs(expected)));
+        }
+
+        [Test]
+        public void LogOnePlus_NearZero_KeepsRelativeAccuracy()
+        {
+            // Math.Log(1 + x) has the relative error 1e-16 / |x| here; the series x − x²/2 + … is exact to double
+            foreach (double magnitude in new[] { 1e-3, 1e-5, 1e-8, 1e-10, 1e-12, 1e-15, 6e-17, 1e-17, 1e-20, 1e-300 })
+            {
+                foreach (double x in new[] { magnitude, -magnitude })
+                {
+                    double series = x * (1 - x * (1.0 / 2 - x * (1.0 / 3 - x * (1.0 / 4 - x * (1.0 / 5 - x / 6)))));
+                    Assert.That(SpecialFunctions.LogOnePlus(x), Is.EqualTo(series).Within(2e-15 * Math.Abs(series)), $"x = {x}");
+                }
+            }
+        }
+
+        [Test]
+        public void LogOnePlus_Limits()
+        {
+            Assert.That(BitConverter.GetBytes(SpecialFunctions.LogOnePlus(-0.0)), Is.EqualTo(BitConverter.GetBytes(-0.0)));
+            Assert.That(SpecialFunctions.LogOnePlus(-1), Is.EqualTo(double.NegativeInfinity));
+            Assert.That(SpecialFunctions.LogOnePlus(-2), Is.NaN);
+            Assert.That(SpecialFunctions.LogOnePlus(double.MaxValue), Is.EqualTo(Math.Log(double.MaxValue)).Within(1e-13));
+            Assert.That(SpecialFunctions.LogOnePlus(double.PositiveInfinity), Is.EqualTo(double.PositiveInfinity));
+            Assert.That(SpecialFunctions.LogOnePlus(double.NaN), Is.NaN);
+        }
+
+        [Test]
         public void ExpMinusOne_Limits()
         {
             Assert.That(BitConverter.GetBytes(SpecialFunctions.ExpMinusOne(-0.0)), Is.EqualTo(BitConverter.GetBytes(-0.0)));

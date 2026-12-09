@@ -6,7 +6,8 @@ namespace NN.Eva
 {
     /// <summary>
     /// Result of <see cref="GradientChecker"/>: whether the analytic gradients match the central differences and
-    /// the layer keeps the contract of <see cref="Layers.ILayer"/>, with the result of each checked tensor
+    /// the layer keeps the contract of <see cref="Layers.ILayer"/> (the loss — of <see cref="Losses.ILoss"/>), with the result
+    /// of each checked tensor
     /// </summary>
     public sealed class GradientCheckResult
     {
@@ -36,7 +37,7 @@ namespace NN.Eva
         public double Tolerance { get; }
 
         /// <summary>
-        /// Results of the checked tensors: the inputs, then the distinct trainable parameters
+        /// Results of the checked tensors: the inputs, then the distinct trainable parameters; for a loss — the predicted values
         /// </summary>
         public IReadOnlyList<GradientCheckTensorResult> Tensors { get; }
 
@@ -46,8 +47,8 @@ namespace NN.Eva
         public GradientCheckTensorResult Worst { get; }
 
         /// <summary>
-        /// Violations of the contract of <see cref="Layers.ILayer"/>, for example a gradient of a parameter overwritten
-        /// instead of accumulated, or an input changed by the backward pass; empty if there are none
+        /// Violations of the contract of <see cref="Layers.ILayer"/> or <see cref="Losses.ILoss"/>, for example a gradient
+        /// of a parameter overwritten instead of accumulated, or an input changed by the backward pass; empty if there are none
         /// </summary>
         public IReadOnlyList<string> Violations { get; }
 

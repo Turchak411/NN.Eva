@@ -2,12 +2,14 @@
 using System.Collections.Generic;
 using System.Globalization;
 using NN.Eva.Layers;
+using NN.Eva.Losses;
 
 namespace NN.Eva
 {
     /// <summary>
     /// Compares the analytic gradients of a layer, by its inputs and by its parameters, with central differences,
-    /// and checks that the layer keeps the contract of <see cref="ILayer"/>: the test of the correctness of a backward pass
+    /// and checks that the layer keeps the contract of <see cref="ILayer"/>: the test of the correctness of a backward pass.
+    /// <see cref="CheckLoss"/> checks a loss function the same way
     /// </summary>
     /// <remarks>
     /// <para>
@@ -40,6 +42,11 @@ namespace NN.Eva
         private const long OutputGradientPurpose = 0x2E5F_8A41_B7C3_9D06;
         private const long SamplePurpose = 0x51D9_03C6_E82A_74BF;
         private const long PassPurpose = 0x7A16_C4E9_3F50_B28D;
+
+        /// <summary>
+        /// The relative difference allowed between the values of <see cref="ILoss.Gradient"/> and <see cref="ILoss.Value"/>
+        /// </summary>
+        private const double ValueTolerance = 1e-9;
 
         private float _step = 1e-2f;
         private double _tolerance = 1e-2;
@@ -237,16 +244,110 @@ namespace NN.Eva
             for (int index = 0; index < inputs.Count; index++)
             {
                 string name = "input " + index.ToString(CultureInfo.InvariantCulture);
-                results.Add(CheckTensor(pass, inputs[index], inputGradients[index]!, name, nameof(inputs), sampleRandom));
+                results.Add(CheckTensor(pass.Loss, inputs[index], inputGradients[index]!, name, nameof(inputs), sampleRandom));
             }
 
             for (int index = 0; index < checkedParameters.Count; index++)
             {
                 Parameter parameter = checkedParameters[index];
-                results.Add(CheckTensor(pass, parameter.Value, buffers[parameter], checkedNames[index], nameof(layer), sampleRandom));
+                results.Add(CheckTensor(pass.Loss, parameter.Value, buffers[parameter], checkedNames[index], nameof(layer), sampleRandom));
             }
 
             return new GradientCheckResult(_tolerance, results, violations);
+        }
+
+        /// <summary>
+        /// Checks the gradient of <paramref name="loss"/> by the predicted values and the contract of <see cref="ILoss"/>
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The loss is the scalar itself: the numeric gradient is computed by <see cref="ILoss.Value"/>, without G.
+        /// The predicted values must be farther than the step from a kink of the loss, for example from the expected
+        /// values for <see cref="Loss.MeanAbsoluteError()"/>. <see cref="Mode"/> does not matter here.
+        /// </para>
+        /// <para>
+        /// The contract: <see cref="ILoss.Gradient"/> must overwrite the whole gradient, which starts as NaN, and return
+        /// the value of <see cref="ILoss.Value"/> with the relative error at most 10⁻⁹ (the absolute one below
+        /// <see cref="MinimumMagnitude"/>): both are computed in double from the same data, so only the order of the sums
+        /// may differ, and not <see cref="Tolerance"/>, which is for the noisy differences of float. The value must be finite;
+        /// neither method may change the predicted or the expected values.
+        /// </para>
+        /// <para>
+        /// During the check the predicted values are changed by the step; afterwards, also after an exception, they have
+        /// their values again. The exceptions of the loss pass through.
+        /// </para>
+        /// </remarks>
+        /// <param name="loss">The loss</param>
+        /// <param name="predicted">The predicted values, with the batch as the first dimension</param>
+        /// <param name="expected">The expected values; they must not overlap the predicted ones</param>
+        /// <returns>Whether the check passed, the result of the predicted values ("predicted") and the violations of the contract</returns>
+        /// <exception cref="ArgumentNullException">An argument is null</exception>
+        /// <exception cref="ArgumentException">The tensors overlap, or an element does not change by the step in float</exception>
+        public GradientCheckResult CheckLoss(ILoss loss, Tensor predicted, Tensor expected)
+        {
+            if (loss == null)
+            {
+                throw new ArgumentNullException(nameof(loss));
+            }
+
+            if (predicted == null)
+            {
+                throw new ArgumentNullException(nameof(predicted));
+            }
+
+            if (expected == null)
+            {
+                throw new ArgumentNullException(nameof(expected));
+            }
+
+            if (predicted.Data.Overlaps(expected.Data))
+            {
+                throw new ArgumentException(
+                    "The expected values overlap the predicted ones: the check changes the predicted values, so give them separate tensors.",
+                    nameof(expected));
+            }
+
+            var violations = new List<string>();
+            float[] predictedValues = predicted.ToArray();
+            float[] expectedValues = expected.ToArray();
+
+            double value = loss.Value(predicted, expected);
+            CheckUnchanged("Value", predictedValues, expectedValues, predicted, expected, violations);
+
+            var gradient = new Tensor(predicted.Shape);
+            gradient.Fill(float.NaN);
+            double gradientValue = loss.Gradient(predicted, expected, gradient);
+            CheckUnchanged("Gradient", predictedValues, expectedValues, predicted, expected, violations);
+
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                violations.Add(FormattableString.Invariant($"The value of the loss is {value}: it must be finite for the check."));
+            }
+            else if (!(Math.Abs(gradientValue - value) <= ValueTolerance * Math.Max(Math.Max(Math.Abs(value), Math.Abs(gradientValue)), _minimumMagnitude)))
+            {
+                violations.Add(FormattableString.Invariant($"Gradient returns {gradientValue:G9}, Value — {value:G9}: Gradient must return the value of the loss."));
+            }
+
+            CheckFinite(gradient, "The gradient", "Gradient must overwrite each element", violations);
+
+            var sampleRandom = new RandomGenerator(RandomGenerator.DeriveSeed(Seed, SamplePurpose));
+            GradientCheckTensorResult result = CheckTensor(
+                () => loss.Value(predicted, expected), predicted, gradient, "predicted", nameof(predicted), sampleRandom);
+            return new GradientCheckResult(_tolerance, new[] { result }, violations);
+        }
+
+        private static void CheckUnchanged(
+            string method, float[] predictedValues, float[] expectedValues, Tensor predicted, Tensor expected, List<string> violations)
+        {
+            if (!predictedValues.AsSpan().SequenceEqual(predicted.Data))
+            {
+                violations.Add($"{method} changed the predicted values: a loss may change only the gradient.");
+            }
+
+            if (!expectedValues.AsSpan().SequenceEqual(expected.Data))
+            {
+                violations.Add($"{method} changed the expected values: a loss may change only the gradient.");
+            }
         }
 
         private static Shape[] GetExampleShapes(IReadOnlyList<Tensor> inputs, out int batchSize)
@@ -326,7 +427,7 @@ namespace NN.Eva
             {
                 if (float.IsNaN(data[index]) || float.IsInfinity(data[index]))
                 {
-                    violations.Add($"{what} is {data[index].ToString(CultureInfo.InvariantCulture)} at {FormatIndex(tensor.Shape, index)}: {hint}.");
+                    violations.Add($"{what} is {data[index].ToString(CultureInfo.InvariantCulture)} at {tensor.Shape.FormatIndices(index)}: {hint}.");
                     return;
                 }
             }
@@ -378,28 +479,11 @@ namespace NN.Eva
                     if (!(Math.Abs((double)actual[element] - start - expected[element]) <= _tolerance * start))
                     {
                         violations.Add(FormattableString.Invariant(
-                            $"Backward does not add to the gradient of {checkedNames[index]}: with {start:G7} in the buffer it gives {actual[element]:G7} at {FormatIndex(parameter.Shape, element)}, with 0 — {expected[element]:G7}."));
+                            $"Backward does not add to the gradient of {checkedNames[index]}: with {start:G7} in the buffer it gives {actual[element]:G7} at {parameter.Shape.FormatIndices(element)}, with 0 — {expected[element]:G7}."));
                         break;
                     }
                 }
             }
-        }
-
-        private static string FormatIndex(Shape shape, int offset)
-        {
-            return "[" + string.Join(", ", GetIndices(shape, offset)) + "]";
-        }
-
-        private static int[] GetIndices(Shape shape, int offset)
-        {
-            int[] indices = new int[shape.Rank];
-            for (int axis = shape.Rank - 1; axis >= 0; axis--)
-            {
-                indices[axis] = offset % shape[axis];
-                offset /= shape[axis];
-            }
-
-            return indices;
         }
 
         /// <summary>
@@ -432,7 +516,7 @@ namespace NN.Eva
             return sample;
         }
 
-        private GradientCheckTensorResult CheckTensor(LayerPass pass, Tensor values, Tensor analytic, string name, string paramName, RandomGenerator random)
+        private GradientCheckTensorResult CheckTensor(Func<double> loss, Tensor values, Tensor analytic, string name, string paramName, RandomGenerator random)
         {
             double differenceSquares = 0;
             double analyticSquares = 0;
@@ -460,14 +544,14 @@ namespace NN.Eva
                     if (plus == original || minus == original)
                     {
                         throw new ArgumentException(
-                            FormattableString.Invariant($"{name} {FormatIndex(values.Shape, index)} = {original:G9} does not change by the step {_step:G3} in float: use a larger step or smaller values."),
+                            FormattableString.Invariant($"{name} {values.Shape.FormatIndices(index)} = {original:G9} does not change by the step {_step:G3} in float: use a larger step or smaller values."),
                             paramName);
                     }
 
                     values.Data[index] = plus;
-                    lossPlus = pass.Loss();
+                    lossPlus = loss();
                     values.Data[index] = minus;
-                    lossMinus = pass.Loss();
+                    lossMinus = loss();
                 }
                 finally
                 {
@@ -498,7 +582,7 @@ namespace NN.Eva
             }
 
             return new GradientCheckTensorResult(
-                name, error, sample.Length, Array.AsReadOnly(GetIndices(values.Shape, worstElement)), worstAnalytic, worstNumeric);
+                name, error, sample.Length, Array.AsReadOnly(values.Shape.GetIndices(worstElement)), worstAnalytic, worstNumeric);
         }
 
         /// <summary>

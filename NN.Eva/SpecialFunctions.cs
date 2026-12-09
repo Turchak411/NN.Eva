@@ -4,7 +4,7 @@ namespace NN.Eva
 {
     /// <summary>
     /// Special functions of double that .NET does not have: the complementary error function for the exact GELU
-    /// and eˣ − 1 for ELU
+    /// and eˣ − 1 for ELU, ln(1 + x) for the losses
     /// </summary>
     internal static class SpecialFunctions
     {
@@ -101,7 +101,7 @@ namespace NN.Eva
 
         /// <summary>
         /// eˣ − 1 with a small relative error for every x, also near zero, where Math.Exp(x) − 1 loses the digits
-        /// (.NET has no expm1). The method of W. Kahan: with u = eˣ rounded, (u − 1)·x / ln u. The rounding error
+        /// (.NET has no expm1). The method of W. Kahan: with u = eˣ rounded, (u − 1)·(x / ln u). The rounding error
         /// of u cancels in the ratio, so the result keeps the relative accuracy of double. NaN gives NaN
         /// </summary>
         public static double ExpMinusOne(double x)
@@ -120,7 +120,32 @@ namespace NN.Eva
                 return uMinusOne;
             }
 
-            return uMinusOne * x / Math.Log(u);
+            // x / ln u first: the product (u − 1)·x overflows for eˣ near double.MaxValue
+            return uMinusOne * (x / Math.Log(u));
+        }
+
+        /// <summary>
+        /// ln(1 + x) with a small relative error for every x &gt; −1, also near zero, where Math.Log(1 + x) loses
+        /// the digits (.NET has no log1p). The method of W. Kahan: with u = 1 + x rounded, ln u · (x / (u − 1)).
+        /// x = −1 gives −∞, x &lt; −1 and NaN give NaN
+        /// </summary>
+        public static double LogOnePlus(double x)
+        {
+            double u = 1 + x;
+            if (u == 1)
+            {
+                // |x| is below half the step of double at 1: ln(1 + x) = x in double; ±0 keeps its sign
+                return x;
+            }
+
+            if (double.IsPositiveInfinity(x))
+            {
+                // x / (u − 1) would be ∞/∞
+                return x;
+            }
+
+            // x / (u − 1) first: the product ln u · x overflows for x near double.MaxValue
+            return Math.Log(u) * (x / (u - 1));
         }
 
         /// <summary>
