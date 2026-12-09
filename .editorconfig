@@ -71,10 +71,12 @@ dotnet_naming_rule.interfaces_prefix.style = interface_prefix
 dotnet_naming_rule.interfaces_prefix.severity = suggestion
 
 # .NET analyzers (Directory.Build.props: AnalysisLevel 10.0-recommended, warnings are errors): the whole set is on,
-# except the rules below - with the reasons. The rules disabled only for the code of 1.x are in the next section
+# except the rules in the sections below - with the reasons: for the libraries, for the code of 1.x, for the tests
 
-# The same code is built for netstandard2.0, which has no such APIs: ArgumentNullException.ThrowIfNull,
-# span overloads of string, Dictionary.TryAdd, Enum.IsDefined<T>, string.Contains(char)
+[{NN.Eva,NN.Eva.Legacy,NN.Eva.RL}/**.cs]
+# The libraries are built for netstandard2.0 too, which has no such APIs: ArgumentNullException.ThrowIfNull,
+# span overloads of string, Dictionary.TryAdd, Enum.IsDefined<T>, string.Contains(char).
+# The tests and the examples are built only for net10.0 and are checked by these rules
 dotnet_diagnostic.CA1510.severity = none
 dotnet_diagnostic.CA1846.severity = none
 dotnet_diagnostic.CA1864.severity = none

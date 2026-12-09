@@ -89,7 +89,7 @@ dotnet run --project NN.Eva.Test -- nn   # прогноз ряда (по умо�
 dotnet run --project NN.Eva.Test -- rl   # агент RL
 ```
 
-Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Тесты ядра запускаются на .NET 10, но ядро собирается и для `netstandard2.0`, где часть кода другая (например, нет `MathF`). Поэтому тесты ядра запускаются дважды: со сборкой ядра для `net10.0` и для `netstandard2.0`. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](https://github.com/Turchak411/NN.Eva/blob/master/.github/workflows/ci.yml).
+Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Тесты ядра запускаются на .NET 10, но ядро собирается и для `netstandard2.0`, где часть кода другая (например, нет `MathF`). Поэтому тесты ядра запускаются дважды: со сборкой ядра для `net10.0` и для `netstandard2.0`. Оба запуска идут на среде .NET 10: второй проверяет код сборки для `netstandard2.0`, но не её работу на .NET Framework или Unity. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](https://github.com/Turchak411/NN.Eva/blob/master/.github/workflows/ci.yml).
 
 Предупреждения компилятора и анализаторов .NET — ошибки сборки (`TreatWarningsAsErrors`), поэтому новые не накапливаются. Правила, отключённые для 1.x, перечислены с причинами в [.editorconfig](https://github.com/Turchak411/NN.Eva/blob/master/.editorconfig). Ошибкой станет и уязвимость, найденная в зависимостях (`NuGetAuditMode`).
 

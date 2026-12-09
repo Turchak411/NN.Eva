@@ -35,4 +35,13 @@
     <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" Condition="'$(CoreTargetFramework)' != ''" SetTargetFramework="TargetFramework=$(CoreTargetFramework)" />
   </ItemGroup>
 
+  <!--
+    The platform of the core that the tests expect: CoreTargetFrameworkTests checks that the loaded build of the core
+    is of this platform, so a broken reference above can't test net10.0 twice silently.
+    Note: the build of the core for netstandard2.0 runs on the runtime of .NET 10 here, not on .NET Framework or Unity
+  -->
+  <PropertyGroup>
+    <DefineConstants Condition="'$(CoreTargetFramework)' == 'netstandard2.0'">$(DefineConstants);CORE_NETSTANDARD2_0</DefineConstants>
+  </PropertyGroup>
+
 </Project>

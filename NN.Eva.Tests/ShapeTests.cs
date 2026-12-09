@@ -38,6 +38,15 @@ namespace NN.Eva.Tests
         }
 
         [Test]
+        public void Constructor_ZeroDimensionAndOverflowingOthers_ReportsZeroDimension()
+        {
+            // The sizes are checked before the product: the zero dimension is the reason, not 65536 · 65536
+            var exception = Assert.Throws<ArgumentException>(() => _ = new Shape(0, 65536, 65536));
+
+            Assert.That(exception!.Message, Does.Contain("Dimension 0"));
+        }
+
+        [Test]
         public void Constructor_NoDimensions_Throws()
         {
             Assert.Throws<ArgumentException>(() => _ = new Shape());
@@ -108,16 +117,29 @@ namespace NN.Eva.Tests
             Assert.That(new Shape(2, 3, 7).GetOffset(1, 2, 5), Is.EqualTo(1 * 21 + 2 * 7 + 5));
         }
 
-        [TestCase(-1, 0)]
-        [TestCase(2, 0)]
-        [TestCase(0, -1)]
-        [TestCase(0, 3)]
-        public void GetOffset_IndexOutsideDimension_Throws(int i0, int i1)
+        [TestCase(-1, 0, "i0")]
+        [TestCase(2, 0, "i0")]
+        [TestCase(0, -1, "i1")]
+        [TestCase(0, 3, "i1")]
+        public void GetOffset_IndexOutsideDimension_ThrowsNamingTheIndex(int i0, int i1, string parameter)
         {
             var shape = new Shape(2, 3);
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => shape.GetOffset(i0, i1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => shape.GetOffset(new[] { i0, i1 }));
+            var exception = Assert.Throws<ArgumentOutOfRangeException>(() => shape.GetOffset(i0, i1));
+            Assert.That(exception!.ParamName, Is.EqualTo(parameter));
+            Assert.That(exception.Message, Does.Contain("[2, 3]"));
+
+            exception = Assert.Throws<ArgumentOutOfRangeException>(() => shape.GetOffset(new[] { i0, i1 }));
+            Assert.That(exception!.ParamName, Is.EqualTo("indices"));
+        }
+
+        [Test]
+        public void GetOffset_IndexOutsideDimensionOfRank4_NamesTheIndex()
+        {
+            var shape = new Shape(2, 3, 4, 5);
+
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => shape.GetOffset(0, 0, 4, 0))!.ParamName, Is.EqualTo("i2"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => shape.GetOffset(0, 0, 0, 5))!.ParamName, Is.EqualTo("i3"));
         }
 
         [Test]
@@ -125,9 +147,12 @@ namespace NN.Eva.Tests
         {
             var shape = new Shape(2, 3);
 
-            Assert.Throws<ArgumentException>(() => shape.GetOffset(1));
+            var exception = Assert.Throws<ArgumentException>(() => shape.GetOffset(1));
+            Assert.That(exception!.Message, Does.Contain("[2, 3] of rank 2 needs 2 indices, 1 given"));
+
             Assert.Throws<ArgumentException>(() => shape.GetOffset(1, 1, 1));
-            Assert.Throws<ArgumentException>(() => shape.GetOffset(new[] { 1, 1, 1 }));
+            Assert.That(Assert.Throws<ArgumentException>(() => shape.GetOffset(new[] { 1, 1, 1 }))!.ParamName, Is.EqualTo("indices"));
+            Assert.That(Assert.Throws<ArgumentException>(() => new Shape(3).GetOffset(0, 0))!.Message, Does.Contain("needs 1 index, 2 given"));
         }
 
         [TestCase(-1)]
@@ -153,10 +178,23 @@ namespace NN.Eva.Tests
             Assert.That(shape, Is.EqualTo(new Shape(32, 784)));
         }
 
-        [Test]
-        public void WithDimension_ZeroSize_Throws()
+        [TestCase(0)]
+        [TestCase(-3)]
+        public void WithDimension_ZeroOrNegativeSize_ThrowsNamingSizeAndOriginalShape(int size)
         {
-            Assert.Throws<ArgumentException>(() => new Shape(32, 784).WithDimension(0, 0));
+            var exception = Assert.Throws<ArgumentException>(() => new Shape(32, 784).WithDimension(0, size));
+
+            Assert.That(exception!.ParamName, Is.EqualTo("size"));
+            Assert.That(exception.Message, Does.Contain("[32, 784]"));
+        }
+
+        [Test]
+        public void WithDimension_MoreElementsThanIntMaxValue_ThrowsNamingSize()
+        {
+            var exception = Assert.Throws<ArgumentException>(() => new Shape(1, 1000).WithDimension(0, int.MaxValue));
+
+            Assert.That(exception!.ParamName, Is.EqualTo("size"));
+            Assert.That(exception.Message, Does.Contain("more than"));
         }
 
         [Test]
@@ -170,6 +208,7 @@ namespace NN.Eva.Tests
             Assert.That(first == second, Is.True);
             Assert.That(first != second, Is.False);
             Assert.That(first.GetHashCode(), Is.EqualTo(second.GetHashCode()));
+            Assert.That(first.Equals(first), Is.True);
         }
 
         [Test]

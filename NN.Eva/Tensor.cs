@@ -6,6 +6,9 @@ namespace NN.Eva
     /// Shape and contiguous <see cref="float"/> data: the last dimension changes the fastest (row-major order).
     /// <see cref="Reshape(Shape)"/> and <see cref="Slice"/> make views: tensors with their own shape over the same data,
     /// without copying. A change of the data through a view is seen by the tensor and by its other views.
+    /// A view is a small object, so it is created once, outside of the loop of training, and is reused: for example,
+    /// the views of an incomplete last batch are made together with the pass. <see cref="Data"/>, the indexers,
+    /// <see cref="Fill"/>, <see cref="Clear"/> and <see cref="CopyTo"/> allocate no memory.
     /// A tensor is not thread-safe: threads may read it together, but not write it while others read or write
     /// </summary>
     public sealed class Tensor
@@ -21,6 +24,8 @@ namespace NN.Eva
         /// Tensor of zeros
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null</exception>
+        /// <exception cref="OutOfMemoryException">The shape has more elements than an array of the runtime may have
+        /// (see <see cref="NN.Eva.Shape.Shape(int[])"/>), or there is not enough memory</exception>
         public Tensor(Shape shape)
         {
             Shape = shape ?? throw new ArgumentNullException(nameof(shape));
@@ -117,7 +122,8 @@ namespace NN.Eva
 
         /// <summary>
         /// View with another shape of the same number of elements, for example <c>[batch, context, embedding]</c> →
-        /// <c>[batch, context · embedding]</c>. The order of the elements does not change
+        /// <c>[batch, context · embedding]</c>. The order of the elements does not change.
+        /// Allocates the view: create it once, not on every step of training
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null</exception>
         /// <exception cref="ArgumentException">The number of elements of the shape is different</exception>
@@ -138,7 +144,8 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// View with another shape of the same number of elements: <c>tensor.Reshape(32, 784)</c>
+        /// View with another shape of the same number of elements: <c>tensor.Reshape(32, 784)</c>.
+        /// Allocates the view and the shape: create it once, not on every step of training
         /// </summary>
         /// <exception cref="ArgumentException">The shape is wrong or has another number of elements</exception>
         public Tensor Reshape(params int[] dimensions)
@@ -148,7 +155,10 @@ namespace NN.Eva
 
         /// <summary>
         /// View of a part of the first dimension: the examples from <paramref name="start"/> to
-        /// <paramref name="start"/> + <paramref name="length"/> - 1 of a batch. The other dimensions are the same
+        /// <paramref name="start"/> + <paramref name="length"/> - 1 of a batch. The other dimensions are the same.
+        /// Allocates the view (and its shape, if the part is smaller than the first dimension): create it once,
+        /// not on every step of training. To copy one example without a view, use
+        /// <c>Data.Slice(index * Shape.GetStride(0), Shape.GetStride(0))</c>
         /// </summary>
         /// <param name="start">First index of the first dimension</param>
         /// <param name="length">Number of indices, at least 1</param>

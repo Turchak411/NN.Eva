@@ -18,7 +18,10 @@ namespace NN.Eva
         private readonly int[] _strides;
 
         /// <summary>
-        /// Shape with the given sizes of the dimensions, for example <c>new Shape(32, 784)</c>
+        /// Shape with the given sizes of the dimensions, for example <c>new Shape(32, 784)</c>.
+        /// A shape may have up to <see cref="int.MaxValue"/> elements, but a <see cref="Tensor"/> of it needs an array
+        /// of that length, and the runtime limits arrays lower: on .NET to a little less than <see cref="int.MaxValue"/>
+        /// elements, on .NET Framework the size of an object is limited to 2 GB by default
         /// </summary>
         /// <param name="dimensions">Sizes of the dimensions; the array is copied</param>
         /// <exception cref="ArgumentNullException"><paramref name="dimensions"/> is null</exception>
@@ -39,16 +42,20 @@ namespace NN.Eva
             _dimensions = (int[])dimensions.Clone();
             _strides = new int[_dimensions.Length];
 
-            long elementCount = 1;
-
-            for (int axis = _dimensions.Length - 1; axis >= 0; axis--)
+            // All sizes are checked before the product: a zero dimension is reported as such, not as an overflow of the others
+            for (int axis = 0; axis < _dimensions.Length; axis++)
             {
                 if (_dimensions[axis] <= 0)
                 {
                     throw new ArgumentException($"Dimension {axis} of the shape {Format(_dimensions)} is {_dimensions[axis]}, a positive size is expected.",
                                                 nameof(dimensions));
                 }
+            }
 
+            long elementCount = 1;
+
+            for (int axis = _dimensions.Length - 1; axis >= 0; axis--)
+            {
                 // The stride of a dimension is the number of elements of the following ones: it fits into int,
                 // because elementCount is checked on every step
                 _strides[axis] = (int)elementCount;
@@ -115,6 +122,17 @@ namespace NN.Eva
         {
             CheckAxis(axis);
 
+            if (size <= 0)
+            {
+                throw new ArgumentException($"Size {size} of dimension {axis} of the shape {this}: a positive size is expected.", nameof(size));
+            }
+
+            if ((long)(ElementCount / _dimensions[axis]) * size > int.MaxValue)
+            {
+                throw new ArgumentException($"Size {size} of dimension {axis} of the shape {this}: the shape would have more than {int.MaxValue} elements.",
+                                            nameof(size));
+            }
+
             int[] dimensions = (int[])_dimensions.Clone();
             dimensions[axis] = size;
 
@@ -131,14 +149,14 @@ namespace NN.Eva
         {
             if (indices.Length != Rank)
             {
-                throw new ArgumentException($"{indices.Length} indices for the shape {this} of rank {Rank}.", nameof(indices));
+                throw new ArgumentException(WrongIndexCount(indices.Length), nameof(indices));
             }
 
             int offset = 0;
 
             for (int axis = 0; axis < indices.Length; axis++)
             {
-                offset += CheckIndex(axis, indices[axis]) * _strides[axis];
+                offset += CheckIndex(axis, indices[axis], nameof(indices)) * _strides[axis];
             }
 
             return offset;
@@ -152,7 +170,7 @@ namespace NN.Eva
         public int GetOffset(int i0)
         {
             CheckRank(1);
-            return CheckIndex(0, i0);
+            return CheckIndex(0, i0, nameof(i0));
         }
 
         /// <summary>
@@ -163,7 +181,7 @@ namespace NN.Eva
         public int GetOffset(int i0, int i1)
         {
             CheckRank(2);
-            return CheckIndex(0, i0) * _strides[0] + CheckIndex(1, i1);
+            return CheckIndex(0, i0, nameof(i0)) * _strides[0] + CheckIndex(1, i1, nameof(i1));
         }
 
         /// <summary>
@@ -174,7 +192,7 @@ namespace NN.Eva
         public int GetOffset(int i0, int i1, int i2)
         {
             CheckRank(3);
-            return CheckIndex(0, i0) * _strides[0] + CheckIndex(1, i1) * _strides[1] + CheckIndex(2, i2);
+            return CheckIndex(0, i0, nameof(i0)) * _strides[0] + CheckIndex(1, i1, nameof(i1)) * _strides[1] + CheckIndex(2, i2, nameof(i2));
         }
 
         /// <summary>
@@ -185,7 +203,8 @@ namespace NN.Eva
         public int GetOffset(int i0, int i1, int i2, int i3)
         {
             CheckRank(4);
-            return CheckIndex(0, i0) * _strides[0] + CheckIndex(1, i1) * _strides[1] + CheckIndex(2, i2) * _strides[2] + CheckIndex(3, i3);
+            return CheckIndex(0, i0, nameof(i0)) * _strides[0] + CheckIndex(1, i1, nameof(i1)) * _strides[1] +
+                   CheckIndex(2, i2, nameof(i2)) * _strides[2] + CheckIndex(3, i3, nameof(i3));
         }
 
         /// <summary>
@@ -290,19 +309,31 @@ namespace NN.Eva
             }
         }
 
-        private void CheckRank(int rank)
+        /// <summary>
+        /// The overloads with separate indices (i0, i1, ...) take as many indices as the rank: there is no single wrong
+        /// parameter to name, so the exception has no parameter name
+        /// </summary>
+        private void CheckRank(int indexCount)
         {
-            if (_dimensions.Length != rank)
+            if (_dimensions.Length != indexCount)
             {
-                throw new ArgumentException($"{rank} indices for the shape {this} of rank {Rank}.");
+                throw new ArgumentException(WrongIndexCount(indexCount));
             }
         }
 
-        private int CheckIndex(int axis, int index)
+        private string WrongIndexCount(int indexCount)
+        {
+            return $"The shape {this} of rank {Rank} needs {Rank} {(Rank == 1 ? "index" : "indices")}, {indexCount} given.";
+        }
+
+        /// <param name="axis">Dimension of the index</param>
+        /// <param name="index">The index</param>
+        /// <param name="parameterName">Parameter of the public method that has the index: i0, i1, ... or indices</param>
+        private int CheckIndex(int axis, int index, string parameterName)
         {
             if ((uint)index >= (uint)_dimensions[axis])
             {
-                throw new ArgumentOutOfRangeException(nameof(index), index,
+                throw new ArgumentOutOfRangeException(parameterName, index,
                                                       $"Index {index} is outside dimension {axis} of size {_dimensions[axis]} of the shape {this}.");
             }
 

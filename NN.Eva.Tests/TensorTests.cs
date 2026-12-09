@@ -61,13 +61,22 @@ namespace NN.Eva.Tests
         }
 
         [Test]
-        public void Indexer_Set_WritesIntoData()
+        public void Indexer_Set_WritesIntoRowMajorPosition()
         {
-            var tensor = new Tensor(new Shape(2, 3));
+            var rank1 = new Tensor(new Shape(7));
+            var rank2 = new Tensor(new Shape(2, 3));
+            var rank3 = new Tensor(new Shape(2, 3, 4));
+            var rank4 = new Tensor(new Shape(2, 3, 4, 5));
 
-            tensor[1, 2] = 7;
+            rank1[5] = 1;
+            rank2[1, 2] = 2;
+            rank3[1, 2, 3] = 3;
+            rank4[1, 2, 3, 4] = 4;
 
-            Assert.That(tensor.Data[5], Is.EqualTo(7f));
+            Assert.That(rank1.Data[5], Is.EqualTo(1f));
+            Assert.That(rank2.Data[1 * 3 + 2], Is.EqualTo(2f));
+            Assert.That(rank3.Data[1 * 12 + 2 * 4 + 3], Is.EqualTo(3f));
+            Assert.That(rank4.Data[1 * 60 + 2 * 20 + 3 * 5 + 4], Is.EqualTo(4f));
         }
 
         [Test]
@@ -162,11 +171,28 @@ namespace NN.Eva.Tests
         }
 
         [Test]
-        public void Slice_WholeFirstDimension_SameShape()
+        public void Slice_OfSliceAndReshape_WritesReachTheTensor()
+        {
+            Tensor tensor = Sequence(6, 2, 2);
+            Tensor inner = tensor.Slice(1, 4).Slice(2, 2);
+
+            inner[1, 1, 1] = -5;
+            inner.Reshape(2, 4)[0, 0] = -6;
+
+            Assert.That(tensor[4, 1, 1], Is.EqualTo(-5f));
+            Assert.That(tensor[3, 0, 0], Is.EqualTo(-6f));
+        }
+
+        [Test]
+        public void Slice_WholeFirstDimension_SameShapeAndData()
         {
             Tensor tensor = Sequence(3, 2);
 
-            Assert.That(tensor.Slice(0, 3).Shape, Is.SameAs(tensor.Shape));
+            Tensor slice = tensor.Slice(0, 3);
+            slice[2, 1] = -1;
+
+            Assert.That(slice.Shape, Is.EqualTo(tensor.Shape));
+            Assert.That(tensor[2, 1], Is.EqualTo(-1f));
         }
 
         [TestCase(-1, 1)]
@@ -203,6 +229,19 @@ namespace NN.Eva.Tests
             source.CopyTo(destination);
 
             Assert.That(destination.ToArray(), Is.EqualTo(source.ToArray()));
+        }
+
+        [Test]
+        public void CopyTo_OverlappingViews_CopiesAsIfThroughABuffer()
+        {
+            // Rows 0..3 of 2 values; the views are rows 0..2 and rows 1..3 of the same data
+            Tensor forward = Sequence(4, 2);
+            forward.Slice(0, 3).CopyTo(forward.Slice(1, 3));
+            Assert.That(forward.ToArray(), Is.EqualTo(new float[] { 0, 1, 0, 1, 2, 3, 4, 5 }));
+
+            Tensor backward = Sequence(4, 2);
+            backward.Slice(1, 3).CopyTo(backward.Slice(0, 3));
+            Assert.That(backward.ToArray(), Is.EqualTo(new float[] { 2, 3, 4, 5, 6, 7, 6, 7 }));
         }
 
         [Test]
