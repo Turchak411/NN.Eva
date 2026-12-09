@@ -216,7 +216,7 @@ Node x = embedding.Call(tokens) + new PositionEmbedding(contextLength, embedding
 for (int i = 0; i < 4; i++)
 {
     x = x + new CausalSelfAttention(heads: 4).Call(new LayerNorm().Call(x));                  // остаточная связь
-    x = x + new FeedForward(hiddenSize: 512, Activation.Gelu).Call(new LayerNorm().Call(x));
+    x = x + new FeedForward(hiddenSize: 512, Activation.Gelu()).Call(new LayerNorm().Call(x));
 }
 
 Node logits = new TiedOutput(embedding).Call(new LayerNorm().Call(x));   // общая матрица с эмбеддингом
@@ -647,15 +647,15 @@ foreach (string piece in generator.Stream("ROMEO:", options))
 var mnist = Mnist.Load("data/mnist", PixelRange.MinusOneToOne);
 
 Model generator = new ModelBuilder(inputSize: 100)
-    .Dense(256, Activation.LeakyRelu(0.2))
-    .Dense(512, Activation.LeakyRelu(0.2))
-    .Dense(1024, Activation.LeakyRelu(0.2))
+    .Dense(256, Activation.LeakyRelu(0.2f))
+    .Dense(512, Activation.LeakyRelu(0.2f))
+    .Dense(1024, Activation.LeakyRelu(0.2f))
     .Dense(784, Activation.Tanh)
     .Build(seed: 1);
 
 Model discriminator = new ModelBuilder(inputSize: 784)
-    .Dense(512, Activation.LeakyRelu(0.2))
-    .Dense(256, Activation.LeakyRelu(0.2))
+    .Dense(512, Activation.LeakyRelu(0.2f))
+    .Dense(256, Activation.LeakyRelu(0.2f))
     .Dense(1, Activation.Linear)                // логит
     .Build(seed: 2);
 

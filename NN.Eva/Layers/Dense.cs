@@ -82,7 +82,7 @@ namespace NN.Eva.Layers
         /// </remarks>
         public Shape Build(IReadOnlyList<Shape> inputShapes)
         {
-            Shape inputShape = GetSingleInput(inputShapes, nameof(inputShapes));
+            Shape inputShape = LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
             if (_weights != null)
             {
                 CheckInputs(inputShape, nameof(inputShapes));
@@ -115,7 +115,7 @@ namespace NN.Eva.Layers
         /// <returns>Null: the layer keeps no state</returns>
         public LayerState? CreateState(IReadOnlyList<Shape> inputShapes, int batchSize)
         {
-            Shape inputShape = GetSingleInput(inputShapes, nameof(inputShapes));
+            Shape inputShape = LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
             if (batchSize <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize, "The size of a batch must be positive.");
@@ -133,7 +133,7 @@ namespace NN.Eva.Layers
         /// <inheritdoc/>
         public void Forward(IReadOnlyList<Tensor> inputs, Tensor output, LayerState? state, PassContext context)
         {
-            Tensor input = GetSingleInput(inputs, nameof(inputs));
+            Tensor input = LayerChecks.GetSingleInput(this, inputs, nameof(inputs));
             if (output == null)
             {
                 throw new ArgumentNullException(nameof(output));
@@ -147,9 +147,9 @@ namespace NN.Eva.Layers
             Parameter weights = Weights;
             Parameter bias = Bias;
             int rows = CheckShapes(input, output, nameof(inputs), nameof(output));
-            CheckDisjoint(output, input, "the output", "the input", nameof(output));
-            CheckDisjoint(output, weights.Value, "the output", "the weights", nameof(output));
-            CheckDisjoint(output, bias.Value, "the output", "the biases", nameof(output));
+            LayerChecks.CheckDisjoint(this, output, input, "the output", "the input", nameof(output));
+            LayerChecks.CheckDisjoint(this, output, weights.Value, "the output", "the weights", nameof(output));
+            LayerChecks.CheckDisjoint(this, output, bias.Value, "the output", "the biases", nameof(output));
 
             MatrixMath.MultiplyTransposedB(input.Data, weights.Value.Data, output.Data, rows, Inputs, Units, accumulate: false);
 
@@ -179,7 +179,7 @@ namespace NN.Eva.Layers
             LayerState? state,
             PassContext context)
         {
-            Tensor input = GetSingleInput(inputs, nameof(inputs));
+            Tensor input = LayerChecks.GetSingleInput(this, inputs, nameof(inputs));
             if (output == null)
             {
                 throw new ArgumentNullException(nameof(output));
@@ -214,26 +214,26 @@ namespace NN.Eva.Layers
                     nameof(outputGradient));
             }
 
-            CheckCount(inputGradients.Count, 1, "gradients by the inputs", nameof(inputGradients));
-            CheckCount(parameterGradients.Count, 2, "gradients by the parameters", nameof(parameterGradients));
+            LayerChecks.CheckCount(this, inputGradients.Count, 1, "gradients by the inputs", nameof(inputGradients));
+            LayerChecks.CheckCount(this, parameterGradients.Count, 2, "gradients by the parameters", nameof(parameterGradients));
 
             Tensor? inputGradient = inputGradients[0];
             Tensor? weightsGradient = parameterGradients[0];
             Tensor? biasGradient = parameterGradients[1];
-            CheckGradientShape(inputGradient, input.Shape, "the input", nameof(inputGradients));
-            CheckGradientShape(weightsGradient, weights.Shape, "the weights", nameof(parameterGradients));
-            CheckGradientShape(biasGradient, Bias.Shape, "the biases", nameof(parameterGradients));
+            LayerChecks.CheckGradientShape(this, inputGradient, input.Shape, "the input", nameof(inputGradients));
+            LayerChecks.CheckGradientShape(this, weightsGradient, weights.Shape, "the weights", nameof(parameterGradients));
+            LayerChecks.CheckGradientShape(this, biasGradient, Bias.Shape, "the biases", nameof(parameterGradients));
 
-            CheckDisjoint(inputGradient, input, "the gradient by the input", "the input", nameof(inputGradients));
-            CheckDisjoint(inputGradient, outputGradient, "the gradient by the input", "the gradient by the output", nameof(inputGradients));
-            CheckDisjoint(inputGradient, weights.Value, "the gradient by the input", "the weights", nameof(inputGradients));
-            CheckDisjoint(weightsGradient, input, "the gradient by the weights", "the input", nameof(parameterGradients));
-            CheckDisjoint(weightsGradient, outputGradient, "the gradient by the weights", "the gradient by the output", nameof(parameterGradients));
-            CheckDisjoint(weightsGradient, weights.Value, "the gradient by the weights", "the weights", nameof(parameterGradients));
-            CheckDisjoint(weightsGradient, inputGradient, "the gradient by the weights", "the gradient by the input", nameof(parameterGradients));
-            CheckDisjoint(biasGradient, outputGradient, "the gradient by the biases", "the gradient by the output", nameof(parameterGradients));
-            CheckDisjoint(biasGradient, inputGradient, "the gradient by the biases", "the gradient by the input", nameof(parameterGradients));
-            CheckDisjoint(biasGradient, weightsGradient, "the gradient by the biases", "the gradient by the weights", nameof(parameterGradients));
+            LayerChecks.CheckDisjoint(this, inputGradient, input, "the gradient by the input", "the input", nameof(inputGradients));
+            LayerChecks.CheckDisjoint(this, inputGradient, outputGradient, "the gradient by the input", "the gradient by the output", nameof(inputGradients));
+            LayerChecks.CheckDisjoint(this, inputGradient, weights.Value, "the gradient by the input", "the weights", nameof(inputGradients));
+            LayerChecks.CheckDisjoint(this, weightsGradient, input, "the gradient by the weights", "the input", nameof(parameterGradients));
+            LayerChecks.CheckDisjoint(this, weightsGradient, outputGradient, "the gradient by the weights", "the gradient by the output", nameof(parameterGradients));
+            LayerChecks.CheckDisjoint(this, weightsGradient, weights.Value, "the gradient by the weights", "the weights", nameof(parameterGradients));
+            LayerChecks.CheckDisjoint(this, weightsGradient, inputGradient, "the gradient by the weights", "the gradient by the input", nameof(parameterGradients));
+            LayerChecks.CheckDisjoint(this, biasGradient, outputGradient, "the gradient by the biases", "the gradient by the output", nameof(parameterGradients));
+            LayerChecks.CheckDisjoint(this, biasGradient, inputGradient, "the gradient by the biases", "the gradient by the input", nameof(parameterGradients));
+            LayerChecks.CheckDisjoint(this, biasGradient, weightsGradient, "the gradient by the biases", "the gradient by the weights", nameof(parameterGradients));
 
             ReadOnlySpan<float> g = outputGradient.Data;
             if (weightsGradient != null)
@@ -275,26 +275,6 @@ namespace NN.Eva.Layers
             return new InvalidOperationException("The layer is not built: call Build with the shapes of the inputs.");
         }
 
-        private T GetSingleInput<T>(IReadOnlyList<T> items, string paramName)
-            where T : class
-        {
-            if (items == null)
-            {
-                throw new ArgumentNullException(paramName);
-            }
-
-            CheckCount(items.Count, 1, "inputs", paramName);
-            return items[0] ?? throw new ArgumentNullException(paramName, $"The input of {this} is null.");
-        }
-
-        private void CheckCount(int count, int expected, string what, string paramName)
-        {
-            if (count != expected)
-            {
-                throw new ArgumentException($"The number of {what} of {this} must be {expected}; it is {count}.", paramName);
-            }
-        }
-
         /// <summary>
         /// Checks that a built layer fits the input of one example
         /// </summary>
@@ -317,22 +297,6 @@ namespace NN.Eva.Layers
             catch (ArgumentException exception)
             {
                 throw new ArgumentException($"{this} cannot take the input {inputShape}: {exception.Message}", paramName, exception);
-            }
-        }
-
-        private void CheckGradientShape(Tensor? gradient, Shape expected, string what, string paramName)
-        {
-            if (gradient != null && gradient.Shape != expected)
-            {
-                throw new ArgumentException($"The gradient of {this} by {what} must have the shape {expected}; it is {gradient.Shape}.", paramName);
-            }
-        }
-
-        private void CheckDisjoint(Tensor? written, Tensor? read, string writtenName, string readName, string paramName)
-        {
-            if (written != null && read != null && written.Data.Overlaps(read.Data))
-            {
-                throw new ArgumentException($"In {this}, {writtenName} overlaps {readName}: a tensor that a layer writes must not overlap the others.", paramName);
             }
         }
 

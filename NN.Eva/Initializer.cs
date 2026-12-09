@@ -18,8 +18,8 @@ namespace NN.Eva
     /// distribution, not the truncated one.
     /// </para>
     /// <para>
-    /// Xavier and He are methods, not properties: so overloads with parameters, for example the negative slope
-    /// of LeakyReLU for He, can be added without breaking the code of the users.
+    /// Xavier and He are methods, not properties: so overloads with parameters, as the negative slope
+    /// of LeakyReLU for He, are added without breaking the code of the users.
     /// </para>
     /// <para>
     /// The initializers of the library are immutable, may be shared by layers and threads and allocate nothing.
@@ -28,10 +28,10 @@ namespace NN.Eva
     /// </remarks>
     public abstract class Initializer
     {
-        private static readonly Initializer XavierUniformInstance = new ScaledInitializer("XavierUniform", uniform: true, useFanOut: true);
-        private static readonly Initializer XavierNormalInstance = new ScaledInitializer("XavierNormal", uniform: false, useFanOut: true);
-        private static readonly Initializer HeUniformInstance = new ScaledInitializer("HeUniform", uniform: true, useFanOut: false);
-        private static readonly Initializer HeNormalInstance = new ScaledInitializer("HeNormal", uniform: false, useFanOut: false);
+        private static readonly Initializer XavierUniformInstance = new ScaledInitializer("XavierUniform", uniform: true, useFanOut: true, negativeSlope: 0);
+        private static readonly Initializer XavierNormalInstance = new ScaledInitializer("XavierNormal", uniform: false, useFanOut: true, negativeSlope: 0);
+        private static readonly Initializer HeUniformInstance = new ScaledInitializer("HeUniform", uniform: true, useFanOut: false, negativeSlope: 0);
+        private static readonly Initializer HeNormalInstance = new ScaledInitializer("HeNormal", uniform: false, useFanOut: false, negativeSlope: 0);
 
         /// <summary>
         /// Only the initializers of the library and the classes derived by the users
@@ -76,6 +76,31 @@ namespace NN.Eva
         public static Initializer HeNormal()
         {
             return HeNormalInstance;
+        }
+
+        /// <summary>
+        /// He (Kaiming) uniform for LeakyReLU: U(-l, l) with l = √(6 / ((1 + a²)·fanIn)), the variance 2 / ((1 + a²)·fanIn),
+        /// a — <paramref name="negativeSlope"/>, as kaiming_uniform_ of PyTorch with the nonlinearity leaky_relu.
+        /// The slope 0 gives the values of <see cref="HeUniform()"/>
+        /// </summary>
+        /// <param name="negativeSlope">The slope of <see cref="Layers.Activation.LeakyRelu"/> after the layer; −0 is taken as 0</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="negativeSlope"/> is not finite</exception>
+        public static Initializer HeUniform(float negativeSlope)
+        {
+            negativeSlope = CheckSlope(negativeSlope);
+            return new ScaledInitializer(FormatSlope("HeUniform", negativeSlope), uniform: true, useFanOut: false, negativeSlope);
+        }
+
+        /// <summary>
+        /// He (Kaiming) normal for LeakyReLU: N(0, σ²) with σ = √(2 / ((1 + a²)·fanIn)), a — <paramref name="negativeSlope"/>.
+        /// The slope 0 gives the values of <see cref="HeNormal()"/>
+        /// </summary>
+        /// <param name="negativeSlope">The slope of <see cref="Layers.Activation.LeakyRelu"/> after the layer; −0 is taken as 0</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="negativeSlope"/> is not finite</exception>
+        public static Initializer HeNormal(float negativeSlope)
+        {
+            negativeSlope = CheckSlope(negativeSlope);
+            return new ScaledInitializer(FormatSlope("HeNormal", negativeSlope), uniform: false, useFanOut: false, negativeSlope);
         }
 
         /// <summary>
@@ -234,27 +259,47 @@ namespace NN.Eva
             }
         }
 
+        private static float CheckSlope(float negativeSlope)
+        {
+            if (float.IsNaN(negativeSlope) || float.IsInfinity(negativeSlope))
+            {
+                throw new ArgumentOutOfRangeException(nameof(negativeSlope), negativeSlope, "The negative slope must be finite.");
+            }
+
+            // -0 == 0: the assignment makes it +0, so the text does not depend on the sign of zero
+            return negativeSlope == 0 ? 0 : negativeSlope;
+        }
+
+        private static string FormatSlope(string name, float negativeSlope)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0}({1:R})", name, negativeSlope);
+        }
+
         /// <summary>
-        /// Xavier and He: the variance 2 / n, n = fanIn + fanOut (Xavier) or fanIn (He)
+        /// Xavier and He: the variance 2 / n, n = fanIn + fanOut (Xavier) or (1 + a²)·fanIn (He, a — the negative slope
+        /// of LeakyReLU, 0 for ReLU)
         /// </summary>
         private sealed class ScaledInitializer : Initializer
         {
             private readonly string _name;
             private readonly bool _uniform;
             private readonly bool _useFanOut;
+            private readonly double _slopeFactor;
 
-            public ScaledInitializer(string name, bool uniform, bool useFanOut)
+            public ScaledInitializer(string name, bool uniform, bool useFanOut, float negativeSlope)
             {
                 _name = name;
                 _uniform = uniform;
                 _useFanOut = useFanOut;
+                _slopeFactor = 1 + (double)negativeSlope * negativeSlope;
             }
 
             protected override void Fill(Tensor value, int fanIn, int fanOut, RandomGenerator random)
             {
                 // In double: the sum of the fans does not overflow, and Math.Sqrt is exact by IEEE 754,
-                // so the scale is the same on every runtime
-                double n = _useFanOut ? (double)fanIn + fanOut : fanIn;
+                // so the scale is the same on every runtime. The factor of the slope 0 is exactly 1,
+                // so HeUniform(0) gives the values of HeUniform()
+                double n = (_useFanOut ? (double)fanIn + fanOut : fanIn) * _slopeFactor;
                 if (_uniform)
                 {
                     // The variance of U(-l, l) is l² / 3 = 2 / n

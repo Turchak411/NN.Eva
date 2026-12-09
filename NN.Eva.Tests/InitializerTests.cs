@@ -19,7 +19,9 @@ namespace NN.Eva.Tests
             new object[] { Initializer.XavierUniform(), 2.0 / (FanIn + FanOut), true },
             new object[] { Initializer.XavierNormal(), 2.0 / (FanIn + FanOut), false },
             new object[] { Initializer.HeUniform(), 2.0 / FanIn, true },
-            new object[] { Initializer.HeNormal(), 2.0 / FanIn, false }
+            new object[] { Initializer.HeNormal(), 2.0 / FanIn, false },
+            new object[] { Initializer.HeUniform(0.5f), 2.0 / (1.25 * FanIn), true },
+            new object[] { Initializer.HeNormal(2), 2.0 / (5 * FanIn), false }
         };
 
         [TestCaseSource(nameof(ScaledCases))]
@@ -141,6 +143,38 @@ namespace NN.Eva.Tests
             Assert.That(tensor.ToArray(), Is.EqualTo(expected));
         }
 
+        // He for LeakyReLU: the variance 2 / ((1 + a²)·fanIn), as kaiming_uniform_ and kaiming_normal_ of PyTorch
+        [TestCase(true, 0.2f)]
+        [TestCase(false, 0.2f)]
+        [TestCase(true, -3f)]
+        public void HeWithSlope_SameAsRandomGeneratorWithScaleOfFormula(bool uniform, float slope)
+        {
+            Initializer initializer = uniform ? Initializer.HeUniform(slope) : Initializer.HeNormal(slope);
+            var tensor = new Tensor(new Shape(3, 5));
+            initializer.Initialize(tensor, 5, 3, new RandomGenerator(9));
+
+            var expected = new float[15];
+            double factor = 1 + (double)slope * slope;
+            if (uniform)
+            {
+                float limit = (float)Math.Sqrt(6 / (5 * factor));
+                new RandomGenerator(9).FillUniform(expected, -limit, limit);
+            }
+            else
+            {
+                new RandomGenerator(9).FillNormal(expected, 0, (float)Math.Sqrt(2 / (5 * factor)));
+            }
+
+            Assert.That(tensor.ToArray(), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void HeWithZeroSlope_ValuesOfHe()
+        {
+            Assert.That(Initialize(Initializer.HeUniform(0), 15), Is.EqualTo(Initialize(Initializer.HeUniform(), 15)));
+            Assert.That(Initialize(Initializer.HeNormal(-0f), 15), Is.EqualTo(Initialize(Initializer.HeNormal(), 15)));
+        }
+
         [Test]
         public void Scaled_HashOfBits_SameOnEveryRuntime()
         {
@@ -201,6 +235,8 @@ namespace NN.Eva.Tests
             Assert.That(Initializer.XavierNormal().ToString(), Is.EqualTo("XavierNormal"));
             Assert.That(Initializer.HeUniform().ToString(), Is.EqualTo("HeUniform"));
             Assert.That(Initializer.HeNormal().ToString(), Is.EqualTo("HeNormal"));
+            Assert.That(Initializer.HeUniform(0.2f).ToString(), Is.EqualTo("HeUniform(0.2)"));
+            Assert.That(Initializer.HeNormal(-0f).ToString(), Is.EqualTo("HeNormal(0)"));
         }
 
         [Test]
@@ -226,6 +262,8 @@ namespace NN.Eva.Tests
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(float.NegativeInfinity, 1))!.ParamName, Is.EqualTo("mean"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(0, -1))!.ParamName, Is.EqualTo("standardDeviation"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.Normal(0, float.PositiveInfinity))!.ParamName, Is.EqualTo("standardDeviation"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.HeUniform(float.NaN))!.ParamName, Is.EqualTo("negativeSlope"));
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => Initializer.HeNormal(float.NegativeInfinity))!.ParamName, Is.EqualTo("negativeSlope"));
         }
 
         [Test]
