@@ -172,7 +172,8 @@ public interface ILoss
 
 public interface IOptimizer
 {
-    void Step(IReadOnlyList<Parameter> parameters);   // SGD, Momentum, Adam, RProp…
+    double LearningRate { get; set; }                  // её меняют расписания между шагами
+    void Step(IReadOnlyList<Parameter> parameters);   // SGD, Momentum, Adam, RProp…; замороженные пропускает
 }
 ```
 
@@ -575,7 +576,7 @@ Model model = Gpt.Build(new GptOptions
     Dropout = 0.1,
 }, seed: 42);
 
-var trainer = new Trainer(model, new AdamW(learningRate: 1e-3, weightDecay: 0.1), Loss.CrossEntropy());
+var trainer = new Trainer(model, new AdamW(learningRate: 1e-3) { WeightDecay = 0.1 }, Loss.CrossEntropy());
 await trainer.FitAsync(train, new FitOptions
 {
     Epochs = 2,
@@ -660,8 +661,8 @@ Model discriminator = new ModelBuilder(inputSize: 784)
     .Build(seed: 2);
 
 var gan = new GanTrainer(generator, discriminator,
-    generatorOptimizer: new Adam(learningRate: 2e-4, beta1: 0.5),
-    discriminatorOptimizer: new Adam(learningRate: 2e-4, beta1: 0.5));
+    generatorOptimizer: new Adam(learningRate: 2e-4) { Beta1 = 0.5 },
+    discriminatorOptimizer: new Adam(learningRate: 2e-4) { Beta1 = 0.5 });
 
 await gan.FitAsync(mnist.Train, new GanOptions
 {
