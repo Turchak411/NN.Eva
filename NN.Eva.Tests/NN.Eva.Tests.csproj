@@ -5,7 +5,13 @@
       The tests of the new core, Text and Vision (docs/GENERATIVE_PLAN.md, 0.4, decision 12); the tests of 1.x are in NN.Eva.NUnitTest.
       Only the constraint model of NUnit (Assert.That), so the analyzers of NUnit are not suppressed, unlike NN.Eva.NUnitTest
     -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <!--
+      On Windows the tests run on .NET Framework 4.8 too, with the netstandard2.0 build of the core: the runtime of
+      .NET Framework, not only the code of the build (docs/GENERATIVE_PLAN.md, 1.2). Linux has no .NET Framework.
+      Not with -p:CoreTargetFramework (below): net48 uses the netstandard2.0 build anyway
+    -->
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(CoreTargetFramework)' == ''">net10.0;net48</TargetFrameworks>
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -27,8 +33,9 @@
   </ItemGroup>
 
   <!--
-    The tests run on net10.0, and by default with the net10.0 build of the core. With -p:CoreTargetFramework=netstandard2.0
-    they run with the netstandard2.0 build: so the code under #if NET and its alternative for netstandard2.0 are both tested (CI runs both)
+    On net10.0 the tests run by default with the net10.0 build of the core. With -p:CoreTargetFramework=netstandard2.0
+    they run with the netstandard2.0 build: so the code under #if NET and its alternative for netstandard2.0 are both tested
+    on Linux as well (CI runs both)
   -->
   <ItemGroup>
     <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" Condition="'$(CoreTargetFramework)' == ''" />
@@ -38,10 +45,10 @@
   <!--
     The platform of the core that the tests expect: CoreTargetFrameworkTests checks that the loaded build of the core
     is of this platform, so a broken reference above can't test net10.0 twice silently.
-    Note: the build of the core for netstandard2.0 runs on the runtime of .NET 10 here, not on .NET Framework or Unity
+    With -p:CoreTargetFramework the netstandard2.0 build runs on the runtime of .NET 10; on net48 - on .NET Framework
   -->
   <PropertyGroup>
-    <DefineConstants Condition="'$(CoreTargetFramework)' == 'netstandard2.0'">$(DefineConstants);CORE_NETSTANDARD2_0</DefineConstants>
+    <DefineConstants Condition="'$(CoreTargetFramework)' == 'netstandard2.0' or '$(TargetFramework)' == 'net48'">$(DefineConstants);CORE_NETSTANDARD2_0</DefineConstants>
   </PropertyGroup>
 
 </Project>

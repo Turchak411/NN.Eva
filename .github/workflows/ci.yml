@@ -38,6 +38,7 @@ jobs:
           --logger trx --results-directory TestResults
           --collect "XPlat Code Coverage"
 
+      # On Windows - on net10.0 and on .NET Framework 4.8 (net48 with the netstandard2.0 build of the core)
       - name: Test the core
         run: >-
           dotnet test NN.Eva.Tests --configuration Release --no-build

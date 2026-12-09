@@ -76,7 +76,8 @@ dotnet_naming_rule.interfaces_prefix.severity = suggestion
 [{NN.Eva,NN.Eva.Legacy,NN.Eva.RL}/**.cs]
 # The libraries are built for netstandard2.0 too, which has no such APIs: ArgumentNullException.ThrowIfNull,
 # span overloads of string, Dictionary.TryAdd, Enum.IsDefined<T>, string.Contains(char).
-# The tests and the examples are built only for net10.0 and are checked by these rules
+# The tests and the examples are checked by these rules: they are built for net10.0, which has these APIs
+# (the tests on Windows for net48 too, where the analyzers do not suggest the APIs that the platform lacks)
 dotnet_diagnostic.CA1510.severity = none
 dotnet_diagnostic.CA1846.severity = none
 dotnet_diagnostic.CA1864.severity = none
