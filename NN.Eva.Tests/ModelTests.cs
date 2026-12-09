@@ -95,7 +95,7 @@ namespace NN.Eva.Tests
                 "the nodes that the output does not need are not in the model");
             Assert.That(model.Parameters, Is.EqualTo(new[] { first.Weights, first.Bias, second.Weights, second.Bias }));
             Assert.That(model.ParameterCount, Is.EqualTo((10 * 40) + 40 + (40 * 1) + 1));
-            Assert.That(model.ToString(), Is.EqualTo("Model (1 input, 1 output, 3 layers, 481 parameters)"));
+            Assert.That(model.ToString(), Is.EqualTo("Model (1 input, 1 output, 4 nodes, 481 parameters)"));
         }
 
         [TestCase(new[] { 784, 256, 128, 10 })]
@@ -153,10 +153,10 @@ namespace NN.Eva.Tests
 
             Assert.That(model.Nodes, Is.EqualTo(new[] { input, hidden, output }));
             Assert.That(model.Outputs, Is.EqualTo(new[] { output, hidden }));
-            Assert.That(model.ToString(), Is.EqualTo("Model (1 input, 2 outputs, 2 layers, 8 parameters)"));
+            Assert.That(model.ToString(), Is.EqualTo("Model (1 input, 2 outputs, 3 nodes, 8 parameters)"));
 
             var single = new Parameter("scale", new Shape(1));
-            Assert.That(Model.Create(input, new Tied(single).Call(input)).ToString(), Is.EqualTo("Model (1 input, 1 output, 1 layer, 1 parameter)"));
+            Assert.That(Model.Create(input, new Tied(single).Call(input), seed: 1).ToString(), Is.EqualTo("Model (1 input, 1 output, 2 nodes, 1 parameter)"));
         }
 
         [Test]
@@ -172,7 +172,7 @@ namespace NN.Eva.Tests
             Assert.That(model.Nodes.Take(2), Is.EqualTo(new[] { second, first }));
             Assert.That(model.Nodes.Skip(2).Select(node => node.ToString()), Is.EqualTo(new[] { "Dense(4) [4]", "Dense(4) [4]", "Sum [4]" }));
             Assert.That(model.Nodes[2].Inputs, Is.EqualTo(new[] { first }), "the walk goes through the inputs of a node in their order");
-            Assert.That(model.ToString(), Is.EqualTo("Model (2 inputs, 1 output, 3 layers, 40 parameters)"));
+            Assert.That(model.ToString(), Is.EqualTo("Model (2 inputs, 1 output, 5 nodes, 40 parameters)"));
         }
 
         [Test]
@@ -234,7 +234,11 @@ namespace NN.Eva.Tests
             Assert.That(zeros.Parameters[2].Value.ToArray(), Is.EqualTo(model.Parameters[2].Value.ToArray()));
             Assert.That(longer.Parameters[0].Value.ToArray(), Is.EqualTo(model.Parameters[0].Value.ToArray()));
             Assert.That(longer.Parameters[2].Value.ToArray(), Is.EqualTo(model.Parameters[2].Value.ToArray()));
-            Assert.That(model.Parameters[2].Value.ToArray(), Is.Not.EqualTo(model.Parameters[0].Value.ToArray().Take(30)),
+
+            // Two weights of one shape and one initializer: one stream would give them the same values
+            Model square = new ModelBuilder(4).Dense(4, Activation.Tanh).Dense(4).Build(seed: 9);
+            Assert.That(square.Parameters[2].Shape, Is.EqualTo(square.Parameters[0].Shape));
+            Assert.That(square.Parameters[2].Value.ToArray(), Is.Not.EqualTo(square.Parameters[0].Value.ToArray()),
                 "the parameters have different streams");
         }
 
@@ -253,7 +257,7 @@ namespace NN.Eva.Tests
         }
 
         [Test]
-        public void SharedLayer_ParametersOnce_CreateWithoutSeedKeepsValues()
+        public void SharedLayer_ParametersOnce_CreateKeepingValues()
         {
             // The decoder of a VAE: one layer on the output of the encoder and on its own input for sampling
             Node input = Graph.Input(new Shape(6));
@@ -265,11 +269,19 @@ namespace NN.Eva.Tests
             Node sample = Graph.Input(new Shape(2));
             Node generated = decoder.Call(sample);
             float[] trained = decoder.Weights.Value.ToArray();
-            Model sampler = Model.Create(sample, generated);
+            Model sampler = Model.CreateKeepingValues(sample, generated);
 
-            Assert.That(decoder.Weights.Value.ToArray(), Is.EqualTo(trained), "Create without a seed keeps the values");
+            Assert.That(decoder.Weights.Value.ToArray(), Is.EqualTo(trained), "CreateKeepingValues keeps the values");
             Assert.That(sampler.Parameters, Is.EqualTo(new[] { decoder.Weights, decoder.Bias }));
             Assert.That(autoencoder.Parameters.Count, Is.EqualTo(4));
+
+            Model sampler2 = Model.CreateKeepingValues(new[] { sample }, new[] { generated });
+            Assert.That(sampler2.Parameters, Is.EqualTo(sampler.Parameters));
+            Assert.That(decoder.Weights.Value.ToArray(), Is.EqualTo(trained));
+
+            // A new layer keeps the zeros of Build: such a model is made by Create with a seed
+            Node fresh = Graph.Input(new Shape(3));
+            Assert.That(Model.CreateKeepingValues(fresh, new Dense(2).Call(fresh)).Parameters[0].Value.ToArray(), Is.All.Zero);
 
             Model.Create(sample, generated, seed: 2);
             Assert.That(decoder.Weights.Value.ToArray(), Is.Not.EqualTo(trained), "Create with a seed initializes the shared layer too");
@@ -308,22 +320,25 @@ namespace NN.Eva.Tests
             Assert.That(Assert.Throws<ArgumentNullException>(() => Model.Create(input, (Node)null!, 1))!.ParamName, Is.EqualTo("output"));
             Assert.That(Assert.Throws<ArgumentNullException>(() => Model.Create(null!, new[] { output }, 1))!.ParamName, Is.EqualTo("inputs"));
             Assert.That(Assert.Throws<ArgumentNullException>(() => Model.Create(new[] { input }, null!, 1))!.ParamName, Is.EqualTo("outputs"));
-            Expect(() => Model.Create(Array.Empty<Node>(), new[] { output }), "inputs", "A model has at least one input.");
-            Expect(() => Model.Create(new[] { input }, Array.Empty<Node>()), "outputs", "A model has at least one output.");
+            Assert.That(Assert.Throws<ArgumentNullException>(() => Model.CreateKeepingValues((Node)null!, output))!.ParamName, Is.EqualTo("input"));
+            Assert.That(Assert.Throws<ArgumentNullException>(() => Model.CreateKeepingValues(input, (Node)null!))!.ParamName, Is.EqualTo("output"));
+            Assert.That(Assert.Throws<ArgumentNullException>(() => Model.CreateKeepingValues(null!, new[] { output }))!.ParamName, Is.EqualTo("inputs"));
+            Expect(() => Model.CreateKeepingValues(Array.Empty<Node>(), new[] { output }), "inputs", "A model has at least one input.");
+            Expect(() => Model.CreateKeepingValues(new[] { input }, Array.Empty<Node>()), "outputs", "A model has at least one output.");
             Assert.That(
-                () => Model.Create(new[] { input, null! }, new[] { output }),
+                () => Model.CreateKeepingValues(new[] { input, null! }, new[] { output }),
                 Throws.ArgumentNullException.With.Message.StartsWith("The input 1 of the model is null.").And.Property("ParamName").EqualTo("inputs"));
             Assert.That(
-                () => Model.Create(new[] { input }, new Node[] { null! }),
+                () => Model.CreateKeepingValues(new[] { input }, new Node[] { null! }),
                 Throws.ArgumentNullException.With.Message.StartsWith("The output 0 of the model is null.").And.Property("ParamName").EqualTo("outputs"));
-            Expect(() => Model.Create(hidden, output), "inputs", "The input 0 of the model is the node Dense(2) [2] of a layer: the inputs are the nodes of Graph.Input.");
-            Expect(() => Model.Create(new[] { input, input }, new[] { output }), "inputs", "The inputs 0 and 1 of the model are the same node Input [3].");
-            Expect(() => Model.Create(input, input), "outputs", "The output 0 of the model is the input node Input [3]: an output is the node of a layer.");
-            Expect(() => Model.Create(new[] { input }, new[] { hidden, output, hidden }), "outputs", "The outputs 0 and 2 of the model are the same node Dense(2) [2].");
-            Expect(() => Model.Create(new[] { input }, new[] { output, both }), "outputs",
+            Expect(() => Model.CreateKeepingValues(hidden, output), "inputs", "The input 0 of the model is the node Dense(2) [2] of a layer: the inputs are the nodes of Graph.Input.");
+            Expect(() => Model.CreateKeepingValues(new[] { input, input }, new[] { output }), "inputs", "The inputs 0 and 1 of the model are the same node Input [3].");
+            Expect(() => Model.CreateKeepingValues(input, input), "outputs", "The output 0 of the model is the input node Input [3]: an output is the node of a layer.");
+            Expect(() => Model.CreateKeepingValues(new[] { input }, new[] { hidden, output, hidden }), "outputs", "The outputs 0 and 2 of the model are the same node Dense(2) [2].");
+            Expect(() => Model.CreateKeepingValues(new[] { input }, new[] { output, both }), "outputs",
                 "The output 1 of the model depends on the input of the graph Input [3] that is not an input of the model.");
-            Expect(() => Model.Create(new[] { input, other }, new[] { output }), "inputs", "The input 1 [3] of the model is not used by its outputs.");
-            Expect(() => Model.Create(input, new NullParameter().Call(hidden)), "outputs", "The parameter 0 of NullParameter is null.");
+            Expect(() => Model.CreateKeepingValues(new[] { input, other }, new[] { output }), "inputs", "The input 1 [3] of the model is not used by its outputs.");
+            Expect(() => Model.CreateKeepingValues(input, new NullParameter().Call(hidden)), "outputs", "The parameter 0 of NullParameter is null.");
         }
 
         [Test]
@@ -355,14 +370,14 @@ namespace NN.Eva.Tests
 
             string[] expected =
             {
-                "#  Layer     Inputs  Shape  Parameters",
-                "0  Input     -       [6]    0",
-                "1  Dense(4)  0       [4]    28",
-                "2  Dense(4)  0       [4]    0",
-                "3  Tanh      2       [4]    0",
-                "4  Sum       1, 3    [4]    0",
-                "5  Dense(1)  4       [1]    5",
-                "6  Dense(2)  1       [2]    10",
+                "#  Layer                     Inputs  Shape  Parameters",
+                "0  Input                     -       [6]    0",
+                "1  Dense(4)                  0       [4]    28",
+                "2  Dense(4) (shared with 1)  0       [4]    0",
+                "3  Tanh                      2       [4]    0",
+                "4  Sum                       1, 3    [4]    0",
+                "5  Dense(1)                  4       [1]    5",
+                "6  Dense(2)                  1       [2]    10",
                 "Outputs: 5, 6",
                 "Parameters: 43 (trained 35, frozen 8, buffers 0)",
             };
@@ -375,6 +390,17 @@ namespace NN.Eva.Tests
             Node input = Graph.Input(new Shape(3));
             Model model = Model.Create(input, new WithBuffer().Call(input), seed: 1);
             Assert.That(model.Summary(), Does.EndWith("Parameters: 3 (trained 0, frozen 0, buffers 3)"));
+        }
+
+        [Test]
+        public void Summary_SharedLayer_ByReference()
+        {
+            // Two layers that are equal by Equals, but different: they share nothing
+            Node input = Graph.Input(new Shape(3));
+            Model model = Model.Create(input, new AllEqual().Call(new AllEqual().Call(input)), seed: 1);
+
+            Assert.That(model.Summary(), Does.Not.Contain("shared"));
+            Assert.That(model.Parameters.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -392,6 +418,8 @@ namespace NN.Eva.Tests
                 "Input [10]", "Dense(40) [40]", "Tanh [40]", "Dense(80) [80]", "Tanh [80]", "Dense(1) [1]",
             }), "Linear adds no node");
             Assert.That(model.ParameterCount, Is.EqualTo((10 * 40) + 40 + (40 * 80) + 80 + 80 + 1));
+            Assert.That(model.ToString(), Is.EqualTo("Model (1 input, 1 output, 6 nodes, 3801 parameters)"));
+            Assert.That(model.Summary(), Does.Not.Contain("shared"), "one Tanh on two nodes: an activation has no parameters to share");
         }
 
         [Test]
@@ -405,11 +433,28 @@ namespace NN.Eva.Tests
             Assert.That(((Dense)model.Nodes[1].Layer!).WeightInitializer, Is.SameAs(Initializer.HeUniform()));
             Assert.That(((Dense)model.Nodes[4].Layer!).WeightInitializer, Is.SameAs(Initializer.XavierUniform()));
 
-            float[] first = model.Parameters[0].Value.ToArray();
+        }
+
+        [Test]
+        public void ModelBuilder_BuildsOneModel()
+        {
+            // A second model over the same layers would initialize them again and erase the trained values of the first
+            var builder = new ModelBuilder(3).Dense(4, Activation.Tanh);
+            Model model = builder.Build(seed: 1);
             model.Parameters[0].Value.Fill(1);
-            Model again = builder.Build(seed: 1);
-            Assert.That(again.Parameters, Is.EqualTo(model.Parameters), "the same layers");
-            Assert.That(again.Parameters[0].Value.ToArray(), Is.EqualTo(first), "initialized again");
+
+            const string Message = "The model of the chain is built: a builder makes one model.";
+            Assert.That(() => builder.Build(seed: 1), Throws.InvalidOperationException.With.Message.EqualTo(Message));
+            Assert.That(() => builder.Dense(2), Throws.InvalidOperationException.With.Message.EqualTo(Message));
+            Assert.That(() => builder.Dense(2, Activation.Tanh), Throws.InvalidOperationException.With.Message.EqualTo(Message));
+            Assert.That(() => builder.Append(Activation.Tanh), Throws.InvalidOperationException.With.Message.EqualTo(Message));
+            Assert.That(model.Parameters[0].Value.ToArray(), Is.All.EqualTo(1));
+            Assert.That(builder.OutputShape, Is.EqualTo(new Shape(4)));
+
+            // A failed Build builds nothing: the builder is not used up
+            var broken = new ModelBuilder(3).Append(new NullParameter());
+            Assert.That(() => broken.Build(seed: 1), Throws.ArgumentException.With.Message.StartsWith("The parameter 0 of NullParameter is null."));
+            Assert.That(() => broken.Build(seed: 1), Throws.ArgumentException.With.Message.StartsWith("The parameter 0 of NullParameter is null."));
         }
 
         [Test]
@@ -426,7 +471,7 @@ namespace NN.Eva.Tests
 
             builder.Append(Activation.Tanh);
             Assert.That(builder.Build(1).Nodes.Count, Is.EqualTo(2));
-            Assert.That(Assert.Throws<ArgumentNullException>(() => builder.Append(null!))!.ParamName, Is.EqualTo("layer"));
+            Assert.That(Assert.Throws<ArgumentNullException>(() => new ModelBuilder(2).Append(null!))!.ParamName, Is.EqualTo("layer"));
             Assert.That(Assert.Throws<ArgumentNullException>(() => new ModelBuilder(2).Dense(1, null!))!.ParamName, Is.EqualTo("activation"));
             Assert.That(Assert.Throws<ArgumentNullException>(() => new ModelBuilder(2).Dense(1, Activation.Tanh, null!))!.ParamName, Is.EqualTo("weightInitializer"));
             Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => new ModelBuilder(2).Dense(0))!.ParamName, Is.EqualTo("units"));
@@ -508,6 +553,20 @@ namespace NN.Eva.Tests
             public override Shape Build(IReadOnlyList<Shape> inputShapes) => inputShapes[0];
 
             public override string ToString() => $"Tied({_parameter.Name})";
+        }
+
+        /// <summary>
+        /// A layer with a parameter that is equal to any other by Equals
+        /// </summary>
+        private sealed class AllEqual : BuildOnly
+        {
+            public override IReadOnlyList<Parameter> Parameters { get; } = new[] { new Parameter("scale", new Shape(1)) };
+
+            public override Shape Build(IReadOnlyList<Shape> inputShapes) => inputShapes[0];
+
+            public override bool Equals(object? obj) => obj is AllEqual;
+
+            public override int GetHashCode() => 0;
         }
 
         private sealed class WithBuffer : BuildOnly

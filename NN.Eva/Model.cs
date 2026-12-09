@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using NN.Eva.Layers;
 
@@ -85,58 +86,67 @@ namespace NN.Eva
         /// <param name="seed">The seed of the initialization: the same seed gives the same values</param>
         /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is null</exception>
         /// <exception cref="ArgumentException">The graph does not fit the input and the output (see
-        /// <see cref="Create(IReadOnlyList{Node}, IReadOnlyList{Node})"/>)</exception>
+        /// <see cref="Create(IReadOnlyList{Node}, IReadOnlyList{Node}, long)"/>)</exception>
         public static Model Create(Node input, Node output, long seed)
         {
-            Model model = Create(input, output);
+            Model model = Assemble(Single(input, nameof(input)), Single(output, nameof(output)));
             model.Initialize(seed);
             return model;
         }
 
         /// <summary>
         /// The model with the inputs and the outputs, with the parameters initialized from <paramref name="seed"/>.
-        /// All the parameters are initialized, also those of the layers of other models
-        /// </summary>
-        /// <param name="inputs">The inputs of the model</param>
-        /// <param name="outputs">The outputs of the model</param>
-        /// <param name="seed">The seed of the initialization: the same seed gives the same values</param>
-        /// <exception cref="ArgumentNullException"><paramref name="inputs"/>, <paramref name="outputs"/> or a node is null</exception>
-        /// <exception cref="ArgumentException">The graph does not fit the inputs and the outputs (see
-        /// <see cref="Create(IReadOnlyList{Node}, IReadOnlyList{Node})"/>)</exception>
-        public static Model Create(IReadOnlyList<Node> inputs, IReadOnlyList<Node> outputs, long seed)
-        {
-            Model model = Create(inputs, outputs);
-            model.Initialize(seed);
-            return model;
-        }
-
-        /// <summary>
-        /// The model with one input and one output; the parameters keep their values
-        /// (see <see cref="Create(IReadOnlyList{Node}, IReadOnlyList{Node})"/>)
-        /// </summary>
-        /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is null</exception>
-        /// <exception cref="ArgumentException">The graph does not fit the input and the output</exception>
-        public static Model Create(Node input, Node output)
-        {
-            return Create(
-                new[] { input ?? throw new ArgumentNullException(nameof(input)) },
-                new[] { output ?? throw new ArgumentNullException(nameof(output)) });
-        }
-
-        /// <summary>
-        /// The model with the inputs and the outputs; the parameters keep their values. For a model over the layers of
-        /// another model, whose values must not change, for example the decoder of a VAE for sampling
-        /// (docs/GENERATIVE_PLAN.md, 6.3). The parameters of new layers are zeros: initialize them by <see cref="Initialize"/>
+        /// All the parameters are initialized, also those of the layers of other models: a model over trained layers is
+        /// made by <see cref="CreateKeepingValues(IReadOnlyList{Node}, IReadOnlyList{Node})"/>
         /// </summary>
         /// <param name="inputs">The inputs of the model: different nodes of <see cref="Graph.Input"/>, each used by
         /// the outputs</param>
         /// <param name="outputs">The outputs of the model: different nodes of layers that depend only on
         /// <paramref name="inputs"/></param>
+        /// <param name="seed">The seed of the initialization: the same seed gives the same values</param>
         /// <exception cref="ArgumentNullException"><paramref name="inputs"/>, <paramref name="outputs"/> or a node is null</exception>
         /// <exception cref="ArgumentException">No inputs or no outputs; an input is not a node of <see cref="Graph.Input"/>
         /// or is listed twice; an output is an input or is listed twice; an output depends on an input of the graph that is
         /// not in <paramref name="inputs"/>; an input is not used by the outputs; a layer lists a null parameter</exception>
-        public static Model Create(IReadOnlyList<Node> inputs, IReadOnlyList<Node> outputs)
+        public static Model Create(IReadOnlyList<Node> inputs, IReadOnlyList<Node> outputs, long seed)
+        {
+            Model model = Assemble(inputs, outputs);
+            model.Initialize(seed);
+            return model;
+        }
+
+        /// <summary>
+        /// The model with one input and one output over layers whose values must not change
+        /// (see <see cref="CreateKeepingValues(IReadOnlyList{Node}, IReadOnlyList{Node})"/>)
+        /// </summary>
+        /// <param name="input">The input of the model</param>
+        /// <param name="output">The output of the model</param>
+        /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="output"/> is null</exception>
+        /// <exception cref="ArgumentException">The graph does not fit the input and the output (see
+        /// <see cref="Create(IReadOnlyList{Node}, IReadOnlyList{Node}, long)"/>)</exception>
+        public static Model CreateKeepingValues(Node input, Node output)
+        {
+            return Assemble(Single(input, nameof(input)), Single(output, nameof(output)));
+        }
+
+        /// <summary>
+        /// The model with the inputs and the outputs that does not initialize the parameters: they keep their values.
+        /// For a model over the trained layers of another model, for example the decoder of a VAE for sampling
+        /// (docs/GENERATIVE_PLAN.md, 6.3). The parameters of new layers are zeros, and a network of zeros does not learn:
+        /// a model of new layers is made by <see cref="Create(IReadOnlyList{Node}, IReadOnlyList{Node}, long)"/>, or its
+        /// parameters are initialized by <see cref="Initialize"/>
+        /// </summary>
+        /// <param name="inputs">The inputs of the model</param>
+        /// <param name="outputs">The outputs of the model</param>
+        /// <exception cref="ArgumentNullException"><paramref name="inputs"/>, <paramref name="outputs"/> or a node is null</exception>
+        /// <exception cref="ArgumentException">The graph does not fit the inputs and the outputs (see
+        /// <see cref="Create(IReadOnlyList{Node}, IReadOnlyList{Node}, long)"/>)</exception>
+        public static Model CreateKeepingValues(IReadOnlyList<Node> inputs, IReadOnlyList<Node> outputs)
+        {
+            return Assemble(inputs, outputs);
+        }
+
+        private static Model Assemble(IReadOnlyList<Node> inputs, IReadOnlyList<Node> outputs)
         {
             Node[] inputArray = CheckNodes(inputs, nameof(inputs), "input");
             Node[] outputArray = CheckNodes(outputs, nameof(outputs), "output");
@@ -208,12 +218,15 @@ namespace NN.Eva
         /// <summary>
         /// A table of the nodes in the order of computation: the number, the layer, the numbers of the input nodes,
         /// the shape of one example and the number of the elements of the parameters that first appear at the node;
-        /// then the outputs and the number of the parameters: trained, frozen and buffers
+        /// then the outputs and the number of the parameters: trained, frozen and buffers. A layer with parameters on
+        /// several nodes is marked at the next ones, for example "Dense(4) (shared with 1)"; an activation has no
+        /// parameters and is not marked
         /// </summary>
         public string Summary()
         {
             var indices = new Dictionary<Node, int>();
             var seen = new HashSet<Parameter>();
+            var layerNodes = new Dictionary<ILayer, int>(ReferenceComparer.Instance);
             var rows = new List<string[]> { SummaryHeader };
             for (int index = 0; index < Nodes.Count; index++)
             {
@@ -226,8 +239,22 @@ namespace NN.Eva
                 }
 
                 long count = 0;
+                string name = "Input";
                 if (node.Layer != null)
                 {
+                    name = node.Layer.ToString() ?? string.Empty;
+                    if (node.Layer.Parameters.Count > 0)
+                    {
+                        if (layerNodes.TryGetValue(node.Layer, out int first))
+                        {
+                            name += " (shared with " + Format(first) + ")";
+                        }
+                        else
+                        {
+                            layerNodes.Add(node.Layer, index);
+                        }
+                    }
+
                     foreach (Parameter parameter in node.Layer.Parameters)
                     {
                         if (seen.Add(parameter))
@@ -240,7 +267,7 @@ namespace NN.Eva
                 rows.Add(new[]
                 {
                     Format(index),
-                    node.Layer?.ToString() ?? "Input",
+                    name,
                     inputs.Count == 0 ? "-" : string.Join(", ", inputs),
                     node.Shape.ToString(),
                     Format(count),
@@ -304,21 +331,20 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// The numbers of the inputs, the outputs, the layer nodes and the parameters, for example
-        /// "Model (1 input, 1 output, 5 layers, 3761 parameters)"
+        /// The numbers of the inputs, the outputs, all the nodes (<see cref="Nodes"/>, the rows of <see cref="Summary"/>)
+        /// and the parameters, for example "Model (1 input, 1 output, 6 nodes, 3801 parameters)" for the chain
+        /// 10 → Dense(40) → Tanh → Dense(80) → Tanh → Dense(1)
         /// </summary>
         public override string ToString()
         {
-            int layers = Nodes.Count - Inputs.Count;
             return string.Format(
                 CultureInfo.InvariantCulture,
-                "Model ({0} input{1}, {2} output{3}, {4} layer{5}, {6} parameter{7})",
+                "Model ({0} input{1}, {2} output{3}, {4} nodes, {5} parameter{6})",
                 Inputs.Count,
                 Inputs.Count == 1 ? string.Empty : "s",
                 Outputs.Count,
                 Outputs.Count == 1 ? string.Empty : "s",
-                layers,
-                layers == 1 ? string.Empty : "s",
+                Nodes.Count,
                 ParameterCount,
                 ParameterCount == 1 ? string.Empty : "s");
         }
@@ -326,6 +352,11 @@ namespace NN.Eva
         private static string Format(long value)
         {
             return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static Node[] Single(Node node, string paramName)
+        {
+            return new[] { node ?? throw new ArgumentNullException(paramName) };
         }
 
         private static Node[] CheckNodes(IReadOnlyList<Node> nodes, string paramName, string what)
@@ -425,6 +456,18 @@ namespace NN.Eva
             }
 
             return parameters.ToArray();
+        }
+
+        /// <summary>
+        /// Compares layers by reference: a layer of the user may override Equals
+        /// </summary>
+        private sealed class ReferenceComparer : IEqualityComparer<ILayer>
+        {
+            public static readonly ReferenceComparer Instance = new ReferenceComparer();
+
+            public bool Equals(ILayer? x, ILayer? y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(ILayer obj) => RuntimeHelpers.GetHashCode(obj);
         }
     }
 }

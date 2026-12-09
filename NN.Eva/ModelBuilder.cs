@@ -14,12 +14,15 @@ namespace NN.Eva
     ///     .Build(seed: 42);
     /// </code>
     /// The methods add the layers to the builder and return it. A layer is called at once, so a wrong shape throws at its
-    /// method, and the builder does not change then
+    /// method, and the builder does not change then. A builder makes one model: after <see cref="Build"/> it takes no
+    /// layers and does not build again, because a second model over the same layers would initialize them again and
+    /// erase the values of the first one
     /// </remarks>
     public sealed class ModelBuilder
     {
         private readonly Node _input;
         private Node _output;
+        private bool _built;
 
         /// <summary>
         /// A chain for examples that are vectors of <paramref name="inputSize"/> numbers
@@ -56,6 +59,7 @@ namespace NN.Eva
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="units"/> is not positive</exception>
         /// <exception cref="ArgumentException">The chain ends with a number (<see cref="Shape.Scalar"/>)</exception>
+        /// <exception cref="InvalidOperationException">The model is built</exception>
         public ModelBuilder Dense(int units)
         {
             return Append(new Layers.Dense(units));
@@ -69,6 +73,7 @@ namespace NN.Eva
         /// <exception cref="ArgumentNullException"><paramref name="activation"/> is null</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="units"/> is not positive</exception>
         /// <exception cref="ArgumentException">The chain ends with a number (<see cref="Shape.Scalar"/>)</exception>
+        /// <exception cref="InvalidOperationException">The model is built</exception>
         public ModelBuilder Dense(int units, Activation activation)
         {
             return Dense(units, activation, Initializer.XavierUniform());
@@ -81,8 +86,10 @@ namespace NN.Eva
         /// <exception cref="ArgumentNullException"><paramref name="activation"/> or <paramref name="weightInitializer"/> is null</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="units"/> is not positive</exception>
         /// <exception cref="ArgumentException">The chain ends with a number (<see cref="Shape.Scalar"/>)</exception>
+        /// <exception cref="InvalidOperationException">The model is built</exception>
         public ModelBuilder Dense(int units, Activation activation, Initializer weightInitializer)
         {
+            CheckNotBuilt();
             if (activation == null)
             {
                 throw new ArgumentNullException(nameof(activation));
@@ -110,26 +117,38 @@ namespace NN.Eva
         /// <exception cref="ArgumentNullException"><paramref name="layer"/> is null</exception>
         /// <exception cref="ArgumentException">The layer does not take the output of the chain: the exception of
         /// <see cref="ILayer.Build"/></exception>
+        /// <exception cref="InvalidOperationException">The model is built</exception>
         public ModelBuilder Append(ILayer layer)
         {
+            CheckNotBuilt();
             _output = layer.Call(_output);
             return this;
         }
 
         /// <summary>
-        /// The model of the chain with the parameters initialized from <paramref name="seed"/>. Each call makes a model over
-        /// the same layers and initializes them again
+        /// The model of the chain with the parameters initialized from <paramref name="seed"/>. A builder builds once
         /// </summary>
         /// <param name="seed">The seed of the initialization: the same seed gives the same values</param>
-        /// <exception cref="InvalidOperationException">The chain has no layers</exception>
+        /// <exception cref="InvalidOperationException">The chain has no layers, or the model is built</exception>
         public Model Build(long seed)
         {
+            CheckNotBuilt();
             if (_output.IsInput)
             {
                 throw new InvalidOperationException("The chain has no layers: add one before Build.");
             }
 
-            return Model.Create(_input, _output, seed);
+            Model model = Model.Create(_input, _output, seed);
+            _built = true;
+            return model;
+        }
+
+        private void CheckNotBuilt()
+        {
+            if (_built)
+            {
+                throw new InvalidOperationException("The model of the chain is built: a builder makes one model.");
+            }
         }
     }
 }
