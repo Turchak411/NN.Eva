@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NN.Eva.RL", "NN.Eva.RL\NN.E
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NN.Eva.Legacy", "NN.Eva.Legacy\NN.Eva.Legacy.csproj", "{D7767F46-8655-440F-9CD4-6B35D7A82806}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NN.Eva.Tests", "NN.Eva.Tests\NN.Eva.Tests.csproj", "{3E9A6C1B-7F42-4D8E-9B15-2C6A0E5F8D71}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -39,6 +41,10 @@ Global
 		{D7767F46-8655-440F-9CD4-6B35D7A82806}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D7767F46-8655-440F-9CD4-6B35D7A82806}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D7767F46-8655-440F-9CD4-6B35D7A82806}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3E9A6C1B-7F42-4D8E-9B15-2C6A0E5F8D71}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3E9A6C1B-7F42-4D8E-9B15-2C6A0E5F8D71}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3E9A6C1B-7F42-4D8E-9B15-2C6A0E5F8D71}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3E9A6C1B-7F42-4D8E-9B15-2C6A0E5F8D71}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

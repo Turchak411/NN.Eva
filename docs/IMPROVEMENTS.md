@@ -137,7 +137,7 @@ float[] prediction = restored.Predict(input);
 public sealed class Tensor
 {
     public Shape Shape { get; }        // [batch, features], [batch, time, features] или [batch, channels, height, width]
-    public float[] Data { get; }       // значения подряд; быстрее всего меняется последнее измерение
+    public Span<float> Data { get; }   // значения подряд; быстрее всего меняется последнее измерение
 }
 
 public sealed class Parameter

@@ -4,12 +4,24 @@
     <!-- netstandard2.0 - .NET Framework 4.6.1+ and Unity; net10.0 - the current LTS -->
     <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <!--
-      The core of NN.Eva 2.0 (docs/GENERATIVE_PLAN.md, sections 1-4). The code of 1.x moved to NN.Eva.Legacy (0.5),
-      and the project is empty until the core is written. Nullable "enable": the core is written with the annotations
-      (Directory.Build.props). The version, authors, license and other properties of the package are in Directory.Build.props
+      The core of NN.Eva 2.0 (docs/GENERATIVE_PLAN.md, sections 1-4). The code of 1.x is in NN.Eva.Legacy (0.5).
+      Nullable "enable" and XML comments for every public member (CS1591): the core is written with them
+      from the start (Directory.Build.props). The version, authors, license and other properties of the package are in Directory.Build.props
     -->
     <Description>Neural networks on pure .NET without native dependencies: the core of NN.Eva 2.0 (in development). The API of 1.x is in the package NN.Eva.Legacy.</Description>
     <PackageTags>AI ArtificialIntelligence ML MachineLearning NN NeuralNetwork NeuralNetworks DeepLearning</PackageTags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NN.Eva.Tests" />
+  </ItemGroup>
+
+  <!--
+    Span<T> on netstandard2.0 (on net10.0 it is a part of the platform). 4.5.5 - the version that MySql.Data of NN.Eva.Legacy
+    already brings into the solution; the version is a minimum, as for the other dependencies (docs/IMPROVEMENTS.md, principle 5)
+  -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <PackageReference Include="System.Memory" Version="4.5.5" />
+  </ItemGroup>
 
 </Project>

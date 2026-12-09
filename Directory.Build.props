@@ -65,9 +65,10 @@
     <PackageReleaseNotes>https://github.com/Turchak411/NN.Eva/blob/master/CHANGELOG.md</PackageReleaseNotes>
 
     <!-- IntelliSense of the package: the XML comments. CS1591 and CS1573 - a public member or a parameter without a comment:
-         not all have them yet; a malformed comment (CS1570 and others) stays a warning -->
+         in the packages of 1.x not all have them, so the warnings are off there; the core NN.Eva documents every public member.
+         A malformed comment (CS1570 and others) stays a warning -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <NoWarn Condition="'$(MSBuildProjectName)' != 'NN.Eva'">$(NoWarn);CS1591;CS1573</NoWarn>
 
     <!-- Debugging into the package: the symbols in .snupkg and SourceLink (built into the .NET SDK 8+ for GitHub) -->
     <IncludeSymbols>true</IncludeSymbols>

@@ -6,11 +6,11 @@
 
 | Пакет | Что внутри |
 |---|---|
-| NN.Eva | Ядро 2.0. В разработке, публичного API пока нет. В 1.x в этом пакете был API 1.x |
+| NN.Eva | Ядро 2.0. В разработке: пока есть только тензоры (`Shape`, `Tensor`). В 1.x в этом пакете был API 1.x |
 | NN.Eva.Legacy | API 1.x: сеть (`ServiceEvaNN`), алгоритмы обучения BProp, RProp, ParallelRProp и генетический алгоритм, сохранение памяти в файл и БД. Появился в 2.0, удаляется в 3.0 |
 | NN.Eva.RL | Агент RL на сети 1.x (`ServiceEvaRL`), см. [docs/RL.md](https://github.com/Turchak411/NN.Eva/blob/master/docs/RL.md) |
 
-Целевые платформы: `netstandard2.0` (.NET Framework, .NET Core, .NET 5+) и `net10.0`. Библиотека работает на Windows и Linux. У NN.Eva внешних зависимостей нет. Зависимости NN.Eva.Legacy: MySql.Data (сохранение в БД) и Microsoft.Extensions.Logging.Abstractions (логирование).
+Целевые платформы: `netstandard2.0` (.NET Framework, .NET Core, .NET 5+) и `net10.0`. Библиотека работает на Windows и Linux. Ядро NN.Eva зависит только от System.Memory, и только на `netstandard2.0`. Зависимости NN.Eva.Legacy: MySql.Data (сохранение в БД) и Microsoft.Extensions.Logging.Abstractions (логирование).
 
 ```sh
 dotnet add package NN.Eva.Legacy --prerelease   # API 1.x в 2.0; ставит NN.Eva той же версии
@@ -81,13 +81,15 @@ NN.Eva.Services.Logger.Target = loggerFactory.CreateLogger("NN.Eva");
 
 ```sh
 dotnet build NN.Eva.sln
-dotnet test NN.Eva.NUnitTest
+dotnet test NN.Eva.NUnitTest   # тесты API 1.x
+dotnet test NN.Eva.Tests       # тесты ядра 2.0
+dotnet test NN.Eva.Tests -p:CoreTargetFramework=netstandard2.0   # они же со сборкой ядра для netstandard2.0
 
 dotnet run --project NN.Eva.Test -- nn   # прогноз ряда (по умолчанию)
 dotnet run --project NN.Eva.Test -- rl   # агент RL
 ```
 
-Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](https://github.com/Turchak411/NN.Eva/blob/master/.github/workflows/ci.yml).
+Примеры не ждут нажатия клавиши и возвращают код 0 при успехе, поэтому запускаются и в CI. Тесты ядра запускаются на .NET 10, но ядро собирается и для `netstandard2.0`, где часть кода другая (например, нет `MathF`). Поэтому тесты ядра запускаются дважды: со сборкой ядра для `net10.0` и для `netstandard2.0`. Сборку, тесты и оба примера на Windows и Linux проверяет [workflow CI](https://github.com/Turchak411/NN.Eva/blob/master/.github/workflows/ci.yml).
 
 Предупреждения компилятора и анализаторов .NET — ошибки сборки (`TreatWarningsAsErrors`), поэтому новые не накапливаются. Правила, отключённые для 1.x, перечислены с причинами в [.editorconfig](https://github.com/Turchak411/NN.Eva/blob/master/.editorconfig). Ошибкой станет и уязвимость, найденная в зависимостях (`NuGetAuditMode`).
 

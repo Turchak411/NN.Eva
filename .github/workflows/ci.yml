@@ -32,9 +32,15 @@ jobs:
       - name: Build
         run: dotnet build NN.Eva.sln --configuration Release --no-restore
 
-      - name: Test
+      - name: Test 1.x
         run: >-
           dotnet test NN.Eva.NUnitTest --configuration Release --no-build
+          --logger trx --results-directory TestResults
+          --collect "XPlat Code Coverage"
+
+      - name: Test the core
+        run: >-
+          dotnet test NN.Eva.Tests --configuration Release --no-build
           --logger trx --results-directory TestResults
           --collect "XPlat Code Coverage"
 
@@ -67,6 +73,13 @@ jobs:
         with:
           name: packages
           path: artifacts
+
+      # The same tests with the netstandard2.0 build of the core: its code without MathF, SIMD and other APIs of net10.0.
+      # The tests are rebuilt, so this step goes after all steps that use the build of the solution (--no-build)
+      - name: Test the core (netstandard2.0)
+        run: >-
+          dotnet test NN.Eva.Tests --configuration Release -p:CoreTargetFramework=netstandard2.0
+          --logger "trx;LogFileName=core-netstandard2.0.trx" --results-directory TestResults
 
       - name: Upload the test results and coverage
         if: always()

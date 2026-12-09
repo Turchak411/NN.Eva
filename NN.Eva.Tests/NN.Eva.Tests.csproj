@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      The tests of the new core, Text and Vision (docs/GENERATIVE_PLAN.md, 0.4, decision 12); the tests of 1.x are in NN.Eva.NUnitTest.
+      Only the constraint model of NUnit (Assert.That), so the analyzers of NUnit are not suppressed, unlike NN.Eva.NUnitTest
+    -->
+    <TargetFramework>net10.0</TargetFramework>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <!-- The same versions as in NN.Eva.NUnitTest: coverlet.collector collects the coverage in CI -->
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.15.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.1" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!--
+    The tests run on net10.0, and by default with the net10.0 build of the core. With -p:CoreTargetFramework=netstandard2.0
+    they run with the netstandard2.0 build: so the code under #if NET and its alternative for netstandard2.0 are both tested (CI runs both)
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" Condition="'$(CoreTargetFramework)' == ''" />
+    <ProjectReference Include="..\NN.Eva\NN.Eva.csproj" Condition="'$(CoreTargetFramework)' != ''" SetTargetFramework="TargetFramework=$(CoreTargetFramework)" />
+  </ItemGroup>
+
+</Project>

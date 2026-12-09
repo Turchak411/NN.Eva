@@ -70,18 +70,8 @@ dotnet_naming_rule.interfaces_prefix.symbols = interfaces
 dotnet_naming_rule.interfaces_prefix.style = interface_prefix
 dotnet_naming_rule.interfaces_prefix.severity = suggestion
 
-# .NET analyzers (Directory.Build.props: AnalysisLevel 10.0-recommended, warnings are errors): the whole set is on.
-# The new core (NN.Eva) is checked by all of them; the rules disabled for the code of 1.x are in the next section
-[{NN.Eva.Legacy,NN.Eva.RL}/**.cs]
-# Disabled for the code of 1.x (NN.Eva.Legacy and NN.Eva.RL) - with the reasons; the rest of the set is on
-
-# Public instance and static fields (NeuronRProp, LayerRProp, NeuralNetworkRProp, TrainObject, FileManager): they are the
-# public API of 1.x, a field turned into a property breaks the compiled code of the users. Properties - in 2.0
-dotnet_diagnostic.CA1051.severity = none
-dotnet_diagnostic.CA2211.severity = none
-
-# "Member can be static": only private and internal members, a public method made static breaks the users
-dotnet_code_quality.CA1822.api_surface = private, internal
+# .NET analyzers (Directory.Build.props: AnalysisLevel 10.0-recommended, warnings are errors): the whole set is on,
+# except the rules below - with the reasons. The rules disabled only for the code of 1.x are in the next section
 
 # The same code is built for netstandard2.0, which has no such APIs: ArgumentNullException.ThrowIfNull,
 # span overloads of string, Dictionary.TryAdd, Enum.IsDefined<T>, string.Contains(char)
@@ -91,12 +81,23 @@ dotnet_diagnostic.CA1864.severity = none
 dotnet_diagnostic.CA2263.severity = none
 dotnet_diagnostic.CA2249.severity = none
 
+[{NN.Eva.Legacy,NN.Eva.RL}/**.cs]
+# Disabled for the code of 1.x (NN.Eva.Legacy and NN.Eva.RL) - with the reasons. The new core (NN.Eva) is checked by them
+
+# Public instance and static fields (NeuronRProp, LayerRProp, NeuralNetworkRProp, TrainObject, FileManager): they are the
+# public API of 1.x, a field turned into a property breaks the compiled code of the users. Properties - in 2.0
+dotnet_diagnostic.CA1051.severity = none
+dotnet_diagnostic.CA2211.severity = none
+
+# "Member can be static": only private and internal members, a public method made static breaks the users
+dotnet_code_quality.CA1822.api_surface = private, internal
+
 # LoggerMessage delegates: the library logs errors, warnings and the results of training - not in loops, and the text
 # of a message is made by the library anyway (Logger.Target receives the ready text)
 dotnet_diagnostic.CA1848.severity = none
 dotnet_diagnostic.CA1873.severity = none
 
-[NN.Eva.NUnitTest/**.cs]
+[{NN.Eva.NUnitTest,NN.Eva.Tests}/**.cs]
 # The names of the tests are Method_Condition_Result
 dotnet_diagnostic.CA1707.severity = none
 # Arrays in [TestCase] and in the asserts are read better in place than in static fields
