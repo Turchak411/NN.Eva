@@ -47,9 +47,34 @@ namespace NN.Eva.Tests
         }
 
         [Test]
-        public void Constructor_NoDimensions_Throws()
+        public void Constructor_NoDimensions_IsScalar()
         {
-            Assert.Throws<ArgumentException>(() => _ = new Shape());
+            var shape = new Shape();
+
+            Assert.That(shape.Rank, Is.Zero);
+            Assert.That(shape.ElementCount, Is.EqualTo(1));
+            Assert.That(shape.ToString(), Is.EqualTo("[]"));
+            Assert.That(shape, Is.EqualTo(Shape.Scalar));
+            Assert.That(shape.GetHashCode(), Is.EqualTo(Shape.Scalar.GetHashCode()));
+            Assert.That(shape == new Shape(1), Is.False);
+            Assert.That(Shape.Scalar.Rank, Is.Zero);
+            Assert.That(shape.GetOffset(ReadOnlySpan<int>.Empty), Is.Zero);
+            Assert.That(() => shape.GetOffset(0), Throws.ArgumentException.With.Message.StartsWith("The shape [] of rank 0 needs 0 indices, 1 given."));
+            Assert.That(() => shape[0], Throws.TypeOf<ArgumentOutOfRangeException>().With.Message.StartsWith("The shape [] has no dimension 0."));
+            Assert.That(() => shape.WithDimension(0, 2), Throws.TypeOf<ArgumentOutOfRangeException>());
+        }
+
+        [Test]
+        public void ScalarTensor_OneElement_NoSlice()
+        {
+            var tensor = new Tensor(Shape.Scalar, new float[] { 2.5f });
+
+            Assert.That(tensor.ElementCount, Is.EqualTo(1));
+            Assert.That(tensor.ToArray(), Is.EqualTo(new[] { 2.5f }));
+            Assert.That(tensor.Reshape(1).ToArray(), Is.EqualTo(new[] { 2.5f }));
+            Assert.That(new Tensor(new Shape(1)).Reshape(Shape.Scalar).Shape, Is.EqualTo(Shape.Scalar));
+            Assert.That(() => tensor.Slice(0, 1), Throws.InvalidOperationException.With.Message.EqualTo("A tensor of rank 0 has no first dimension to slice."));
+            Assert.That(() => tensor[0], Throws.ArgumentException);
         }
 
         [Test]

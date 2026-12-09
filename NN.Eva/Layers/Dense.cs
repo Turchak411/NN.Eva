@@ -76,13 +76,13 @@ namespace NN.Eva.Layers
 
         /// <inheritdoc/>
         /// <remarks>
-        /// One input of any rank. The first call creates the parameters of zeros for the last dimension of the input,
+        /// One input of any rank from 1. The first call creates the parameters of zeros for the last dimension of the input,
         /// with <see cref="WeightInitializer"/> and <see cref="BiasInitializer"/>; a later call checks that the last
         /// dimension is the same. The output has the shape of the input with <see cref="Units"/> as the last dimension
         /// </remarks>
         public Shape Build(IReadOnlyList<Shape> inputShapes)
         {
-            Shape inputShape = LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
+            Shape inputShape = GetInputShape(inputShapes);
             if (_weights != null)
             {
                 CheckInputs(inputShape, nameof(inputShapes));
@@ -115,7 +115,7 @@ namespace NN.Eva.Layers
         /// <returns>Null: the layer keeps no state</returns>
         public LayerState? CreateState(IReadOnlyList<Shape> inputShapes, int batchSize)
         {
-            Shape inputShape = LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
+            Shape inputShape = GetInputShape(inputShapes);
             if (batchSize <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize, "The size of a batch must be positive.");
@@ -273,6 +273,21 @@ namespace NN.Eva.Layers
         private static InvalidOperationException NotBuilt()
         {
             return new InvalidOperationException("The layer is not built: call Build with the shapes of the inputs.");
+        }
+
+        /// <summary>
+        /// The shape of the only input of one example: of rank at least 1, its last dimension is the features
+        /// </summary>
+        private Shape GetInputShape(IReadOnlyList<Shape> inputShapes)
+        {
+            Shape inputShape = LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
+            if (inputShape.Rank == 0)
+            {
+                throw new ArgumentException(
+                    $"{this} expects an example with the inputs as the last dimension; the example is a number {inputShape}.", nameof(inputShapes));
+            }
+
+            return inputShape;
         }
 
         /// <summary>

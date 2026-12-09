@@ -368,9 +368,9 @@ namespace NN.Eva
             {
                 Tensor input = inputs[index] ?? throw new ArgumentNullException(nameof(inputs), $"Input {index} is null.");
                 Shape shape = input.Shape;
-                if (shape.Rank < 2)
+                if (shape.Rank < 1)
                 {
-                    throw new ArgumentException($"Input {index} {shape} must have the batch as the first dimension and at least one more.", nameof(inputs));
+                    throw new ArgumentException($"Input {index} {shape} must have the batch as the first dimension.", nameof(inputs));
                 }
 
                 if (index == 0)

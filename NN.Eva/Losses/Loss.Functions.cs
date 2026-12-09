@@ -169,7 +169,7 @@ namespace NN.Eva.Losses
 
             private protected override void CheckShapes(Shape predicted, Shape expected)
             {
-                bool fits = predicted.Rank == expected.Rank + 1;
+                bool fits = predicted.Rank >= 2 && predicted.Rank == expected.Rank + 1;
                 for (int axis = 0; fits && axis < expected.Rank; axis++)
                 {
                     fits = predicted[axis] == expected[axis];

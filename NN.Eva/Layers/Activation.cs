@@ -10,7 +10,8 @@ namespace NN.Eva.Layers
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The input has the batch as the first dimension and any rank from 2, as for <see cref="Dense"/>.
+    /// The input has the batch as the first dimension: <c>[batch, ...]</c>, and <c>[batch]</c> for examples that are
+    /// numbers (<see cref="Shape.Scalar"/>); <see cref="Softmax"/> needs the rank at least 2.
     /// The layer has no parameters and keeps nothing: <see cref="Build"/> only checks the input and returns its shape,
     /// and it may be skipped. So one instance serves any number of nodes and models, also in several threads at once.
     /// The forward and the backward passes allocate nothing.
@@ -153,11 +154,19 @@ namespace NN.Eva.Layers
 
         /// <inheritdoc/>
         /// <remarks>
-        /// One input of any shape; the output has the same shape. The layer does not change: Build only checks
+        /// One input of any shape, also <see cref="Shape.Scalar"/> for the element-wise functions; <see cref="Softmax"/>
+        /// needs a dimension. The output has the same shape. The layer does not change: Build only checks
         /// </remarks>
         public Shape Build(IReadOnlyList<Shape> inputShapes)
         {
-            return LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
+            Shape inputShape = LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
+            if (OverLastDimension && inputShape.Rank == 0)
+            {
+                throw new ArgumentException(
+                    $"{this} works over the last dimension of an example; the example is a number {inputShape}.", nameof(inputShapes));
+            }
+
+            return inputShape;
         }
 
         /// <inheritdoc/>
@@ -165,7 +174,7 @@ namespace NN.Eva.Layers
         /// <remarks>The layer need not be built</remarks>
         public LayerState? CreateState(IReadOnlyList<Shape> inputShapes, int batchSize)
         {
-            LayerChecks.GetSingleInput(this, inputShapes, nameof(inputShapes));
+            Build(inputShapes);
             if (batchSize <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize, "The size of a batch must be positive.");
@@ -279,6 +288,11 @@ namespace NN.Eva.Layers
         private protected abstract void ComputeGradient(
             ReadOnlySpan<float> x, ReadOnlySpan<float> y, ReadOnlySpan<float> outputGradient, Span<float> inputGradient, int rowLength);
 
+        /// <summary>
+        /// True for a function over the last dimension, as the softmax: it needs the rank of the input at least 2
+        /// </summary>
+        private protected virtual bool OverLastDimension => false;
+
         private static int LastDimension(Tensor tensor)
         {
             return tensor.Shape[tensor.Shape.Rank - 1];
@@ -289,10 +303,13 @@ namespace NN.Eva.Layers
         /// </summary>
         private void CheckShapes(Tensor input, Tensor output, string inputName, string outputName)
         {
-            if (input.Shape.Rank < 2)
+            if (OverLastDimension ? input.Shape.Rank < 2 : input.Shape.Rank < 1)
             {
                 throw new ArgumentException(
-                    $"{this} expects the input [batch, ...]: the batch first and the rank at least 2; the input is {input.Shape}.", inputName);
+                    OverLastDimension
+                        ? $"{this} expects the input [batch, ...]: the batch first and the rank at least 2; the input is {input.Shape}."
+                        : $"{this} expects the input [batch, ...]: the batch first; the input is {input.Shape}.",
+                    inputName);
             }
 
             if (output.Shape != input.Shape)

@@ -8,6 +8,11 @@ namespace NN.Eva
     /// The data of a tensor are contiguous, the last dimension changes the fastest (row-major order):
     /// sequences are <c>[batch, time, features]</c>, images are <c>[batch, channels, height, width]</c>
     /// </summary>
+    /// <remarks>
+    /// A shape of rank 0, <see cref="Scalar"/>, has one element: the shape of one example that is a number, for example
+    /// the class index of <see cref="Losses.Loss.CrossEntropy()"/> or a class label at the input of a model. A batch of
+    /// such examples is a tensor <c>[batch]</c>
+    /// </remarks>
     public sealed class Shape : IEquatable<Shape>
     {
         private readonly int[] _dimensions;
@@ -23,20 +28,16 @@ namespace NN.Eva
         /// of that length, and the runtime limits arrays lower: on .NET to a little less than <see cref="int.MaxValue"/>
         /// elements, on .NET Framework the size of an object is limited to 2 GB by default
         /// </summary>
-        /// <param name="dimensions">Sizes of the dimensions; the array is copied</param>
+        /// <param name="dimensions">Sizes of the dimensions; the array is copied. No dimensions give the shape of rank 0,
+        /// as <see cref="Scalar"/></param>
         /// <exception cref="ArgumentNullException"><paramref name="dimensions"/> is null</exception>
-        /// <exception cref="ArgumentException">No dimensions, a dimension is zero or negative,
+        /// <exception cref="ArgumentException">A dimension is zero or negative,
         /// or the number of elements is greater than <see cref="int.MaxValue"/></exception>
         public Shape(params int[] dimensions)
         {
             if (dimensions == null)
             {
                 throw new ArgumentNullException(nameof(dimensions));
-            }
-
-            if (dimensions.Length == 0)
-            {
-                throw new ArgumentException("A shape has at least one dimension.", nameof(dimensions));
             }
 
             _dimensions = (int[])dimensions.Clone();
@@ -71,7 +72,12 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// Number of dimensions
+        /// The shape of rank 0, <c>[]</c>: one element, the shape of one example that is a number
+        /// </summary>
+        public static Shape Scalar { get; } = new Shape();
+
+        /// <summary>
+        /// Number of dimensions, 0 for <see cref="Scalar"/>
         /// </summary>
         public int Rank => _dimensions.Length;
 

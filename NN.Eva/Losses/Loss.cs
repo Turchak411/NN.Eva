@@ -303,6 +303,11 @@ namespace NN.Eva.Losses
                 throw new ArgumentNullException(nameof(expected));
             }
 
+            if (predicted.Shape.Rank == 0)
+            {
+                throw new ArgumentException($"{this} expects the predicted values [batch, ...] with the batch first; they are {predicted.Shape}.", nameof(predicted));
+            }
+
             CheckShapes(predicted.Shape, expected.Shape);
             CheckValues(predicted, expected);
         }

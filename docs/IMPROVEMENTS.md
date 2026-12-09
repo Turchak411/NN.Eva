@@ -221,7 +221,7 @@ for (int i = 0; i < 4; i++)
 }
 
 Node logits = new TiedOutput(embedding).Call(new LayerNorm().Call(x));   // общая матрица с эмбеддингом
-Model gpt = Model.Create(inputs: tokens, outputs: logits, seed: 42);
+Model gpt = Model.Create(tokens, logits, seed: 42);
 ```
 
 Шаг генератора GAN в ручном цикле:

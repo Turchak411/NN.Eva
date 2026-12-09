@@ -162,9 +162,15 @@ namespace NN.Eva
         /// </summary>
         /// <param name="start">First index of the first dimension</param>
         /// <param name="length">Number of indices, at least 1</param>
+        /// <exception cref="InvalidOperationException">The tensor has rank 0: it has no first dimension</exception>
         /// <exception cref="ArgumentOutOfRangeException">The part is empty or is outside the first dimension</exception>
         public Tensor Slice(int start, int length)
         {
+            if (Shape.Rank == 0)
+            {
+                throw new InvalidOperationException("A tensor of rank 0 has no first dimension to slice.");
+            }
+
             int size = Shape[0];
 
             if (start < 0 || start >= size)

@@ -373,6 +373,8 @@ namespace NN.Eva.Layers
         /// </summary>
         private sealed class SoftmaxActivation : Activation
         {
+            private protected override bool OverLastDimension => true;
+
             public override string ToString()
             {
                 return "Softmax";

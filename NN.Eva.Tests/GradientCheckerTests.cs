@@ -367,8 +367,10 @@ namespace NN.Eva.Tests
             Assert.That(Assert.Throws<ArgumentNullException>(() => checker.CheckLayer(dense, new Tensor[] { null! }))!.ParamName, Is.EqualTo("inputs"));
             Assert.That(() => checker.CheckLayer(dense, Array.Empty<Tensor>()), Throws.ArgumentException
                 .With.Property(nameof(ArgumentException.ParamName)).EqualTo("inputs"));
+            Assert.That(() => checker.CheckLayer(dense, new[] { new Tensor(Shape.Scalar) }), Throws.ArgumentException
+                .With.Message.StartsWith("Input 0 [] must have the batch as the first dimension."));
             Assert.That(() => checker.CheckLayer(dense, new[] { new Tensor(new Shape(5)) }), Throws.ArgumentException
-                .With.Message.StartsWith("Input 0 [5] must have the batch as the first dimension and at least one more."));
+                .With.Message.StartsWith("Dense(3) expects an example with the inputs as the last dimension; the example is a number []."));
             Assert.That(() => checker.CheckLayer(new Product(false), new[] { new Tensor(new Shape(2, 3)), new Tensor(new Shape(3, 3)) }),
                 Throws.ArgumentException.With.Message.StartsWith("Input 1 [3, 3] has a batch of 3, input 0 — of 2."));
             Assert.That(() => checker.CheckLayer(dense, new[] { new Tensor(new Shape(2, 4)) }), Throws.ArgumentException
