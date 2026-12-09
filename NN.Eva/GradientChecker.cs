@@ -1,33 +1,37 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using NN.Eva.Layers;
 
 namespace NN.Eva
 {
     /// <summary>
-    /// Compares the analytic gradients of a layer, by its inputs and by its parameters, with central differences:
-    /// the test of the correctness of a backward pass
+    /// Compares the analytic gradients of a layer, by its inputs and by its parameters, with central differences,
+    /// and checks that the layer keeps the contract of <see cref="ILayer"/>: the test of the correctness of a backward pass
     /// </summary>
     /// <remarks>
     /// <para>
     /// The scalar is L = Σ y ⊙ G over the output y with a random G of the standard normal distribution; its sums are in
     /// double. So the gradient of L by the output is G, and the layer gets a gradient of a general form.
-    /// The numeric gradient of an element x is (L(x + h) − L(x − h)) / (2h) with h = <see cref="Step"/>.
+    /// The numeric gradient of an element x is (L(x₊) − L(x₋)) / (x₊ − x₋), where x± = x ± h rounded to float and
+    /// h = <see cref="Step"/>.
     /// </para>
     /// <para>
-    /// The error of an element is |a − n| / max(|a|, |n|, <see cref="MinimumMagnitude"/>) for the analytic gradient a
-    /// and the numeric one n: relative for the gradients of at least <see cref="MinimumMagnitude"/> and absolute for
-    /// the smaller ones, whose differences are mostly the rounding of float.
+    /// The error of a tensor is ‖a − n‖ / max(‖a‖, ‖n‖, <see cref="MinimumMagnitude"/>) over its checked elements, for
+    /// the analytic gradients a and the numeric ones n. The norm averages the rounding noise of float over the elements,
+    /// and the scale is the tensor's own: small gradients, for example of a mean over a large batch, are checked as
+    /// strictly as large ones. A wrong scale or sign, a missing term or a wrong element of the sample all give a large error.
     /// </para>
     /// <para>
-    /// Besides the values, the check catches the wrong use of the buffers: the gradients by the inputs start as NaN,
-    /// so a layer must overwrite them, and the gradients by the parameters start as 1, so a layer must add to them.
+    /// The contract is checked too: <see cref="ILayer.Forward"/> must write the whole output; <see cref="ILayer.Backward"/>
+    /// must overwrite the whole gradient by each input, add to the gradients of the parameters and accept null for the
+    /// gradients that are not needed; neither of them may change the inputs, the parameters, the output or G.
     /// The pass is in the mode <see cref="Mode"/>, and its generator of the random values is reset before each forward
     /// pass: a layer such as dropout gets the same mask each time.
     /// </para>
     /// <para>
-    /// A check is deterministic for the same <see cref="Seed"/>. It is slow: two forward passes per checked element.
-    /// It is meant for tests; it is not thread-safe.
+    /// A check is deterministic for the same <see cref="Seed"/>. It is slow: two forward passes per checked element, so it is
+    /// meant for tests. During a check the inputs and the parameters of the layer change: other threads must not use them.
     /// </para>
     /// </remarks>
     public sealed class GradientChecker
@@ -39,14 +43,16 @@ namespace NN.Eva
 
         private float _step = 1e-2f;
         private double _tolerance = 1e-2;
-        private double _minimumMagnitude = 1e-2;
+        private double _minimumMagnitude = 1e-6;
         private int _maxElementsPerTensor = 100;
         private PassMode _mode = PassMode.Training;
 
         /// <summary>
         /// The step h of the central difference, 0.01 by default. A smaller step gives more rounding error of float,
         /// a larger one — more error of the curvature. The values of an input must be farther than the step from a kink,
-        /// for example from zero for ReLU
+        /// for example from zero for ReLU, and from the regions where the function bends sharply on the scale of the step:
+        /// the edge of the domain of a logarithm, probabilities near 0 and 1, a normalization of values with a small spread.
+        /// There a smaller step is needed
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value is not positive and finite</exception>
         public float Step
@@ -64,7 +70,7 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// The largest allowed error of an element, 0.01 by default: the differences of float are noisy, so the tolerance
+        /// The largest allowed error of a tensor, 0.01 by default: the differences of float are noisy, so the tolerance
         /// is 10⁻³–10⁻² (docs/IMPROVEMENTS.md, 5.4)
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value is not positive and finite</exception>
@@ -83,8 +89,8 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// The smallest denominator of the relative error, 0.01 by default: below it the error is absolute.
-        /// It protects from the division by zero and from the noise of the gradients near zero
+        /// The smallest denominator of the error of a tensor, 10⁻⁶ by default: below it the error is absolute.
+        /// It protects from the division by zero when the gradients of a tensor are zero
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value is not positive and finite</exception>
         public double MinimumMagnitude
@@ -121,7 +127,8 @@ namespace NN.Eva
         }
 
         /// <summary>
-        /// Mode of the pass, <see cref="PassMode.Training"/> by default
+        /// Mode of the pass, <see cref="PassMode.Training"/> by default. In <see cref="PassMode.Inference"/> the backward
+        /// pass is called too: a layer that works differently in inference is checked in both modes
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The value is not a value of <see cref="PassMode"/></exception>
         public PassMode Mode
@@ -144,21 +151,33 @@ namespace NN.Eva
         public long Seed { get; set; }
 
         /// <summary>
-        /// Checks the gradients of <paramref name="layer"/> by all its inputs and by its trainable parameters
-        /// (<see cref="Parameter.Trainable"/>), frozen ones included
+        /// Checks the gradients of <paramref name="layer"/> by all its inputs and by its distinct trainable parameters
+        /// (<see cref="Parameter.Trainable"/>), frozen ones included, and the contract of <see cref="ILayer"/>
         /// </summary>
         /// <remarks>
+        /// <para>
         /// The check calls <see cref="ILayer.Build"/> with the shapes of the inputs without the batch: a layer that is not
         /// built yet creates its parameters there, but nobody initializes them. So build and initialize the layer first:
-        /// a check with parameters of zeros misses many errors. During the check the elements of the inputs and of the
-        /// parameters are changed by the step; afterwards they have their values again. <see cref="Parameter.Gradient"/>
-        /// does not change: the layer gets other buffers
+        /// a check with parameters of zeros misses many errors.
+        /// </para>
+        /// <para>
+        /// A parameter listed several times in <see cref="ILayer.Parameters"/> gets one gradient buffer for all its
+        /// entries, as in a pass, and is checked once. The backward pass is called twice: with the buffers of zeros,
+        /// whose values are checked, and with the buffers of the parameters filled with a constant and no gradients
+        /// by the inputs, to check the accumulation.
+        /// </para>
+        /// <para>
+        /// During the check the elements of the inputs and of the parameters are changed by the step; afterwards, also
+        /// after an exception, they have their values again. <see cref="Parameter.Gradient"/> does not change: the layer
+        /// gets other buffers. The exceptions of the layer pass through.
+        /// </para>
         /// </remarks>
         /// <param name="layer">The layer, built and initialized</param>
-        /// <param name="inputs">The inputs, with the batch as the first dimension</param>
-        /// <returns>Whether the check passed, and the worst element</returns>
+        /// <param name="inputs">The inputs, with the batch as the first dimension; they must not overlap</param>
+        /// <returns>Whether the check passed, the result of each tensor and the violations of the contract</returns>
         /// <exception cref="ArgumentNullException"><paramref name="layer"/>, <paramref name="inputs"/> or an input is null</exception>
-        /// <exception cref="ArgumentException">There are no inputs, an input has no batch dimension, or the batches differ</exception>
+        /// <exception cref="ArgumentException">There are no inputs, an input has no batch dimension, the batches differ,
+        /// inputs overlap, or an element does not change by the step in float</exception>
         public GradientCheckResult CheckLayer(ILayer layer, IReadOnlyList<Tensor> inputs)
         {
             if (layer == null)
@@ -169,60 +188,65 @@ namespace NN.Eva
             Shape[] exampleShapes = GetExampleShapes(inputs, out int batchSize);
             Shape outputShape = WithBatch(batchSize, layer.Build(exampleShapes));
             var pass = new LayerPass(layer, inputs, exampleShapes, batchSize, outputShape, _mode, Seed);
+            var violations = new List<string>();
 
-            // The analytic gradients
+            // One buffer for each distinct trainable parameter, as in a pass
+            IReadOnlyList<Parameter> parameters = layer.Parameters;
+            var checkedParameters = new List<Parameter>();
+            var checkedNames = new List<string>();
+            var buffers = new Dictionary<Parameter, Tensor>();
+            for (int index = 0; index < parameters.Count; index++)
+            {
+                Parameter parameter = parameters[index];
+                if (parameter.Trainable && !buffers.ContainsKey(parameter))
+                {
+                    buffers.Add(parameter, new Tensor(parameter.Shape));
+                    checkedParameters.Add(parameter);
+                    checkedNames.Add(FormattableString.Invariant($"parameter {index} ({parameter.Name})"));
+                }
+            }
+
+            // The analytic gradients: the gradients by the inputs start as NaN, so the layer must overwrite them
             var inputGradients = new Tensor?[inputs.Count];
             for (int index = 0; index < inputs.Count; index++)
             {
                 var gradient = new Tensor(inputs[index].Shape);
-                gradient.Fill(float.NaN);   // the layer must overwrite them
+                gradient.Fill(float.NaN);
                 inputGradients[index] = gradient;
             }
 
-            IReadOnlyList<Parameter> parameters = layer.Parameters;
-            var parameterGradients = new Tensor?[parameters.Count];
-            for (int index = 0; index < parameters.Count; index++)
+            var snapshot = new Snapshot(inputs, parameters);
+            pass.Forward();
+            snapshot.Check("Forward", pass, violations);
+            CheckFinite(pass.Output, "The output of Forward", "an element is not written, or it overflows", violations);
+            snapshot.TakeOutput(pass);
+
+            pass.Backward(inputGradients, GetBuffers(parameters, buffers));
+            snapshot.Check("Backward", pass, violations);
+            for (int index = 0; index < inputs.Count; index++)
             {
-                if (parameters[index].Trainable)
-                {
-                    var gradient = new Tensor(parameters[index].Shape);
-                    gradient.Fill(1);   // the layer must add to them
-                    parameterGradients[index] = gradient;
-                }
+                CheckFinite(inputGradients[index]!, "The gradient by input " + index.ToString(CultureInfo.InvariantCulture),
+                    "Backward must overwrite each element", violations);
             }
 
-            pass.Backward(inputGradients, parameterGradients);
-            foreach (Tensor? gradient in parameterGradients)
-            {
-                if (gradient != null)
-                {
-                    Span<float> data = gradient.Data;
-                    for (int index = 0; index < data.Length; index++)
-                    {
-                        data[index] -= 1;
-                    }
-                }
-            }
+            CheckAccumulation(pass, inputs.Count, parameters, buffers, checkedParameters, checkedNames, violations);
 
             // The numeric gradients
-            var worst = new Worst();
+            var results = new List<GradientCheckTensorResult>();
             var sampleRandom = new RandomGenerator(RandomGenerator.DeriveSeed(Seed, SamplePurpose));
             for (int index = 0; index < inputs.Count; index++)
             {
-                CheckTensor(pass, inputs[index], inputGradients[index]!, "input " + index.ToString(System.Globalization.CultureInfo.InvariantCulture), sampleRandom, ref worst);
+                string name = "input " + index.ToString(CultureInfo.InvariantCulture);
+                results.Add(CheckTensor(pass, inputs[index], inputGradients[index]!, name, nameof(inputs), sampleRandom));
             }
 
-            for (int index = 0; index < parameters.Count; index++)
+            for (int index = 0; index < checkedParameters.Count; index++)
             {
-                Tensor? gradient = parameterGradients[index];
-                if (gradient != null)
-                {
-                    CheckTensor(pass, parameters[index].Value, gradient, parameters[index].Name, sampleRandom, ref worst);
-                }
+                Parameter parameter = checkedParameters[index];
+                results.Add(CheckTensor(pass, parameter.Value, buffers[parameter], checkedNames[index], nameof(layer), sampleRandom));
             }
 
-            // Every input has an element, so at least one element is checked
-            return new GradientCheckResult(_tolerance, worst.Count, worst.Error, worst.Tensor!, worst.Index!, worst.Analytic, worst.Numeric);
+            return new GradientCheckResult(_tolerance, results, violations);
         }
 
         private static Shape[] GetExampleShapes(IReadOnlyList<Tensor> inputs, out int batchSize)
@@ -257,6 +281,16 @@ namespace NN.Eva
                     throw new ArgumentException($"Input {index} {shape} has a batch of {shape[0]}, input 0 — of {batchSize}.", nameof(inputs));
                 }
 
+                for (int other = 0; other < index; other++)
+                {
+                    if (input.Data.Overlaps(inputs[other].Data))
+                    {
+                        throw new ArgumentException(
+                            $"Inputs {other} and {index} overlap: the gradient of a shared tensor is the sum of both, so give the inputs separate tensors.",
+                            nameof(inputs));
+                    }
+                }
+
                 shapes[index] = new Shape(shape.Dimensions.Slice(1).ToArray());
             }
 
@@ -271,68 +305,89 @@ namespace NN.Eva
             return new Shape(dimensions);
         }
 
-        /// <summary>
-        /// The indices of the checked elements, in order: all of them or a random sample
-        /// </summary>
-        private int[] Sample(int count, RandomGenerator random)
+        private static Tensor?[] GetBuffers(IReadOnlyList<Parameter> parameters, Dictionary<Parameter, Tensor> buffers)
         {
-            int[] indices = new int[count];
-            for (int index = 0; index < count; index++)
+            var result = new Tensor?[parameters.Count];
+            for (int index = 0; index < parameters.Count; index++)
             {
-                indices[index] = index;
+                if (buffers.TryGetValue(parameters[index], out Tensor? buffer))
+                {
+                    result[index] = buffer;
+                }
             }
 
-            if (count <= _maxElementsPerTensor)
-            {
-                return indices;
-            }
-
-            // The first elements of a partial Fisher–Yates shuffle
-            for (int index = 0; index < _maxElementsPerTensor; index++)
-            {
-                int other = random.NextInt(index, count);
-                (indices[index], indices[other]) = (indices[other], indices[index]);
-            }
-
-            int[] sample = indices.AsSpan(0, _maxElementsPerTensor).ToArray();
-            Array.Sort(sample);
-            return sample;
+            return result;
         }
 
-        private void CheckTensor(LayerPass pass, Tensor values, Tensor analytic, string name, RandomGenerator random, ref Worst worst)
+        private static void CheckFinite(Tensor tensor, string what, string hint, List<string> violations)
         {
-            foreach (int index in Sample(values.ElementCount, random))
+            ReadOnlySpan<float> data = tensor.Data;
+            for (int index = 0; index < data.Length; index++)
             {
-                float original = values.Data[index];
-                float plus = original + _step;
-                float minus = original - _step;
-
-                values.Data[index] = plus;
-                double lossPlus = pass.Loss();
-                values.Data[index] = minus;
-                double lossMinus = pass.Loss();
-                values.Data[index] = original;
-
-                // The real step: x ± h is rounded to float
-                double numeric = (lossPlus - lossMinus) / ((double)plus - minus);
-                double analyticValue = analytic.Data[index];
-                double scale = Math.Max(Math.Max(Math.Abs(analyticValue), Math.Abs(numeric)), _minimumMagnitude);
-                double error = Math.Abs(analyticValue - numeric) / scale;
-                if (double.IsNaN(error) || double.IsInfinity(error))
+                if (float.IsNaN(data[index]) || float.IsInfinity(data[index]))
                 {
-                    error = double.PositiveInfinity;
-                }
-
-                worst.Count++;
-                if (worst.Count == 1 || error > worst.Error)
-                {
-                    worst.Error = error;
-                    worst.Tensor = name;
-                    worst.Index = GetIndices(values.Shape, index);
-                    worst.Analytic = analyticValue;
-                    worst.Numeric = numeric;
+                    violations.Add($"{what} is {data[index].ToString(CultureInfo.InvariantCulture)} at {FormatIndex(tensor.Shape, index)}: {hint}.");
+                    return;
                 }
             }
+        }
+
+        /// <summary>
+        /// The second backward pass: the buffers of the parameters start as P = 1 + max |g|, and no gradients by the inputs
+        /// are needed. A layer that adds gives P + g; one that overwrites gives g, which differs by P
+        /// </summary>
+        private void CheckAccumulation(
+            LayerPass pass,
+            int inputCount,
+            IReadOnlyList<Parameter> parameters,
+            Dictionary<Parameter, Tensor> buffers,
+            List<Parameter> checkedParameters,
+            List<string> checkedNames,
+            List<string> violations)
+        {
+            var filled = new Dictionary<Parameter, Tensor>();
+            var starts = new Dictionary<Parameter, float>();
+            foreach (Parameter parameter in checkedParameters)
+            {
+                float start = 1;
+                foreach (float value in buffers[parameter].Data)
+                {
+                    if (!float.IsNaN(value) && !float.IsInfinity(value))
+                    {
+                        start = Math.Max(start, 1 + Math.Abs(value));
+                    }
+                }
+
+                var buffer = new Tensor(parameter.Shape);
+                buffer.Fill(start);
+                filled.Add(parameter, buffer);
+                starts.Add(parameter, start);
+            }
+
+            pass.Forward();
+            pass.Backward(new Tensor?[inputCount], GetBuffers(parameters, filled));
+
+            for (int index = 0; index < checkedParameters.Count; index++)
+            {
+                Parameter parameter = checkedParameters[index];
+                float start = starts[parameter];
+                ReadOnlySpan<float> expected = buffers[parameter].Data;
+                ReadOnlySpan<float> actual = filled[parameter].Data;
+                for (int element = 0; element < expected.Length; element++)
+                {
+                    if (!(Math.Abs((double)actual[element] - start - expected[element]) <= _tolerance * start))
+                    {
+                        violations.Add(FormattableString.Invariant(
+                            $"Backward does not add to the gradient of {checkedNames[index]}: with {start:G7} in the buffer it gives {actual[element]:G7} at {FormatIndex(parameter.Shape, element)}, with 0 — {expected[element]:G7}."));
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static string FormatIndex(Shape shape, int offset)
+        {
+            return "[" + string.Join(", ", GetIndices(shape, offset)) + "]";
         }
 
         private static int[] GetIndices(Shape shape, int offset)
@@ -347,14 +402,167 @@ namespace NN.Eva
             return indices;
         }
 
-        private struct Worst
+        /// <summary>
+        /// The indices of the checked elements, in order: all of them or a random sample of distinct ones
+        /// (Floyd's algorithm: memory for the sample only)
+        /// </summary>
+        private int[] Sample(int count, RandomGenerator random)
         {
-            public int Count;
-            public double Error;
-            public string? Tensor;
-            public int[]? Index;
-            public double Analytic;
-            public double Numeric;
+            int size = Math.Min(count, _maxElementsPerTensor);
+            int[] sample = new int[size];
+            if (size == count)
+            {
+                for (int index = 0; index < count; index++)
+                {
+                    sample[index] = index;
+                }
+
+                return sample;
+            }
+
+            var chosen = new HashSet<int>();
+            for (int last = count - size; last < count; last++)
+            {
+                int candidate = random.NextInt(0, last + 1);
+                chosen.Add(chosen.Contains(candidate) ? last : candidate);
+            }
+
+            chosen.CopyTo(sample);
+            Array.Sort(sample);
+            return sample;
+        }
+
+        private GradientCheckTensorResult CheckTensor(LayerPass pass, Tensor values, Tensor analytic, string name, string paramName, RandomGenerator random)
+        {
+            double differenceSquares = 0;
+            double analyticSquares = 0;
+            double numericSquares = 0;
+            int[] sample = Sample(values.ElementCount, random);
+            int worstElement = sample[0];
+            double worstDifference = -1;
+            double worstAnalytic = 0;
+            double worstNumeric = 0;
+
+            foreach (int index in sample)
+            {
+                float original = values.Data[index];
+                double lossPlus;
+                double lossMinus;
+                float plus;
+                float minus;
+                try
+                {
+                    // The stored values: the real arguments of L, rounded to float
+                    values.Data[index] = original + _step;
+                    plus = values.Data[index];
+                    values.Data[index] = original - _step;
+                    minus = values.Data[index];
+                    if (plus == original || minus == original)
+                    {
+                        throw new ArgumentException(
+                            FormattableString.Invariant($"{name} {FormatIndex(values.Shape, index)} = {original:G9} does not change by the step {_step:G3} in float: use a larger step or smaller values."),
+                            paramName);
+                    }
+
+                    values.Data[index] = plus;
+                    lossPlus = pass.Loss();
+                    values.Data[index] = minus;
+                    lossMinus = pass.Loss();
+                }
+                finally
+                {
+                    values.Data[index] = original;
+                }
+
+                double numeric = (lossPlus - lossMinus) / ((double)plus - minus);
+                double analyticValue = analytic.Data[index];
+                double difference = Math.Abs(analyticValue - numeric);
+                differenceSquares += difference * difference;
+                analyticSquares += analyticValue * analyticValue;
+                numericSquares += numeric * numeric;
+                // NaN is the worst, and it stays the worst
+                if (!double.IsNaN(worstDifference) && !(difference <= worstDifference))
+                {
+                    worstDifference = difference;
+                    worstElement = index;
+                    worstAnalytic = analyticValue;
+                    worstNumeric = numeric;
+                }
+            }
+
+            double scale = Math.Max(Math.Max(Math.Sqrt(analyticSquares), Math.Sqrt(numericSquares)), _minimumMagnitude);
+            double error = Math.Sqrt(differenceSquares) / scale;
+            if (double.IsNaN(error) || double.IsInfinity(error))
+            {
+                error = double.PositiveInfinity;
+            }
+
+            return new GradientCheckTensorResult(
+                name, error, sample.Length, Array.AsReadOnly(GetIndices(values.Shape, worstElement)), worstAnalytic, worstNumeric);
+        }
+
+        /// <summary>
+        /// Copies of the inputs, the parameters, the output and G: neither pass may change them
+        /// </summary>
+        private sealed class Snapshot
+        {
+            private readonly IReadOnlyList<Tensor> _inputs;
+            private readonly IReadOnlyList<Parameter> _parameters;
+            private readonly float[][] _inputValues;
+            private readonly float[][] _parameterValues;
+            private float[]? _output;
+            private float[]? _outputGradient;
+
+            public Snapshot(IReadOnlyList<Tensor> inputs, IReadOnlyList<Parameter> parameters)
+            {
+                _inputs = inputs;
+                _parameters = parameters;
+                _inputValues = new float[inputs.Count][];
+                for (int index = 0; index < inputs.Count; index++)
+                {
+                    _inputValues[index] = inputs[index].ToArray();
+                }
+
+                _parameterValues = new float[parameters.Count][];
+                for (int index = 0; index < parameters.Count; index++)
+                {
+                    _parameterValues[index] = parameters[index].Value.ToArray();
+                }
+            }
+
+            public void TakeOutput(LayerPass pass)
+            {
+                _output = pass.Output.ToArray();
+                _outputGradient = pass.OutputGradient.ToArray();
+            }
+
+            public void Check(string method, LayerPass pass, List<string> violations)
+            {
+                for (int index = 0; index < _inputs.Count; index++)
+                {
+                    Check(method, _inputValues[index], _inputs[index], "input " + index.ToString(CultureInfo.InvariantCulture), violations);
+                }
+
+                for (int index = 0; index < _parameters.Count; index++)
+                {
+                    Check(method, _parameterValues[index], _parameters[index].Value,
+                        FormattableString.Invariant($"parameter {index} ({_parameters[index].Name})"), violations);
+                }
+
+                if (_output != null && _outputGradient != null)
+                {
+                    Check(method, _output, pass.Output, "the output", violations);
+                    Check(method, _outputGradient, pass.OutputGradient, "the gradient by the output", violations);
+                }
+            }
+
+            private static void Check(string method, float[] expected, Tensor actual, string what, List<string> violations)
+            {
+                if (!expected.AsSpan().SequenceEqual(actual.Data))
+                {
+                    violations.Add($"{method} changed {what}: the layer may change only the tensors that it writes.");
+                }
+            }
         }
 
         /// <summary>
@@ -367,8 +575,6 @@ namespace NN.Eva
             private readonly LayerState? _state;
             private readonly PassContext _context;
             private readonly long _passSeed;
-            private readonly Tensor _output;
-            private readonly Tensor _outputGradient;
 
             public LayerPass(ILayer layer, IReadOnlyList<Tensor> inputs, Shape[] exampleShapes, int batchSize, Shape outputShape, PassMode mode, long seed)
             {
@@ -377,10 +583,14 @@ namespace NN.Eva
                 _state = layer.CreateState(exampleShapes, batchSize);
                 _passSeed = RandomGenerator.DeriveSeed(seed, PassPurpose);
                 _context = new PassContext(mode, new RandomGenerator(_passSeed));
-                _output = new Tensor(outputShape);
-                _outputGradient = new Tensor(outputShape);
-                new RandomGenerator(RandomGenerator.DeriveSeed(seed, OutputGradientPurpose)).FillNormal(_outputGradient.Data, 0, 1);
+                Output = new Tensor(outputShape);
+                OutputGradient = new Tensor(outputShape);
+                new RandomGenerator(RandomGenerator.DeriveSeed(seed, OutputGradientPurpose)).FillNormal(OutputGradient.Data, 0, 1);
             }
+
+            public Tensor Output { get; }
+
+            public Tensor OutputGradient { get; }
 
             /// <summary>
             /// L = Σ y ⊙ G, summed in double
@@ -388,8 +598,8 @@ namespace NN.Eva
             public double Loss()
             {
                 Forward();
-                ReadOnlySpan<float> y = _output.Data;
-                ReadOnlySpan<float> g = _outputGradient.Data;
+                ReadOnlySpan<float> y = Output.Data;
+                ReadOnlySpan<float> g = OutputGradient.Data;
                 double sum = 0;
                 for (int index = 0; index < y.Length; index++)
                 {
@@ -399,16 +609,19 @@ namespace NN.Eva
                 return sum;
             }
 
-            public void Backward(Tensor?[] inputGradients, Tensor?[] parameterGradients)
-            {
-                Forward();
-                _layer.Backward(_inputs, _output, _outputGradient, inputGradients, parameterGradients, _state, _context);
-            }
-
-            private void Forward()
+            /// <summary>
+            /// The forward pass with the generator reset and the output filled with NaN: the layer must write it all
+            /// </summary>
+            public void Forward()
             {
                 _context.Random.Reset(_passSeed);
-                _layer.Forward(_inputs, _output, _state, _context);
+                Output.Fill(float.NaN);
+                _layer.Forward(_inputs, Output, _state, _context);
+            }
+
+            public void Backward(Tensor?[] inputGradients, Tensor?[] parameterGradients)
+            {
+                _layer.Backward(_inputs, Output, OutputGradient, inputGradients, parameterGradients, _state, _context);
             }
         }
     }

@@ -13,7 +13,8 @@ namespace NN.Eva.Layers
         Training,
 
         /// <summary>
-        /// Inference: only the forward pass
+        /// Inference: usually only the forward pass. <see cref="GradientChecker"/> also calls the backward pass in this mode,
+        /// to check a layer that works differently in inference, for example a normalization with running statistics
         /// </summary>
         Inference,
     }
