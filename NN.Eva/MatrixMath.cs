@@ -6,8 +6,14 @@ namespace NN.Eva
     /// <summary>
     /// Products of row-major matrices in spans for the layers: A·B, A·Bᵀ and Aᵀ·B, with or without accumulation into C.
     /// The implementation is simple and correct; the fast one (docs/GENERATIVE_PLAN.md, 8.3) replaces it without
-    /// changing the signatures or the layers. The sums are in float, in a fixed order: the result is deterministic
+    /// changing the signatures or the layers
     /// </summary>
+    /// <remarks>
+    /// Each element of C is a dot product summed in float in a fixed order, then written to C or, with accumulation,
+    /// added to it once: the result is deterministic, and all three products round the same way. Float and not double,
+    /// as in BLAS: the fast implementation multiplies vectors of float (an exception from decision 1 of 0.4).
+    /// C must not overlap A or B
+    /// </remarks>
     internal static class MatrixMath
     {
         /// <summary>
@@ -15,24 +21,19 @@ namespace NN.Eva
         /// </summary>
         public static void Multiply(ReadOnlySpan<float> a, ReadOnlySpan<float> b, Span<float> c, int m, int k, int n, bool accumulate)
         {
-            CheckSizes(a.Length, m * k, b.Length, k * n, c.Length, m * n);
-            if (!accumulate)
-            {
-                c.Slice(0, m * n).Clear();
-            }
-
-            // i-p-j: the rows of B and C are read in order
+            CheckSizes(a, m * k, b, k * n, c, m * n);
             for (int i = 0; i < m; i++)
             {
-                Span<float> cRow = c.Slice(i * n, n);
-                for (int p = 0; p < k; p++)
+                ReadOnlySpan<float> aRow = a.Slice(i * k, k);
+                for (int j = 0; j < n; j++)
                 {
-                    float aip = a[i * k + p];
-                    ReadOnlySpan<float> bRow = b.Slice(p * n, n);
-                    for (int j = 0; j < n; j++)
+                    float sum = 0;
+                    for (int p = 0; p < k; p++)
                     {
-                        cRow[j] += aip * bRow[j];
+                        sum += aRow[p] * b[p * n + j];
                     }
+
+                    Store(c, i * n + j, sum, accumulate);
                 }
             }
         }
@@ -42,7 +43,7 @@ namespace NN.Eva
         /// </summary>
         public static void MultiplyTransposedB(ReadOnlySpan<float> a, ReadOnlySpan<float> b, Span<float> c, int m, int k, int n, bool accumulate)
         {
-            CheckSizes(a.Length, m * k, b.Length, n * k, c.Length, m * n);
+            CheckSizes(a, m * k, b, n * k, c, m * n);
             for (int i = 0; i < m; i++)
             {
                 ReadOnlySpan<float> aRow = a.Slice(i * k, k);
@@ -55,7 +56,7 @@ namespace NN.Eva
                         sum += aRow[p] * bRow[p];
                     }
 
-                    c[i * n + j] = accumulate ? c[i * n + j] + sum : sum;
+                    Store(c, i * n + j, sum, accumulate);
                 }
             }
         }
@@ -65,32 +66,32 @@ namespace NN.Eva
         /// </summary>
         public static void MultiplyTransposedA(ReadOnlySpan<float> a, ReadOnlySpan<float> b, Span<float> c, int m, int k, int n, bool accumulate)
         {
-            CheckSizes(a.Length, k * m, b.Length, k * n, c.Length, m * n);
-            if (!accumulate)
+            CheckSizes(a, k * m, b, k * n, c, m * n);
+            for (int i = 0; i < m; i++)
             {
-                c.Slice(0, m * n).Clear();
-            }
-
-            // p-i-j: the rows of A, B and C are read in order
-            for (int p = 0; p < k; p++)
-            {
-                ReadOnlySpan<float> bRow = b.Slice(p * n, n);
-                for (int i = 0; i < m; i++)
+                for (int j = 0; j < n; j++)
                 {
-                    float api = a[p * m + i];
-                    Span<float> cRow = c.Slice(i * n, n);
-                    for (int j = 0; j < n; j++)
+                    float sum = 0;
+                    for (int p = 0; p < k; p++)
                     {
-                        cRow[j] += api * bRow[j];
+                        sum += a[p * m + i] * b[p * n + j];
                     }
+
+                    Store(c, i * n + j, sum, accumulate);
                 }
             }
         }
 
-        [Conditional("DEBUG")]
-        private static void CheckSizes(int aLength, int aSize, int bLength, int bSize, int cLength, int cSize)
+        private static void Store(Span<float> c, int index, float sum, bool accumulate)
         {
-            Debug.Assert(aLength >= aSize && bLength >= bSize && cLength >= cSize, "A matrix is smaller than its dimensions.");
+            c[index] = accumulate ? c[index] + sum : sum;
+        }
+
+        [Conditional("DEBUG")]
+        private static void CheckSizes(ReadOnlySpan<float> a, int aSize, ReadOnlySpan<float> b, int bSize, Span<float> c, int cSize)
+        {
+            Debug.Assert(a.Length >= aSize && b.Length >= bSize && c.Length >= cSize, "A matrix is smaller than its dimensions.");
+            Debug.Assert(!c.Overlaps(a) && !c.Overlaps(b), "C overlaps A or B.");
         }
     }
 }

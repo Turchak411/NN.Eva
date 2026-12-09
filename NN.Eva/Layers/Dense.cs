@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace NN.Eva.Layers
 {
     /// <summary>
-    /// Fully connected layer: y = x·Wᵀ + b over the last dimension of the input. The input has any rank: [batch, inputs]
-    /// gives [batch, units], [batch, time, inputs] gives [batch, time, units]
+    /// Fully connected layer: y = x·Wᵀ + b over the last dimension of the input. The input has the batch as the first
+    /// dimension and any rank from 2: [batch, inputs] gives [batch, units], [batch, time, inputs] gives [batch, time, units]
     /// </summary>
     /// <remarks>
     /// The weights are [units, inputs], as nn.Linear of PyTorch, the biases are [units]. The number of inputs is the last
@@ -16,7 +16,7 @@ namespace NN.Eva.Layers
     {
         private Parameter? _weights;
         private Parameter? _bias;
-        private Parameter[] _parameters = Array.Empty<Parameter>();
+        private IReadOnlyList<Parameter> _parameters = Array.AsReadOnly(Array.Empty<Parameter>());
 
         /// <summary>
         /// Dense layer with <paramref name="units"/> outputs
@@ -76,55 +76,46 @@ namespace NN.Eva.Layers
 
         /// <inheritdoc/>
         /// <remarks>
-        /// One input of any rank. The first call creates the parameters of zeros for the last dimension of the input;
-        /// a later call checks that the last dimension is the same. The output has the shape of the input with
-        /// <see cref="Units"/> as the last dimension
+        /// One input of any rank. The first call creates the parameters of zeros for the last dimension of the input,
+        /// with <see cref="WeightInitializer"/> and <see cref="BiasInitializer"/>; a later call checks that the last
+        /// dimension is the same. The output has the shape of the input with <see cref="Units"/> as the last dimension
         /// </remarks>
         public Shape Build(IReadOnlyList<Shape> inputShapes)
         {
-            Shape inputShape = GetSingle(inputShapes, nameof(inputShapes));
+            Shape inputShape = GetSingleInput(inputShapes, nameof(inputShapes));
+            if (_weights != null)
+            {
+                CheckInputs(inputShape, nameof(inputShapes));
+                return GetOutputShape(inputShape, nameof(inputShapes));
+            }
+
+            // Everything that can throw comes before the layer changes
             int inputs = inputShape[inputShape.Rank - 1];
-            if (_weights == null)
+            Shape outputShape = GetOutputShape(inputShape, nameof(inputShapes));
+            Shape weightShape;
+            try
             {
-                _weights = new Parameter("weights", new Shape(Units, inputs));
-                _bias = new Parameter("bias", new Shape(Units));
-                _parameters = new[] { _weights, _bias };
-                Inputs = inputs;
+                weightShape = new Shape(Units, inputs);
             }
-            else if (inputs != Inputs)
+            catch (ArgumentException exception)
             {
-                throw new ArgumentException(
-                    $"{this} was built for {Inputs} inputs, so the last dimension of the input must be {Inputs}; the input is {inputShape}.",
-                    nameof(inputShapes));
+                throw new ArgumentException($"{this} cannot take the input {inputShape}: {exception.Message}", nameof(inputShapes), exception);
             }
 
-            return inputShape.WithDimension(inputShape.Rank - 1, Units);
-        }
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// The weights first, then the biases: with the default initializers the biases take no random numbers
-        /// </remarks>
-        public void Initialize(RandomGenerator random)
-        {
-            if (random == null)
-            {
-                throw new ArgumentNullException(nameof(random));
-            }
-
-            WeightInitializer.Initialize(Weights.Value, Inputs, Units, random);
-            BiasInitializer.Initialize(Bias.Value, Inputs, Units, random);
+            var weights = new Parameter("weights", weightShape, WeightInitializer, inputs, Units);
+            var bias = new Parameter("bias", new Shape(Units), BiasInitializer, inputs, Units);
+            _weights = weights;
+            _bias = bias;
+            _parameters = Array.AsReadOnly(new[] { weights, bias });
+            Inputs = inputs;
+            return outputShape;
         }
 
         /// <inheritdoc/>
         /// <returns>Null: the layer keeps no state</returns>
         public LayerState? CreateState(IReadOnlyList<Shape> inputShapes, int batchSize)
         {
-            if (inputShapes == null)
-            {
-                throw new ArgumentNullException(nameof(inputShapes));
-            }
-
+            Shape inputShape = GetSingleInput(inputShapes, nameof(inputShapes));
             if (batchSize <= 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize, "The size of a batch must be positive.");
@@ -135,38 +126,49 @@ namespace NN.Eva.Layers
                 throw NotBuilt();
             }
 
+            CheckInputs(inputShape, nameof(inputShapes));
             return null;
         }
 
         /// <inheritdoc/>
-        public void Forward(IReadOnlyList<Tensor> inputs, Tensor output, LayerState? state)
+        public void Forward(IReadOnlyList<Tensor> inputs, Tensor output, LayerState? state, PassContext context)
         {
-            Tensor input = GetSingle(inputs, nameof(inputs));
+            Tensor input = GetSingleInput(inputs, nameof(inputs));
             if (output == null)
             {
                 throw new ArgumentNullException(nameof(output));
             }
 
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
             Parameter weights = Weights;
+            Parameter bias = Bias;
             int rows = CheckShapes(input, output, nameof(inputs), nameof(output));
+            CheckDisjoint(output, input, "the output", "the input", nameof(output));
+            CheckDisjoint(output, weights.Value, "the output", "the weights", nameof(output));
+            CheckDisjoint(output, bias.Value, "the output", "the biases", nameof(output));
 
             MatrixMath.MultiplyTransposedB(input.Data, weights.Value.Data, output.Data, rows, Inputs, Units, accumulate: false);
 
             Span<float> y = output.Data;
-            ReadOnlySpan<float> bias = Bias.Value.Data;
+            ReadOnlySpan<float> b = bias.Value.Data;
             for (int row = 0; row < rows; row++)
             {
                 Span<float> yRow = y.Slice(row * Units, Units);
                 for (int unit = 0; unit < Units; unit++)
                 {
-                    yRow[unit] += bias[unit];
+                    yRow[unit] += b[unit];
                 }
             }
         }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// The gradient by the weights is Gᵀ·X, by the biases — the sum of G over the rows, by the input — G·W
+        /// The gradient by the weights is Gᵀ·X, by the biases — the sum of G over the rows in double, by the input — G·W.
+        /// Each element of the gradient of a parameter is summed over the batch first and then added to the buffer once
         /// </remarks>
         public void Backward(
             IReadOnlyList<Tensor> inputs,
@@ -174,9 +176,10 @@ namespace NN.Eva.Layers
             Tensor outputGradient,
             IReadOnlyList<Tensor?> inputGradients,
             IReadOnlyList<Tensor?> parameterGradients,
-            LayerState? state)
+            LayerState? state,
+            PassContext context)
         {
-            Tensor input = GetSingle(inputs, nameof(inputs));
+            Tensor input = GetSingleInput(inputs, nameof(inputs));
             if (output == null)
             {
                 throw new ArgumentNullException(nameof(output));
@@ -197,18 +200,40 @@ namespace NN.Eva.Layers
                 throw new ArgumentNullException(nameof(parameterGradients));
             }
 
+            if (context == null)
+            {
+                throw new ArgumentNullException(nameof(context));
+            }
+
             Parameter weights = Weights;
             int rows = CheckShapes(input, output, nameof(inputs), nameof(output));
-            CheckSameShape(outputGradient, output.Shape, nameof(outputGradient));
+            if (outputGradient.Shape != output.Shape)
+            {
+                throw new ArgumentException(
+                    $"The gradient by the output of {this} must have the shape of the output {output.Shape}; it is {outputGradient.Shape}.",
+                    nameof(outputGradient));
+            }
+
             CheckCount(inputGradients.Count, 1, "gradients by the inputs", nameof(inputGradients));
             CheckCount(parameterGradients.Count, 2, "gradients by the parameters", nameof(parameterGradients));
 
             Tensor? inputGradient = inputGradients[0];
             Tensor? weightsGradient = parameterGradients[0];
             Tensor? biasGradient = parameterGradients[1];
-            CheckSameShape(inputGradient, input.Shape, nameof(inputGradients));
-            CheckSameShape(weightsGradient, weights.Shape, nameof(parameterGradients));
-            CheckSameShape(biasGradient, Bias.Shape, nameof(parameterGradients));
+            CheckGradientShape(inputGradient, input.Shape, "the input", nameof(inputGradients));
+            CheckGradientShape(weightsGradient, weights.Shape, "the weights", nameof(parameterGradients));
+            CheckGradientShape(biasGradient, Bias.Shape, "the biases", nameof(parameterGradients));
+
+            CheckDisjoint(inputGradient, input, "the gradient by the input", "the input", nameof(inputGradients));
+            CheckDisjoint(inputGradient, outputGradient, "the gradient by the input", "the gradient by the output", nameof(inputGradients));
+            CheckDisjoint(inputGradient, weights.Value, "the gradient by the input", "the weights", nameof(inputGradients));
+            CheckDisjoint(weightsGradient, input, "the gradient by the weights", "the input", nameof(parameterGradients));
+            CheckDisjoint(weightsGradient, outputGradient, "the gradient by the weights", "the gradient by the output", nameof(parameterGradients));
+            CheckDisjoint(weightsGradient, weights.Value, "the gradient by the weights", "the weights", nameof(parameterGradients));
+            CheckDisjoint(weightsGradient, inputGradient, "the gradient by the weights", "the gradient by the input", nameof(parameterGradients));
+            CheckDisjoint(biasGradient, outputGradient, "the gradient by the biases", "the gradient by the output", nameof(parameterGradients));
+            CheckDisjoint(biasGradient, inputGradient, "the gradient by the biases", "the gradient by the input", nameof(parameterGradients));
+            CheckDisjoint(biasGradient, weightsGradient, "the gradient by the biases", "the gradient by the weights", nameof(parameterGradients));
 
             ReadOnlySpan<float> g = outputGradient.Data;
             if (weightsGradient != null)
@@ -219,13 +244,15 @@ namespace NN.Eva.Layers
             if (biasGradient != null)
             {
                 Span<float> biasData = biasGradient.Data;
-                for (int row = 0; row < rows; row++)
+                for (int unit = 0; unit < Units; unit++)
                 {
-                    ReadOnlySpan<float> gRow = g.Slice(row * Units, Units);
-                    for (int unit = 0; unit < Units; unit++)
+                    double sum = 0;
+                    for (int row = 0; row < rows; row++)
                     {
-                        biasData[unit] += gRow[unit];
+                        sum += g[row * Units + unit];
                     }
+
+                    biasData[unit] = (float)(biasData[unit] + sum);
                 }
             }
 
@@ -243,7 +270,12 @@ namespace NN.Eva.Layers
             return $"Dense({Units})";
         }
 
-        private static T GetSingle<T>(IReadOnlyList<T> items, string paramName)
+        private static InvalidOperationException NotBuilt()
+        {
+            return new InvalidOperationException("The layer is not built: call Build with the shapes of the inputs.");
+        }
+
+        private T GetSingleInput<T>(IReadOnlyList<T> items, string paramName)
             where T : class
         {
             if (items == null)
@@ -252,43 +284,71 @@ namespace NN.Eva.Layers
             }
 
             CheckCount(items.Count, 1, "inputs", paramName);
-            return items[0] ?? throw new ArgumentNullException(paramName, "The input is null.");
+            return items[0] ?? throw new ArgumentNullException(paramName, $"The input of {this} is null.");
         }
 
-        private static void CheckCount(int count, int expected, string what, string paramName)
+        private void CheckCount(int count, int expected, string what, string paramName)
         {
             if (count != expected)
             {
-                throw new ArgumentException($"The number of {what} of Dense must be {expected}; it is {count}.", paramName);
+                throw new ArgumentException($"The number of {what} of {this} must be {expected}; it is {count}.", paramName);
             }
-        }
-
-        private static void CheckSameShape(Tensor? tensor, Shape expected, string paramName)
-        {
-            if (tensor != null && tensor.Shape != expected)
-            {
-                throw new ArgumentException($"The gradient must have the shape {expected}; it is {tensor.Shape}.", paramName);
-            }
-        }
-
-        private static InvalidOperationException NotBuilt()
-        {
-            return new InvalidOperationException("The layer is not built: call Build with the shapes of the inputs.");
         }
 
         /// <summary>
-        /// Checks that the input ends with <see cref="Inputs"/> and that the output is the input with <see cref="Units"/>
-        /// as the last dimension; returns the number of rows: the product of the other dimensions
+        /// Checks that a built layer fits the input of one example
+        /// </summary>
+        private void CheckInputs(Shape inputShape, string paramName)
+        {
+            if (inputShape[inputShape.Rank - 1] != Inputs)
+            {
+                throw new ArgumentException(
+                    $"{this} was built for {Inputs} inputs, so the last dimension of the input must be {Inputs}; the input is {inputShape}.",
+                    paramName);
+            }
+        }
+
+        private Shape GetOutputShape(Shape inputShape, string paramName)
+        {
+            try
+            {
+                return inputShape.WithDimension(inputShape.Rank - 1, Units);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new ArgumentException($"{this} cannot take the input {inputShape}: {exception.Message}", paramName, exception);
+            }
+        }
+
+        private void CheckGradientShape(Tensor? gradient, Shape expected, string what, string paramName)
+        {
+            if (gradient != null && gradient.Shape != expected)
+            {
+                throw new ArgumentException($"The gradient of {this} by {what} must have the shape {expected}; it is {gradient.Shape}.", paramName);
+            }
+        }
+
+        private void CheckDisjoint(Tensor? written, Tensor? read, string writtenName, string readName, string paramName)
+        {
+            if (written != null && read != null && written.Data.Overlaps(read.Data))
+            {
+                throw new ArgumentException($"In {this}, {writtenName} overlaps {readName}: a tensor that a layer writes must not overlap the others.", paramName);
+            }
+        }
+
+        /// <summary>
+        /// Checks that the input is [batch, ..., <see cref="Inputs"/>] and that the output is the input with
+        /// <see cref="Units"/> as the last dimension; returns the number of rows: the product of the other dimensions
         /// </summary>
         private int CheckShapes(Tensor input, Tensor output, string inputName, string outputName)
         {
             Shape inputShape = input.Shape;
             Shape outputShape = output.Shape;
             int last = inputShape.Rank - 1;
-            if (inputShape[last] != Inputs)
+            if (inputShape.Rank < 2 || inputShape[last] != Inputs)
             {
                 throw new ArgumentException(
-                    $"{this} expects the last dimension of the input {Inputs}; the input is {inputShape}.", inputName);
+                    $"{this} expects the input [batch, ..., {Inputs}]: the batch first and {Inputs} last; the input is {inputShape}.", inputName);
             }
 
             bool fits = outputShape.Rank == inputShape.Rank && outputShape[last] == Units;

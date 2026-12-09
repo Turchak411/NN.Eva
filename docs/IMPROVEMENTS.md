@@ -145,7 +145,10 @@ public sealed class Parameter
     public string Name { get; }        // имя в слое, например "weights": для сохранения модели и сообщений
     public Tensor Value { get; }       // веса или смещения слоя
     public Tensor Gradient { get; }    // накопленный градиент той же формы
+    public Initializer Initializer { get; }   // с FanIn и FanOut, которые задаёт слой
+    public bool Trainable { get; }     // false — необучаемый буфер, например скользящее среднее BatchNorm
     public bool Frozen { get; set; }   // замороженный параметр не обучается (см. 5.3)
+    public void Initialize(RandomGenerator random);   // общий параметр модель инициализирует один раз
     public void ZeroGradient();        // градиент накапливается до явного обнуления
 }
 
@@ -153,13 +156,12 @@ public interface ILayer                // входов может быть не�
 {
     IReadOnlyList<Parameter> Parameters { get; }
     Shape Build(IReadOnlyList<Shape> inputShapes);   // формы одного примера; создаёт параметры, возвращает форму выхода
-    void Initialize(RandomGenerator random);
     LayerState? CreateState(IReadOnlyList<Shape> inputShapes, int batchSize);   // null — слою нечего хранить
-    void Forward(IReadOnlyList<Tensor> inputs, Tensor output, LayerState? state);
+    void Forward(IReadOnlyList<Tensor> inputs, Tensor output, LayerState? state, PassContext context);   // режим и ГСЧ прохода
     void Backward(IReadOnlyList<Tensor> inputs, Tensor output, Tensor outputGradient,
                   IReadOnlyList<Tensor?> inputGradients,       // перезаписываются; null — не нужен
-                  IReadOnlyList<Tensor?> parameterGradients,   // накапливаются; null — не нужен (заморожен)
-                  LayerState? state);
+                  IReadOnlyList<Tensor?> parameterGradients,   // накапливаются; null — не нужен (заморожен или буфер)
+                  LayerState? state, PassContext context);
 }
 
 public interface ILoss
@@ -180,7 +182,7 @@ public interface IOptimizer
 - RProp, SGD и Adam становятся реализациями `IOptimizer`, а ГА работает с плоским вектором параметров, включая смещения;
 - промежуточные значения прохода лежат в `LayerState`, а не в слоях, поэтому инференс потокобезопасен (ревью 5.3). Для параллельного обучения у каждого потока свои `LayerState` и буферы градиентов, которые сводятся перед `Step` без блокировок (ревью 5.1);
 - слой обрабатывает сразу весь батч, а форма данных задана явно. Одна модель работает с таблицами, последовательностями и изображениями — это нужно мини-батчам (раздел 6), рекуррентным и свёрточным слоям (раздел 13) и генеративным моделям (раздел 14). Отдельный пример — батч размера 1;
-- `Backward` возвращает градиент по входу слоя, поэтому градиент доходит до входа модели, и модели можно соединять друг с другом, как генератор и дискриминатор в GAN;
+- `Backward` пишет градиент по входу слоя в буфер, который даёт проход, поэтому градиент доходит до входа модели, и модели можно соединять друг с другом, как генератор и дискриминатор в GAN;
 - в кросс-энтропии `expected` содержит индексы классов — тензор формы `[batch]` или `[batch, time]`, а не one-hot-векторы. Индексы хранятся как целые значения `float`: они точны до 2²⁴, этого хватает для любого словаря.
 
 Соглашения ядра ([GENERATIVE_PLAN.md, 0.4](GENERATIVE_PLAN.md#04-решения-до-начала-работ)):
