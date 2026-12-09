@@ -152,9 +152,14 @@ public sealed class Parameter
 public interface ILayer                // входов может быть несколько (сложение, конкатенация), выход — один
 {
     IReadOnlyList<Parameter> Parameters { get; }
-    Shape GetOutputShape(IReadOnlyList<Shape> inputShapes);
-    void Forward(IReadOnlyList<Tensor> inputs, Tensor output, LayerState state);
-    void Backward(Tensor outputGradient, IReadOnlyList<Tensor> inputGradients, LayerState state);   // градиенты по входам слоя
+    Shape Build(IReadOnlyList<Shape> inputShapes);   // формы одного примера; создаёт параметры, возвращает форму выхода
+    void Initialize(RandomGenerator random);
+    LayerState? CreateState(IReadOnlyList<Shape> inputShapes, int batchSize);   // null — слою нечего хранить
+    void Forward(IReadOnlyList<Tensor> inputs, Tensor output, LayerState? state);
+    void Backward(IReadOnlyList<Tensor> inputs, Tensor output, Tensor outputGradient,
+                  IReadOnlyList<Tensor?> inputGradients,       // перезаписываются; null — не нужен
+                  IReadOnlyList<Tensor?> parameterGradients,   // накапливаются; null — не нужен (заморожен)
+                  LayerState? state);
 }
 
 public interface ILoss
