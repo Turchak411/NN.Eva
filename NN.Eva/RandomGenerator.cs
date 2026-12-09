@@ -16,8 +16,13 @@ namespace NN.Eva
     /// <para>
     /// Derived streams: <see cref="DeriveSeed(long, long)"/> makes the seed of an independent stream from a seed and
     /// a key, for example the number of the step, and <see cref="Reset(long)"/> restarts a generator at it. Neither
-    /// allocates memory, so a pass can keep one generator and restart it on every step. A stream is defined by
-    /// its seed alone, so training resumed from a checkpoint gets the same numbers again.
+    /// allocates memory, so a pass can keep one generator and restart it on every step.
+    /// </para>
+    /// <para>
+    /// The state of a generator can't be saved. Reproducible training, including training resumed from a checkpoint,
+    /// therefore restarts the generator of a step at the beginning of every step, for example with
+    /// <c>Reset(DeriveSeed(seed, purpose, step))</c>, and does not carry it over from step to step: then the numbers of
+    /// a step depend only on the seed and the number of the step.
     /// </para>
     /// <para>The generator is not thread-safe: every thread uses its own generator, for example of a derived stream.</para>
     /// </remarks>

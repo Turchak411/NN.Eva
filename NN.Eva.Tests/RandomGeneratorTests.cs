@@ -74,6 +74,60 @@ namespace NN.Eva.Tests
         }
 
         [Test]
+        public void NextInt_RangeWithRejection_Seed42_RecordedValues()
+        {
+            // One of the draws is rejected and made again: without the rejection the values differ
+            var random = new RandomGenerator(42);
+
+            int[] values = Enumerable.Range(0, 8).Select(_ => random.NextInt(3 << 29)).ToArray();
+
+            Assert.That(values, Is.EqualTo(new[]
+            {
+                135070769, 610390418, 1095286578, 1489322234, 1597412015, 1239752178, 1158447025, 1226279274
+            }));
+        }
+
+        [Test]
+        public void NextInt_WithLowerBound_Seed42_RecordedValues()
+        {
+            var random = new RandomGenerator(42);
+
+            int[] values = Enumerable.Range(0, 8).Select(_ => random.NextInt(-3, 3)).ToArray();
+
+            Assert.That(values, Is.EqualTo(new[] { -3, -1, 1, 2, 2, 1, 1, 2 }));
+        }
+
+        [Test]
+        public void NextFloat_InRange_Seed42_RecordedValues()
+        {
+            var random = new RandomGenerator(42);
+
+            float[] values = Enumerable.Range(0, 5).Select(_ => random.NextFloat(-2, 6)).ToArray();
+
+            Assert.That(values, Is.EqualTo(new[] { -1.32909632f, 1.03184175f, 3.44034719f, 5.39754343f, 5.934431f }));
+        }
+
+        [Test]
+        public void Shuffle_Seed42_RecordedOrder()
+        {
+            int[] values = Enumerable.Range(0, 10).ToArray();
+
+            new RandomGenerator(42).Shuffle<int>(values);
+
+            Assert.That(values, Is.EqualTo(new[] { 9, 1, 4, 2, 8, 7, 6, 5, 3, 0 }));
+        }
+
+        [Test]
+        public void DerivedStream_Seed42Key7_RecordedValues()
+        {
+            var random = new RandomGenerator(RandomGenerator.DeriveSeed(42, 7));
+
+            ulong[] values = Enumerable.Range(0, 3).Select(_ => random.NextUInt64()).ToArray();
+
+            Assert.That(values, Is.EqualTo(new ulong[] { 7859036215306921267, 8251509446239955188, 7611390015706553620 }));
+        }
+
+        [Test]
         public void NextNormal_Seed42_RecordedValues()
         {
             var random = new RandomGenerator(42);
@@ -225,7 +279,7 @@ namespace NN.Eva.Tests
             // 2^32 mod range = 2^30: a quarter of the outputs is drawn again
             const int range = 3 << 29;
             var random = new RandomGenerator(10);
-            var thirds = new int[3];
+            var remainders = new int[3];
             int outside = 0;
             for (int i = 0; i < SampleCount; i++)
             {
@@ -236,11 +290,14 @@ namespace NN.Eva.Tests
                     continue;
                 }
 
-                thirds[value / (1 << 29)]++;
+                remainders[value % 3]++;
             }
 
+            // Without the rejection a value k is made by 2 or 3 of the 8 outputs per three values: 2 if k % 3 == 2.
+            // The remainders 0, 1, 2 would get 37.5%, 37.5% and 25%; the thirds of the range would not show it,
+            // the bias is spread evenly over the range. With the rejection 33333 each, standard deviation ≈ 149
             Assert.That(outside, Is.Zero);
-            Assert.That(thirds, Is.All.InRange(32333, 34333));
+            Assert.That(remainders, Is.All.InRange(32583, 34083));
         }
 
         [Test]
