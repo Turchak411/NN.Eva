@@ -142,9 +142,11 @@ public sealed class Tensor
 
 public sealed class Parameter
 {
+    public string Name { get; }        // имя в слое, например "weights": для сохранения модели и сообщений
     public Tensor Value { get; }       // веса или смещения слоя
     public Tensor Gradient { get; }    // накопленный градиент той же формы
     public bool Frozen { get; set; }   // замороженный параметр не обучается (см. 5.3)
+    public void ZeroGradient();        // градиент накапливается до явного обнуления
 }
 
 public interface ILayer                // входов может быть несколько (сложение, конкатенация), выход — один
